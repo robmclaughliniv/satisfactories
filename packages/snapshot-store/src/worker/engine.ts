@@ -217,6 +217,10 @@ export function createEngine(deps: EngineDeps) {
       return q.tableCounts(need().db, snapshotId, SNAPSHOT_DATA_TABLES);
     },
 
+    async snapshotTableRows(snapshotId: string) {
+      return q.snapshotTableRows(need().db, snapshotId, SNAPSHOT_DATA_TABLES);
+    },
+
     async buildablesInBBox(snapshotId: string, bbox: BBox, categories?: BuildableCategory[]) {
       return q.buildablesInBBox(need().db, snapshotId, bbox, categories);
     },

@@ -83,4 +83,28 @@ describe('export', () => {
     const parsed = parseExport(JSON.parse(new TextDecoder().decode(plain)));
     expect(parsed.format).toBe('satisfactories-export');
   });
+
+  it('gzip round-trip of a multi-megabyte input (no backpressure deadlock)', async () => {
+    const big = new Uint8Array(4 * 1024 * 1024);
+    for (let i = 0; i < big.length; i += 1) big[i] = (i * 2654435761) >>> 24;
+    const compressed = await webStreamsGzipCodec.compress(big);
+    const plain = await webStreamsGzipCodec.decompress(compressed);
+    expect(plain.byteLength).toBe(big.byteLength);
+    expect(plain[12345]).toBe(big[12345]);
+  }, 20_000);
+
+  it('D-5c: carries the optional global favorites row, and files without it still parse', () => {
+    const base = {
+      appVersion: '0.1.0',
+      exportedAt: '2020-01-01T00:00:00.000Z',
+      reference: { datasetId: 'default' },
+      worlds: [{ decisions: decisions(), snapshot: null }],
+    };
+    const withFav = parseExport(
+      buildExport({ ...base, favorites: { world_id: null, items: ['Iron Ore'], factories: ['f1'] } }),
+    );
+    expect(withFav.favorites).toEqual({ world_id: null, items: ['Iron Ore'], factories: ['f1'] });
+    const without = parseExport(buildExport(base));
+    expect(without.favorites).toBeUndefined();
+  });
 });

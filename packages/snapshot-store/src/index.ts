@@ -11,4 +11,9 @@ export {
   type SyntheticSize,
   type SyntheticSnapshot,
 } from './synthetic';
+export {
+  exportSnapshotTables,
+  importSnapshotTables,
+  type ExportedSnapshot,
+} from './exportImport';
 export type * from './types';

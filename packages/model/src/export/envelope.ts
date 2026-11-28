@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { EXPORT_FORMAT_VERSION } from '../versions';
-import { WorldRowSchema, WorldDecisionsBodySchema, DraftRowSchema } from '../decisions/tables';
+import { WorldRowSchema, WorldDecisionsBodySchema, DraftRowSchema, FavoritesRowSchema } from '../decisions/tables';
 import { SnapshotRowSchema, SNAPSHOT_TABLE_NAMES, SNAPSHOT_ROW_SCHEMAS } from '../snapshot/tables';
 
 const SnapshotTablesSchema = z.record(z.string(), z.array(z.unknown()));
@@ -24,6 +24,11 @@ export const ExportEnvelopeSchema = z.object({
   exportedAt: z.string(),
   reference: z.object({ datasetId: z.string() }),
   worlds: z.array(ExportWorldEntrySchema),
+  /**
+   * D-5c (Step 5, proposed): the global favorites row (`world_id: null`). v10 favorites are
+   * app-wide, so they belong to no world entry. Optional so files written without it still parse.
+   */
+  favorites: FavoritesRowSchema.nullable().optional(),
 });
 
 export type ExportEnvelope = z.infer<typeof ExportEnvelopeSchema>;
@@ -32,6 +37,7 @@ export type BuildExportInput = {
   appVersion: string;
   exportedAt: string;
   reference: { datasetId: string };
+  favorites?: import('../decisions/tables').FavoritesRow | null;
   worlds: Array<{
     decisions: import('../decisions/tables').WorldDecisions;
     snapshot: z.infer<typeof ExportWorldSnapshotSchema> | null;
@@ -55,6 +61,7 @@ export function buildExport(input: BuildExportInput): ExportEnvelope {
     exportedAt: input.exportedAt,
     reference: input.reference,
     worlds,
+    ...(input.favorites !== undefined ? { favorites: input.favorites } : {}),
   };
   return ExportEnvelopeSchema.parse(envelope);
 }

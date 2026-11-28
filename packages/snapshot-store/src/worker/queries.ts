@@ -175,3 +175,16 @@ export function tableCounts(db: Db, snapshotId: string, tables: readonly string[
   }
   return out;
 }
+
+/**
+ * Every row of every per-snapshot data table for one snapshot, in model row shape.
+ * Used by `exportSnapshotTables` (Step 5). Empty tables are omitted.
+ */
+export function snapshotTableRows(db: Db, snapshotId: string, tables: readonly string[]): Record<string, unknown[]> {
+  const out: Record<string, unknown[]> = {};
+  for (const t of tables) {
+    const rows = select<unknown>(db, t, `SELECT * FROM "${t}" WHERE snapshot_id = ? ORDER BY rowid`, [snapshotId]);
+    if (rows.length > 0) out[t] = rows;
+  }
+  return out;
+}

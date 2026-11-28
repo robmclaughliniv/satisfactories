@@ -1,0 +1,50 @@
+export { DecisionsDb, DECISIONS_DB_NAME, GLOBAL_SCOPE, type StoredCommand, type CheckpointRow } from './db';
+export {
+  createRepository,
+  DispatchError,
+  type Repository,
+  type RepositoryOptions,
+  type LoadedDecisions,
+  type CommittedInfo,
+} from './repository';
+export {
+  createDispatcher,
+  hashWorld,
+  COALESCE_WINDOW_MS,
+  COALESCE_MAX_WAIT_MS,
+  type Dispatcher,
+  type DispatcherOptions,
+} from './coalesce';
+export { CHECKPOINT_EVERY, CHECKPOINTS_KEPT, latestCheckpoint, commandsAfter } from './checkpoints';
+export {
+  runFirstBootMigration,
+  prepareFromStorage,
+  readV10Raw,
+  prepareFromV10Json,
+  prepareFromV10Value,
+  V10_STORAGE_KEY,
+  V10_LEGACY_STORAGE_KEY,
+  LAST_BACKUP_STORAGE_KEY,
+  type MigrationResult,
+  type MigrationOptions,
+  type ReadOnlyStorage,
+  type V10Loader,
+  type PreparedV10,
+} from './migrate';
+export {
+  exportAll,
+  exportFilename,
+  parseImportFile,
+  applyImport,
+  importFile,
+  EXPORT_EXTENSION,
+  type ExportResult,
+  type ExportOptions,
+  type ExportedSnapshot,
+  type SnapshotPort,
+  type PreparedImport,
+  type ImportFileInput,
+} from './exportImport';
+export { readStats, hasCommandsSinceExport, type DecisionsStats } from './stats';
+export { createChangeNotifier, DECISIONS_CHANNEL, type ChangeNotifier, type ChangeMessage } from './broadcast';
+export { readAppMeta } from './tables';

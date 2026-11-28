@@ -604,5 +604,93 @@ describe('per-command apply', () => {
         apply(withWorld(), env('legacyMutation', { description: 'x', before_hash: 'h', after: { bad: true } })),
       ).toThrow(CommandError);
     });
+
+    // D-5a: legacyMutation keeps factory rows in step with the manual model (metadata only).
+    const v10Factory = (id: string, over: Record<string, unknown> = {}) => ({
+      id,
+      name: `Factory ${id}`,
+      color: '#123456',
+      status: 'operational' as const,
+      tier: 'Mid-sized Factory',
+      tagline: 'tag',
+      tags: ['a'],
+      cover: '',
+      x: 10,
+      y: 20,
+      sections: [],
+      localInputs: [],
+      importOrder: ['Iron Ore'],
+      exportOrder: ['Iron Plate'],
+      favoriteItems: ['Iron Plate'],
+      stationSeq: 0,
+      baseline: '',
+      ...over,
+    });
+    const legacy = (factories: unknown[], at = '2021-01-01T00:00:00.000Z') =>
+      env('legacyMutation', { description: 'edit', before_hash: 'h', after: { ...manualWorld, factories } }, { at });
+
+    it('D-5a: creates factory rows for new v10 factories', () => {
+      const d = apply(withWorld(), legacy([v10Factory('f1')]));
+      expect(d.factories).toHaveLength(1);
+      expect(d.factories[0]).toMatchObject({
+        id: 'f1',
+        world_id: WORLD,
+        name: 'Factory f1',
+        color: '#123456',
+        status: 'operational',
+        tier: 'Mid-sized Factory',
+        tagline: 'tag',
+        tags: ['a'],
+        favorite_items: ['Iron Plate'],
+        import_order: ['Iron Ore'],
+        export_order: ['Iron Plate'],
+        legacy_pin_percent: { x: 10, y: 20 },
+        polygon: null,
+        floor_settings: { mode: 'auto' },
+        notes: '',
+        created_at: '2021-01-01T00:00:00.000Z',
+      });
+    });
+
+    it('D-5a: updates metadata but never polygon, floor_settings or notes', () => {
+      let d = apply(withWorld(), legacy([v10Factory('f1')]));
+      d.factories[0].polygon = square;
+      d.factories[0].floor_settings = { mode: 'manual', base_z_cm: 100, floor_height_cm: 400 };
+      d.factories[0].notes = 'keep me';
+      d = apply(
+        d,
+        legacy([v10Factory('f1', { name: 'Renamed', x: 55.5, y: 66.25, favoriteItems: undefined, tags: [] })], '2022-01-01T00:00:00.000Z'),
+      );
+      const row = d.factories[0];
+      expect(row.name).toBe('Renamed');
+      expect(row.legacy_pin_percent).toEqual({ x: 55.5, y: 66.25 });
+      expect(row.favorite_items).toEqual([]);
+      expect(row.tags).toEqual([]);
+      expect(row.polygon).toEqual(square);
+      expect(row.floor_settings).toEqual({ mode: 'manual', base_z_cm: 100, floor_height_cm: 400 });
+      expect(row.notes).toBe('keep me');
+      expect(row.updated_at).toBe('2022-01-01T00:00:00.000Z');
+      expect(row.created_at).toBe('2021-01-01T00:00:00.000Z');
+    });
+
+    it('D-5a: leaves updated_at alone when no metadata changed', () => {
+      let d = apply(withWorld(), legacy([v10Factory('f1')]));
+      d = apply(d, legacy([v10Factory('f1', { sections: [{ id: 's', name: 'Floor', rows: [] }] })], '2023-01-01T00:00:00.000Z'));
+      expect(d.factories[0].updated_at).toBe('2021-01-01T00:00:00.000Z');
+    });
+
+    it('D-5a: factories missing from after keep their rows', () => {
+      let d = apply(withWorld(), legacy([v10Factory('f1'), v10Factory('f2')]));
+      d = apply(d, legacy([v10Factory('f2', { name: 'Only' })]));
+      expect(d.factories.map((f) => f.id).sort()).toEqual(['f1', 'f2']);
+      expect(d.factories.find((f) => f.id === 'f1')?.name).toBe('Factory f1');
+      expect(d.factories.find((f) => f.id === 'f2')?.name).toBe('Only');
+    });
+
+    it('D-5a: rows from createFactory and the migration are matched by id, not duplicated', () => {
+      const d = apply(withFactory(withWorld(), 'f1'), legacy([v10Factory('f1')]));
+      expect(d.factories).toHaveLength(1);
+      expect(d.factories[0].name).toBe('Factory f1');
+    });
   });
 });

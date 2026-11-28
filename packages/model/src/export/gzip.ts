@@ -34,10 +34,13 @@ async function pipeThrough(input: Uint8Array, format: string, mode: 'compress' |
   const Ctor = mode === 'compress' ? g.CompressionStream : g.DecompressionStream;
   if (!Ctor) throw new Error('CompressionStream/DecompressionStream not available');
   const stream = new Ctor(format);
+  // Read while writing: write() waits on backpressure, so awaiting it before anything reads
+  // the output never resolves once the input is larger than the stream's buffer.
+  const output = streamToUint8(stream.readable);
   const writer = stream.writable.getWriter();
   await writer.write(input);
   await writer.close();
-  return streamToUint8(stream.readable);
+  return output;
 }
 
 export const webStreamsGzipCodec: ByteCodec = {
