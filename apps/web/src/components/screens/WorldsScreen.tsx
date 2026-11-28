@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { initials } from '../../data/gameData';
 import { SAMPLE_WORLD } from '../../data/templates';
-import { getLastBackupAt } from '../../model/backup';
 import { useActions, useStore } from '../../state/store';
 import type { World } from '../../types';
 import { SG } from '../bits';
@@ -18,6 +17,15 @@ function timeAgo(iso: string): string {
   return `${d}d ago`;
 }
 
+/** "today", "1 day ago", "N days ago". */
+export function daysAgo(iso: string, now = Date.now()): string {
+  const ms = now - new Date(iso).getTime();
+  if (!Number.isFinite(ms)) return '';
+  const d = Math.max(0, Math.floor(ms / 86_400_000));
+  if (d === 0) return 'today';
+  return d === 1 ? '1 day ago' : `${d} days ago`;
+}
+
 const ghostBtn = {
   background: 'transparent',
   border: '1px solid #262B34',
@@ -29,42 +37,35 @@ const ghostBtn = {
 } as const;
 
 export function WorldsScreen() {
-  const { st, up } = useStore();
-  const { createWorld, loadSampleWorld, renameWorld, deleteWorld, saveBackup, loadBackup } = useActions();
+  const { st, up, persistence, exportInfo, refreshExportInfo } = useStore();
+  const { createWorld, loadSampleWorld, renameWorld, deleteWorld, exportData, importData } = useActions();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [lastBackupAt, setLastBackupAt] = useState(() => getLastBackupAt());
   const [, setTick] = useState(0);
+  const readOnly = persistence === 'read-only';
 
   useEffect(() => {
+    refreshExportInfo();
     const id = window.setInterval(() => setTick((t) => t + 1), 60000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [refreshExportInfo]);
 
-  const handleSaveBackup = async () => {
+  const handleExport = async () => {
     try {
-      const savedAt = await saveBackup();
-      if (savedAt) setLastBackupAt(savedAt);
+      await exportData();
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
-      alert(err instanceof Error ? err.message : 'Could not save backup.');
+      alert(err instanceof Error ? err.message : 'Could not export.');
     }
   };
 
-  const handleLoadBackup = async () => {
-    if (
-      !window.confirm(
-        'Load backup? This will replace all worlds and favorites currently stored in this browser.',
-      )
-    ) {
-      return;
-    }
+  const handleImport = async () => {
     try {
-      await loadBackup();
+      await importData();
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
-      alert(err instanceof Error ? err.message : 'Could not load backup.');
+      alert(err instanceof Error ? err.message : 'Could not import.');
     }
   };
 
@@ -89,21 +90,31 @@ export function WorldsScreen() {
             <h1 style={{ fontFamily: SG, fontWeight: 700, fontSize: 22, margin: 0 }}>Worlds</h1>
             <div style={{ fontSize: 12.5, color: '#7B828D', marginTop: 3 }}>
               Each world is a Satisfactory save.
-              {lastBackupAt ? (
-                <> · Last backup {timeAgo(lastBackupAt)}</>
+              {readOnly ? null : exportInfo.lastExportAt ? (
+                <span data-testid="last-export"> · Last export: {daysAgo(exportInfo.lastExportAt)}</span>
               ) : (
-                <> · No file backup saved yet</>
+                <span data-testid="last-export"> · No export saved yet</span>
               )}
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: '0 0 auto' }}>
-            <button onClick={handleSaveBackup} style={ghostBtn}>
-              Save backup
+            <button
+              onClick={handleExport}
+              style={ghostBtn}
+              data-testid="export-button"
+              title={readOnly ? 'Save a JSON backup of the data in this browser' : 'Save every world to a .satisfactories.json.gz file'}
+            >
+              Export
             </button>
-            <button onClick={handleLoadBackup} style={ghostBtn}>
-              Load backup
+            <button
+              onClick={handleImport}
+              style={ghostBtn}
+              data-testid="import-button"
+              title="Load a .satisfactories.json.gz export or an older JSON backup"
+            >
+              Import
             </button>
-            {!empty && (
+            {!empty && !readOnly && (
               <button
                 onClick={createWorld}
                 style={{ background: '#F5882E', color: '#120A03', border: 'none', borderRadius: 9, padding: '10px 16px', fontWeight: 600, cursor: 'pointer' }}
@@ -113,6 +124,35 @@ export function WorldsScreen() {
             )}
           </div>
         </div>
+
+        {!readOnly && exportInfo.reminderDue && (
+          <div
+            role="status"
+            data-testid="export-reminder"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 12,
+              background: '#16130C',
+              border: '1px solid #3A2E17',
+              borderRadius: 10,
+              padding: '10px 14px',
+              marginBottom: 16,
+              fontSize: 12.5,
+              color: '#D9C7A6',
+            }}
+          >
+            <span style={{ flex: 1 }}>
+              {exportInfo.lastExportAt
+                ? `It's been ${exportInfo.daysSince} days since your last export, and you've made changes since.`
+                : `You haven't exported in ${exportInfo.daysSince} days, and you've made changes since.`}{' '}
+              A fresh export keeps a copy of your worlds outside this browser.
+            </span>
+            <button onClick={handleExport} style={{ ...ghostBtn, color: '#F5882E', borderColor: '#3A2E17' }}>
+              Export now
+            </button>
+          </div>
+        )}
 
         {empty && (
           <div
@@ -147,6 +187,7 @@ export function WorldsScreen() {
             <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
               <button
                 onClick={createWorld}
+                disabled={readOnly}
                 style={{ background: '#F5882E', color: '#120A03', border: 'none', borderRadius: 9, padding: '11px 18px', fontWeight: 600, cursor: 'pointer' }}
               >
                 ＋ New world
@@ -156,12 +197,6 @@ export function WorldsScreen() {
                 style={{ background: '#15171D', color: '#E7E9ED', border: '1px solid #262B34', borderRadius: 9, padding: '11px 18px', fontWeight: 600, cursor: 'pointer' }}
               >
                 Load sample world
-              </button>
-              <button onClick={handleSaveBackup} style={ghostBtn}>
-                Save backup
-              </button>
-              <button onClick={handleLoadBackup} style={ghostBtn}>
-                Load backup
               </button>
             </div>
           </div>

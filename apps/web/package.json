@@ -10,6 +10,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@satisfactories/decisions-store": "workspace:*",
     "@satisfactories/model": "workspace:*",
     "@satisfactories/snapshot-store": "workspace:*",
     "react": "^18.3.1",

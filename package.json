@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "packageManager": "pnpm@12.5.1",
   "scripts": {
-    "test": "pnpm --filter @satisfactories/model test && pnpm --filter @satisfactories/snapshot-store test && pnpm --filter @satisfactories/reference test && node scripts/check-line-feeds.mjs",
+    "test": "pnpm --filter @satisfactories/model test && pnpm --filter @satisfactories/snapshot-store test && pnpm --filter @satisfactories/decisions-store test && pnpm --filter @satisfactories/reference test && node scripts/check-line-feeds.mjs",
     "dev": "pnpm --filter web dev",
-    "build": "pnpm --filter @satisfactories/model check && pnpm --filter @satisfactories/snapshot-store check && pnpm --filter @satisfactories/reference check && pnpm --filter web build",
+    "build": "pnpm --filter @satisfactories/model check && pnpm --filter @satisfactories/snapshot-store check && pnpm --filter @satisfactories/decisions-store check && pnpm --filter @satisfactories/reference check && pnpm --filter web build",
     "preview": "pnpm --filter web preview",
     "test:e2e": "pnpm --filter web test:e2e"
   }

@@ -9,6 +9,7 @@ import {
 } from '../decisions/tables';
 import { polygonSelfIntersects } from '../decisions/geometry';
 import type { PointCm } from '../units';
+import type { Factory } from '../schema';
 import { CommandError } from './error';
 import type { CommandEnvelope } from './envelope';
 import { parseCommandEnvelope } from './validate';
@@ -65,6 +66,68 @@ function linkTouchesFactoryOrLine(link: LinkRow, factoryId: string, lineIds: Set
   const hits = (ep: LinkRow['from']) =>
     (ep.kind === 'factory' && ep.id === factoryId) || (ep.kind === 'line' && lineIds.has(ep.id));
   return hits(link.from) || hits(link.to);
+}
+
+/**
+ * D-5a (Step 5): keep `factory` rows in step with the manual model. Upserts by id from the
+ * v10 factories in `after`, touching only the metadata fields that mirror v10. It never
+ * touches `polygon`, `floor_settings` or `notes`, and never deletes a row: a factory missing
+ * from `after` keeps its row (the manual UI has no factory delete today).
+ */
+function legacyFactoryMeta(f: Factory): Pick<
+  FactoryRow,
+  | 'name'
+  | 'color'
+  | 'status'
+  | 'tier'
+  | 'tagline'
+  | 'tags'
+  | 'cover'
+  | 'favorite_items'
+  | 'import_order'
+  | 'export_order'
+  | 'legacy_pin_percent'
+> {
+  return {
+    name: f.name,
+    color: f.color,
+    status: f.status,
+    tier: f.tier,
+    tagline: f.tagline,
+    tags: [...f.tags],
+    cover: f.cover,
+    favorite_items: f.favoriteItems ? [...f.favoriteItems] : [],
+    import_order: [...(f.importOrder ?? [])],
+    export_order: [...(f.exportOrder ?? [])],
+    legacy_pin_percent: { x: f.x, y: f.y },
+  };
+}
+
+function syncLegacyFactoryRows(d: WorldDecisions, factories: Factory[], cmd: CommandEnvelope): void {
+  for (const f of factories) {
+    const meta = legacyFactoryMeta(f);
+    const existing = d.factories.find((row) => row.id === f.id);
+    if (existing) {
+      const changed = (Object.keys(meta) as (keyof typeof meta)[]).some(
+        (k) => JSON.stringify(existing[k]) !== JSON.stringify(meta[k]),
+      );
+      if (changed) {
+        Object.assign(existing, meta);
+        existing.updated_at = cmd.at;
+      }
+    } else {
+      d.factories.push({
+        id: f.id,
+        world_id: cmd.world_id,
+        ...meta,
+        notes: '',
+        polygon: null,
+        floor_settings: { mode: 'auto' },
+        created_at: cmd.at,
+        updated_at: cmd.at,
+      });
+    }
+  }
 }
 
 function applyPayload(d: WorldDecisions, cmd: CommandEnvelope): void {
@@ -391,6 +454,7 @@ function applyPayload(d: WorldDecisions, cmd: CommandEnvelope): void {
       const p = cmd.payload as LegacyMutationPayload;
       if (d.manual_world) d.manual_world.data = p.after;
       else d.manual_world = { world_id: cmd.world_id, data: p.after };
+      syncLegacyFactoryRows(d, p.after.factories, cmd);
       if (d.world) d.world.updated_at = cmd.at;
       break;
     }

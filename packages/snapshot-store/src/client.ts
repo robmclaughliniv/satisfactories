@@ -62,6 +62,7 @@ const ENGINE_METHODS = [
   'listSnapshots',
   'countByCategory',
   'tableCounts',
+  'snapshotTableRows',
   'buildablesInBBox',
   'buildablesByKeys',
   'edgesTouching',

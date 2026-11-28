@@ -406,6 +406,11 @@ export function createEngine(deps: EngineDeps) {
       return Object.fromEntries(SNAPSHOT_DATA_TABLES.map((t) => [t, 0]));
     },
 
+    async snapshotTableRows(snapshotId: string) {
+      const db = dbFor(snapshotId);
+      return db ? q.snapshotTableRows(db, snapshotId, SNAPSHOT_DATA_TABLES) : {};
+    },
+
     async buildablesInBBox(snapshotId: string, bbox: BBox, categories?: BuildableCategory[]) {
       const db = dbFor(snapshotId);
       return db ? q.buildablesInBBox(db, snapshotId, bbox, categories) : [];

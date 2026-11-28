@@ -1,5 +1,5 @@
 import { commitFactoryWithMetrics } from './resourceMetrics';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { recipeById, defaultTransportForItem } from '../data/gameData';
 import { SAMPLE_WORLD } from '../data/templates';
 import {
@@ -8,11 +8,9 @@ import {
   createEmptyWorld,
   emptyBaseline,
   instantiateTemplate,
-  migratePersisted,
   parseBaseline,
-  SCHEMA_VERSION,
   touchWorld,
-  type PersistedStateV2,
+  type CommandEnvelope,
   createStation,
   createVehicle,
   exportStations,
@@ -23,7 +21,24 @@ import {
   stationById,
   suggestStationName,
 } from '@satisfactories/model';
-import { buildBackupEnvelope, getLastBackupAt, loadBackupFromFile, recordLastBackupAt, saveBackupToFile } from '../model/backup';
+import { hashWorld, type Dispatcher } from '@satisfactories/decisions-store';
+import { buildBackupEnvelope, saveBackupToFile } from '../model/backup';
+import { pickFile, saveBytes } from '../model/files';
+import {
+  ACTIVE_WORLD_KEY,
+  bootDecisions,
+  EXPORT_FILE_TYPE,
+  exportDecisions,
+  getDecisions,
+  GLOBAL_SCOPE,
+  importDecisions,
+  markExported,
+  readExportInfo,
+  setSaveErrorHandler,
+  worldsFromDecisions,
+  type ExportInfo,
+} from '../decisions/runtime';
+import { showDecisionsNotice } from '../decisions/notice';
 import { exportRemainder, exportableItems, itemExported, itemSupply } from './derive';
 import type {
   AddExportResourceModalState,
@@ -76,9 +91,6 @@ export interface AppState {
   worlds: World[];
 }
 
-const STORAGE_KEY = 'satisfactories:v2';
-const LEGACY_STORAGE_KEY = 'satisfactories:v1';
-
 const EMPTY: Pick<AppState, 'worlds' | 'worldId' | 'favItems' | 'favFactories'> = {
   worlds: [],
   worldId: null,
@@ -86,19 +98,14 @@ const EMPTY: Pick<AppState, 'worlds' | 'worldId' | 'favItems' | 'favFactories'> 
   favFactories: [],
 };
 
-function readAndMigrate(key: string): PersistedStateV2 | null {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return null;
-    return migratePersisted(JSON.parse(raw), recipeById);
-  } catch {
-    return null;
-  }
-}
+type PersistedSlice = Pick<AppState, 'worlds' | 'worldId' | 'favItems' | 'favFactories'>;
 
-function normalizePersisted(
-  persisted: PersistedStateV2,
-): Pick<AppState, 'worlds' | 'worldId' | 'favItems' | 'favFactories'> {
+function normalizePersisted(persisted: {
+  worlds: World[];
+  worldId: string | null;
+  favItems: string[];
+  favFactories: string[];
+}): PersistedSlice {
   const worldId = persisted.worlds.some((w) => w.id === persisted.worldId)
     ? persisted.worldId
     : persisted.worlds[0]?.id ?? null;
@@ -110,14 +117,35 @@ function normalizePersisted(
   };
 }
 
-function loadInitial(): Pick<AppState, 'worlds' | 'worldId' | 'favItems' | 'favFactories'> {
-  const persisted = readAndMigrate(STORAGE_KEY) ?? readAndMigrate(LEGACY_STORAGE_KEY);
-  if (!persisted) return EMPTY;
-  return normalizePersisted(persisted);
-}
+/** Every transient UI field back to its default (after an import replaced the data). */
+const RESET_UI: Partial<AppState> = {
+  selFactory: null,
+  worldMenuOpen: false,
+  statusFilter: 'all',
+  tagFilter: 'all',
+  hoverPin: null,
+  hoverRoute: null,
+  mapFocus: null,
+  mapLock: null,
+  expandedFlow: {},
+  expanded: {},
+  picker: null,
+  pickerSearch: '',
+  rollupFocus: null,
+  factoriesFocus: null,
+  drillItem: null,
+  refSel: null,
+  refSearch: '',
+  factoryModal: null,
+  routeModal: null,
+  localInputModal: null,
+  addExportResourceModal: null,
+  addReceivingStationModal: null,
+  stationEditModal: null,
+};
 
 function initialState(): AppState {
-  const persisted = loadInitial();
+  const persisted = EMPTY;
   return {
     screen: persisted.worldId ? 'map' : 'worlds',
     selFactory: null,
@@ -149,6 +177,9 @@ function initialState(): AppState {
 
 export type Updater = (patch: Partial<AppState> | ((s: AppState) => Partial<AppState>)) => void;
 
+/** Where the data lives: still booting, Dexie (normal), or read-only from v10 localStorage. */
+export type Persistence = 'loading' | 'ready' | 'read-only';
+
 interface StoreValue {
   st: AppState;
   up: Updater;
@@ -159,6 +190,13 @@ interface StoreValue {
   go: (screen: Screen) => void;
   openFactory: (id: string) => void;
   mutateWorld: (fn: (w: World) => void) => void;
+  persistence: Persistence;
+  /** Run commands (after flushing pending edits); on failure the store reverts to the last commit. */
+  runCommands: (build: (d: Dispatcher) => CommandEnvelope[]) => Promise<boolean>;
+  /** Replace the data slice and reset UI state (after an import). */
+  replaceData: (slice: PersistedSlice) => void;
+  exportInfo: ExportInfo;
+  refreshExportInfo: () => void;
 }
 
 const WORLD_SCREENS: Screen[] = ['map', 'factory', 'factories', 'rollup'];
@@ -167,25 +205,143 @@ const StoreCtx = createContext<StoreValue | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [st, setSt] = useState<AppState>(initialState);
+  // Writes read the latest state synchronously (an edit and the dispatch that saves it
+  // must see the same world), so state lives in a ref and React gets a copy.
+  const stRef = useRef(st);
+  const setState = useCallback((next: AppState) => {
+    stRef.current = next;
+    setSt(next);
+  }, []);
+  const [persistence, setPersistenceState] = useState<Persistence>('loading');
+  const persistenceRef = useRef<Persistence>('loading');
+  const setPersistence = useCallback((p: Persistence) => {
+    persistenceRef.current = p;
+    setPersistenceState(p);
+  }, []);
+  const [exportInfo, setExportInfo] = useState<ExportInfo>({ lastExportAt: null, reminderDue: false, daysSince: null });
 
-  const up: Updater = useCallback((patch) => {
-    setSt((s) => ({ ...s, ...(typeof patch === 'function' ? patch(s) : patch) }));
+  const up: Updater = useCallback(
+    (patch) => {
+      const s = stRef.current;
+      setState({ ...s, ...(typeof patch === 'function' ? patch(s) : patch) });
+    },
+    [setState],
+  );
+
+  const refreshExportInfo = useCallback(() => {
+    if (persistenceRef.current !== 'ready') return;
+    readExportInfo().then(setExportInfo, () => undefined);
   }, []);
 
+  // Boot: one-time migration, then load from Dexie (or read-only from v10 localStorage).
   useEffect(() => {
+    let alive = true;
+    bootDecisions().then(
+      (r) => {
+        if (!alive) return;
+        const slice = normalizePersisted({
+          worlds: r.worlds,
+          worldId: r.activeWorldId,
+          favItems: r.favItems,
+          favFactories: r.favFactories,
+        });
+        setState({ ...stRef.current, ...slice, screen: slice.worldId ? 'map' : 'worlds' });
+        setPersistence(r.mode);
+        if (r.mode === 'ready') readExportInfo().then(setExportInfo, () => undefined);
+      },
+      (err) => {
+        if (!alive) return;
+        console.error('[decisions] boot failed', err);
+        showDecisionsNotice({ kind: 'read-only', error: err instanceof Error ? err.message : String(err) });
+        setPersistence('read-only');
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [setState, setPersistence]);
+
+  // The open world is a UI preference, kept outside the decisions data.
+  useEffect(() => {
+    if (persistence === 'loading') return;
     try {
-      const envelope: PersistedStateV2 = {
-        schemaVersion: SCHEMA_VERSION,
-        worlds: st.worlds,
-        worldId: st.worldId,
-        favItems: st.favItems,
-        favFactories: st.favFactories,
-      };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(envelope));
+      if (st.worldId) localStorage.setItem(ACTIVE_WORLD_KEY, st.worldId);
+      else localStorage.removeItem(ACTIVE_WORLD_KEY);
     } catch {
-      // storage full / unavailable — persistence is best-effort
+      // best-effort preference
     }
-  }, [st.worlds, st.worldId, st.favItems, st.favFactories]);
+  }, [st.worldId, persistence]);
+
+  /**
+   * A write failed: show it and put the scopes it touched back to what Dexie has. Other
+   * worlds keep their in-memory state, including edits still queued for them.
+   */
+  const revertToCommitted = useCallback(
+    (err: unknown, scopes: string[]) => {
+      const { repo, dispatcher } = getDecisions();
+      dispatcher.discardPending(scopes);
+      const loaded = repo.current();
+      const committed = new Map(worldsFromDecisions(loaded).map((w) => [w.id, w]));
+      const s = stRef.current;
+      const touched = new Set(scopes);
+      const worlds = s.worlds.flatMap((w) => {
+        if (!touched.has(w.id)) return [w];
+        const c = committed.get(w.id);
+        return c ? [c] : [];
+      });
+      for (const id of touched) {
+        const c = committed.get(id);
+        if (c && !worlds.some((w) => w.id === id)) worlds.push(c);
+      }
+      const global = touched.has(GLOBAL_SCOPE);
+      setState({
+        ...s,
+        worlds,
+        worldId: worlds.some((w) => w.id === s.worldId) ? s.worldId : worlds[0]?.id ?? null,
+        favItems: global ? loaded.favorites.items : s.favItems,
+        favFactories: global ? loaded.favorites.factories : s.favFactories,
+      });
+      const message = err instanceof Error ? err.message : String(err);
+      console.error('[decisions] write failed', err);
+      showDecisionsNotice({ kind: 'save-error', message });
+    },
+    [setState],
+  );
+
+  useEffect(() => {
+    setSaveErrorHandler((err, worldId) => revertToCommitted(err, [worldId]));
+    return () => setSaveErrorHandler(null);
+  }, [revertToCommitted]);
+
+  const runCommands = useCallback(
+    async (build: (d: Dispatcher) => CommandEnvelope[]) => {
+      if (persistenceRef.current !== 'ready') return false;
+      const { dispatcher } = getDecisions();
+      let commands: CommandEnvelope[] = [];
+      try {
+        commands = build(dispatcher);
+        await dispatcher.dispatchMany(commands);
+        return true;
+      } catch (err) {
+        revertToCommitted(err, [...new Set(commands.map((c) => c.world_id))]);
+        return false;
+      }
+    },
+    [revertToCommitted],
+  );
+
+  const replaceData = useCallback(
+    (slice: PersistedSlice) => {
+      const next = normalizePersisted(slice);
+      setState({
+        ...stRef.current,
+        ...RESET_UI,
+        ...next,
+        screen: next.worldId ? 'map' : 'worlds',
+      });
+    },
+    [setState],
+  );
 
   const world = st.worlds.find((w) => w.id === st.worldId) ?? null;
   const screen: Screen = !world && WORLD_SCREENS.includes(st.screen) ? 'worlds' : st.screen;
@@ -212,24 +368,46 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [up],
   );
 
-  /** Clone worlds, apply a mutation to the current world, commit. No-op when no world is active. */
+  /**
+   * Clone the current world, apply a mutation, commit to memory, and queue a
+   * `legacyMutation` (coalesced per world) for Dexie. No-op when no world is active, and
+   * while the app is read-only.
+   */
   const mutateWorld = useCallback(
     (fn: (w: World) => void) => {
-      setSt((s) => {
-        const worlds: World[] = JSON.parse(JSON.stringify(s.worlds));
-        const w = worlds.find((x) => x.id === s.worldId);
-        if (!w) return s;
-        fn(w);
-        touchWorld(w);
-        return { ...s, worlds };
-      });
+      if (persistenceRef.current !== 'ready') return;
+      const s = stRef.current;
+      const i = s.worlds.findIndex((x) => x.id === s.worldId);
+      if (i < 0) return;
+      const before = s.worlds[i];
+      const after: World = JSON.parse(JSON.stringify(before));
+      fn(after);
+      touchWorld(after);
+      const worlds = s.worlds.slice();
+      worlds[i] = after;
+      setState({ ...s, worlds });
+      getDecisions().dispatcher.legacy(after.id, before, after, 'edit');
     },
-    [],
+    [setState],
   );
 
   const value = useMemo(
-    () => ({ st, up, world, screen, factory, go, openFactory, mutateWorld }),
-    [st, up, world, screen, factory, go, openFactory, mutateWorld],
+    () => ({
+      st,
+      up,
+      world,
+      screen,
+      factory,
+      go,
+      openFactory,
+      mutateWorld,
+      persistence,
+      runCommands,
+      replaceData,
+      exportInfo,
+      refreshExportInfo,
+    }),
+    [st, up, world, screen, factory, go, openFactory, mutateWorld, persistence, runCommands, replaceData, exportInfo, refreshExportInfo],
   );
 
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>;
@@ -251,7 +429,8 @@ export function useWorld(): World {
 // ---------- higher-level actions (used across screens) ----------
 
 export function useActions() {
-  const { st, up, world, mutateWorld, openFactory } = useStore();
+  const { st, up, world, mutateWorld, openFactory, persistence, runCommands, replaceData, refreshExportInfo } = useStore();
+  const ready = persistence === 'ready';
 
   const setRowCount = (fid: string, sid: string, rid: string, val: string) => {
     const v = Math.max(0, parseInt(val) || 0);
@@ -866,9 +1045,11 @@ export function useActions() {
   };
 
   const toggleFav = (name: string) => {
+    if (!ready) return;
     up((s) => ({
       favItems: s.favItems.includes(name) ? s.favItems.filter((x) => x !== name) : s.favItems.concat([name]),
     }));
+    void runCommands((d) => [d.envelope('toggleFavoriteItem', GLOBAL_SCOPE, { item: name })]);
   };
 
   const toggleFactoryItemFavorite = (factoryId: string, item: string) => {
@@ -884,45 +1065,51 @@ export function useActions() {
   };
 
   const toggleFavFactory = (id: string) => {
+    if (!ready) return;
     up((s) => ({
       favFactories: s.favFactories.includes(id)
         ? s.favFactories.filter((x) => x !== id)
         : s.favFactories.concat([id]),
     }));
+    void runCommands((d) => [d.envelope('toggleFavoriteFactory', GLOBAL_SCOPE, { factory_id: id })]);
+  };
+
+  /** Add a new world in memory and save it as createWorld + legacyMutation in one transaction. */
+  const addWorld = (w: World, description: string) => {
+    up((s) => ({ worlds: s.worlds.concat([w]), worldId: w.id, screen: 'map' as Screen, selFactory: null, mapLock: null }));
+    void runCommands((d) => [
+      { ...d.envelope('createWorld', w.id, { name: w.name, origin: 'manual', reference_dataset_id: null }), at: w.createdAt },
+      d.envelope('legacyMutation', w.id, { description, before_hash: 'none', after: w }),
+    ]);
   };
 
   const createWorld = () => {
-    up((s) => {
-      const worlds: World[] = JSON.parse(JSON.stringify(s.worlds));
-      const w = createEmptyWorld('New Save ' + (worlds.length + 1));
-      worlds.push(w);
-      return { worlds, worldId: w.id, screen: 'map' as Screen, selFactory: null, mapLock: null };
-    });
+    if (!ready) return;
+    addWorld(createEmptyWorld('New Save ' + (st.worlds.length + 1)), 'create world');
   };
 
   const loadSampleWorld = () => {
-    up((s) => {
-      const worlds: World[] = JSON.parse(JSON.stringify(s.worlds));
-      const w = instantiateTemplate(SAMPLE_WORLD, recipeById);
-      worlds.push(w);
-      return { worlds, worldId: w.id, screen: 'map' as Screen, selFactory: null, mapLock: null };
-    });
+    if (!ready) return;
+    addWorld(instantiateTemplate(SAMPLE_WORLD, recipeById), 'load sample world');
   };
 
   const renameWorld = (id: string, name: string) => {
     const trimmed = name.trim();
-    if (!trimmed) return;
-    up((s) => {
-      const worlds: World[] = JSON.parse(JSON.stringify(s.worlds));
-      const w = worlds.find((x) => x.id === id);
-      if (!w) return {};
-      w.name = trimmed;
-      touchWorld(w);
-      return { worlds };
-    });
+    if (!trimmed || !ready) return;
+    const before = st.worlds.find((x) => x.id === id);
+    if (!before) return;
+    const after: World = JSON.parse(JSON.stringify(before));
+    after.name = trimmed;
+    touchWorld(after);
+    up((s) => ({ worlds: s.worlds.map((w) => (w.id === id ? after : w)) }));
+    void runCommands((d) => [
+      d.envelope('renameWorld', id, { name: trimmed }),
+      d.envelope('legacyMutation', id, { description: 'rename world', before_hash: hashWorld(before), after }),
+    ]);
   };
 
   const deleteWorld = (id: string) => {
+    if (!ready) return;
     up((s) => ({
       worlds: s.worlds.filter((w) => w.id !== id),
       worldId: s.worldId === id ? null : s.worldId,
@@ -930,6 +1117,7 @@ export function useActions() {
       screen: s.worldId === id ? ('worlds' as Screen) : s.screen,
       mapLock: s.worldId === id ? null : s.mapLock,
     }));
+    void runCommands((d) => [d.envelope('deleteWorld', id, {})]);
   };
 
   const movePin = (fid: string, x: number, y: number) => {
@@ -942,47 +1130,55 @@ export function useActions() {
     });
   };
 
-  const saveBackup = async (): Promise<string | null> => {
-    const envelope = buildBackupEnvelope({
-      worlds: st.worlds,
-      worldId: st.worldId,
-      favItems: st.favItems,
-      favFactories: st.favFactories,
-    });
-    const saved = await saveBackupToFile(envelope);
-    return saved ? recordLastBackupAt() : getLastBackupAt();
+  /**
+   * Export every world to `.satisfactories.json.gz`. Read-only mode (migration failed)
+   * saves the old v10 JSON backup instead, straight from localStorage's data.
+   * Returns false when the user cancelled.
+   */
+  const exportData = async (): Promise<boolean> => {
+    if (persistence === 'read-only') {
+      return saveBackupToFile(
+        buildBackupEnvelope({ worlds: st.worlds, worldId: st.worldId, favItems: st.favItems, favFactories: st.favFactories }),
+      );
+    }
+    if (!ready) return false;
+    const out = await exportDecisions();
+    const saved = await saveBytes(out.filename, out.bytes, EXPORT_FILE_TYPE);
+    if (saved) await markExported(out.exportedAt);
+    refreshExportInfo();
+    return saved;
   };
 
-  const loadBackup = async () => {
-    const persisted = await loadBackupFromFile();
-    const normalized = normalizePersisted(persisted);
-    up({
-      ...normalized,
-      screen: normalized.worldId ? ('map' as Screen) : ('worlds' as Screen),
-      selFactory: null,
-      worldMenuOpen: false,
-      statusFilter: 'all',
-      tagFilter: 'all',
-      hoverPin: null,
-      hoverRoute: null,
-      mapFocus: null,
-      mapLock: null,
-      expandedFlow: {},
-      expanded: {},
-      picker: null,
-      pickerSearch: '',
-      rollupFocus: null,
-      factoriesFocus: null,
-      drillItem: null,
-      refSel: null,
-      refSearch: '',
-      factoryModal: null,
-      routeModal: null,
-      localInputModal: null,
-      addExportResourceModal: null,
-      addReceivingStationModal: null,
-      stationEditModal: null,
+  /**
+   * Import a `.satisfactories.json.gz` export or a legacy `satisfactories-backup-*.json`.
+   * Replaces every world on this device after a confirmation. Returns false when cancelled.
+   */
+  const importData = async (): Promise<boolean> => {
+    if (persistence === 'loading') return false;
+    const file = await pickFile(
+      { 'application/gzip': ['.gz'], 'application/json': ['.json'] },
+      'Satisfactories export or backup',
+    );
+    if (!file) return false;
+    const result = await importDecisions(file, (p) =>
+      window.confirm(
+        `This replaces all worlds on this device with the ${p.summary.worlds} world${p.summary.worlds === 1 ? '' : 's'} in ${file.name}. Continue?`,
+      ),
+    );
+    if (!result) return false;
+    if (persistence === 'read-only') {
+      // Dexie now has data; the next boot uses it.
+      window.location.reload();
+      return true;
+    }
+    replaceData({
+      worlds: worldsFromDecisions(result.loaded),
+      worldId: result.prepared.activeWorldId,
+      favItems: result.loaded.favorites.items,
+      favFactories: result.loaded.favorites.factories,
     });
+    refreshExportInfo();
+    return true;
   };
 
   return {
@@ -1027,8 +1223,8 @@ export function useActions() {
     renameWorld,
     deleteWorld,
     movePin,
-    saveBackup,
-    loadBackup,
+    exportData,
+    importData,
     openFactory,
   };
 }

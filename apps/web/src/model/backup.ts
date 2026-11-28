@@ -1,35 +1,8 @@
-import {
-  buildBackupEnvelope,
-  defaultBackupFilename,
-  parseBackupJson,
-  serializeBackup,
-  type PersistedStateV2,
-} from '@satisfactories/model';
-import { recipeById } from '../data/gameData';
+// Legacy v10 JSON backup. Since Step 5 only used in read-only mode (the one-time
+// migration failed), so the data in localStorage can still be saved to a file.
+import { defaultBackupFilename, serializeBackup, type PersistedStateV2 } from '@satisfactories/model';
 
 export { buildBackupEnvelope, defaultBackupFilename } from '@satisfactories/model';
-
-const LAST_BACKUP_KEY = 'satisfactories:last-backup-at';
-
-export function getLastBackupAt(): string | null {
-  try {
-    const raw = localStorage.getItem(LAST_BACKUP_KEY);
-    if (!raw) return null;
-    const ms = new Date(raw).getTime();
-    return Number.isFinite(ms) ? raw : null;
-  } catch {
-    return null;
-  }
-}
-
-export function recordLastBackupAt(at = new Date().toISOString()): string {
-  try {
-    localStorage.setItem(LAST_BACKUP_KEY, at);
-  } catch {
-    // best-effort metadata
-  }
-  return at;
-}
 
 async function writeBackup(handle: FileSystemFileHandle, envelope: PersistedStateV2): Promise<void> {
   const writable = await handle.createWritable();
@@ -72,75 +45,4 @@ export async function saveBackupToFile(envelope: PersistedStateV2): Promise<bool
   }
   saveViaDownload(envelope);
   return true;
-}
-
-async function readBackupFile(file: File): Promise<PersistedStateV2> {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(await file.text());
-  } catch {
-    throw new Error('Could not read backup file — invalid JSON.');
-  }
-  return parseBackupJson(parsed, recipeById);
-}
-
-async function loadViaFilePicker(): Promise<PersistedStateV2> {
-  const handles = await window.showOpenFilePicker!({
-    multiple: false,
-    types: [
-      {
-        description: 'Satisfactories backup',
-        accept: { 'application/json': ['.json'] },
-      },
-    ],
-  });
-  const file = await handles[0].getFile();
-  return readBackupFile(file);
-}
-
-function loadViaFileInput(): Promise<PersistedStateV2> {
-  return new Promise((resolve, reject) => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.json,application/json';
-    input.style.display = 'none';
-
-    const cleanup = () => {
-      input.remove();
-    };
-
-    input.addEventListener('change', async () => {
-      const file = input.files?.[0];
-      cleanup();
-      if (!file) {
-        reject(new DOMException('No file selected', 'AbortError'));
-        return;
-      }
-      try {
-        resolve(await readBackupFile(file));
-      } catch (err) {
-        reject(err);
-      }
-    });
-
-    input.addEventListener('cancel', () => {
-      cleanup();
-      reject(new DOMException('File picker cancelled', 'AbortError'));
-    });
-
-    document.body.appendChild(input);
-    input.click();
-  });
-}
-
-export async function loadBackupFromFile(): Promise<PersistedStateV2> {
-  if (typeof window.showOpenFilePicker === 'function') {
-    try {
-      return await loadViaFilePicker();
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') throw err;
-      throw err;
-    }
-  }
-  return loadViaFileInput();
 }
