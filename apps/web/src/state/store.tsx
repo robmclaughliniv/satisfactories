@@ -272,20 +272,34 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [st.worldId, persistence]);
 
-  /** A write failed: show it and go back to what Dexie has. */
+  /**
+   * A write failed: show it and put the scopes it touched back to what Dexie has. Other
+   * worlds keep their in-memory state, including edits still queued for them.
+   */
   const revertToCommitted = useCallback(
-    (err: unknown) => {
+    (err: unknown, scopes: string[]) => {
       const { repo, dispatcher } = getDecisions();
-      dispatcher.discardPending();
+      dispatcher.discardPending(scopes);
       const loaded = repo.current();
+      const committed = new Map(worldsFromDecisions(loaded).map((w) => [w.id, w]));
       const s = stRef.current;
-      const worlds = worldsFromDecisions(loaded);
+      const touched = new Set(scopes);
+      const worlds = s.worlds.flatMap((w) => {
+        if (!touched.has(w.id)) return [w];
+        const c = committed.get(w.id);
+        return c ? [c] : [];
+      });
+      for (const id of touched) {
+        const c = committed.get(id);
+        if (c && !worlds.some((w) => w.id === id)) worlds.push(c);
+      }
+      const global = touched.has(GLOBAL_SCOPE);
       setState({
         ...s,
         worlds,
         worldId: worlds.some((w) => w.id === s.worldId) ? s.worldId : worlds[0]?.id ?? null,
-        favItems: loaded.favorites.items,
-        favFactories: loaded.favorites.factories,
+        favItems: global ? loaded.favorites.items : s.favItems,
+        favFactories: global ? loaded.favorites.factories : s.favFactories,
       });
       const message = err instanceof Error ? err.message : String(err);
       console.error('[decisions] write failed', err);
@@ -295,7 +309,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
-    setSaveErrorHandler(revertToCommitted);
+    setSaveErrorHandler((err, worldId) => revertToCommitted(err, [worldId]));
     return () => setSaveErrorHandler(null);
   }, [revertToCommitted]);
 
@@ -303,11 +317,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     async (build: (d: Dispatcher) => CommandEnvelope[]) => {
       if (persistenceRef.current !== 'ready') return false;
       const { dispatcher } = getDecisions();
+      let commands: CommandEnvelope[] = [];
       try {
-        await dispatcher.dispatchMany(build(dispatcher));
+        commands = build(dispatcher);
+        await dispatcher.dispatchMany(commands);
         return true;
       } catch (err) {
-        revertToCommitted(err);
+        revertToCommitted(err, [...new Set(commands.map((c) => c.world_id))]);
         return false;
       }
     },

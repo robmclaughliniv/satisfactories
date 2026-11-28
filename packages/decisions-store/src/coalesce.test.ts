@@ -102,4 +102,28 @@ describe('legacyMutation coalescing', () => {
     expect(errors).toHaveLength(1);
     expect(await db.command_log.count()).toBe(0);
   });
+
+  it('discardPending(ids) drops only those worlds', async () => {
+    const { db, repo, worldId, world } = await setup();
+    const dispatched: string[] = [];
+    const dispatcher = createDispatcher({
+      repo: {
+        dispatch: (c) => repo.dispatch(c),
+        dispatchMany: (cs) => {
+          dispatched.push(...cs.map((c: { world_id: string }) => c.world_id));
+          return repo.dispatchMany(cs);
+        },
+      },
+    });
+    const other = { ...structuredClone(world), id: 'other-world' };
+    dispatcher.legacy(worldId, world, withPin(world, 3));
+    dispatcher.legacy('other-world', other, withPin(other, 4));
+    dispatcher.discardPending(['other-world']);
+    expect(dispatcher.hasPending()).toBe(true);
+    await dispatcher.flushAll();
+    expect(dispatcher.hasPending()).toBe(false);
+    expect(await db.command_log.where('world_id').equals('other-world').count()).toBe(0);
+    expect(await db.command_log.where('world_id').equals(worldId).count()).toBe(1);
+    expect(dispatched).toEqual([]);
+  });
 });

@@ -54,4 +54,22 @@ describe('exportSnapshotTables / importSnapshotTables', () => {
     await importSnapshotTables(e, 'gone', null);
     expect((await e.listWorlds()).map((w) => w.saveIdentifier)).not.toContain('gone');
   });
+
+  it('keeps the existing snapshot when the imported one fails to write', async () => {
+    const e = memoryEngine();
+    const kept = generateSyntheticSnapshot({ saveIdentifier: 'w', preset: 'small' });
+    await e.open('w');
+    await e.writeSnapshot(kept.snapshot, kept.tables, { validate: true });
+    const before = await e.tableCounts(kept.snapshot.id);
+    await e.open('other');
+
+    const bad = generateSyntheticSnapshot({ saveIdentifier: 'w', preset: 'small', generation: 1 });
+    const broken = { snapshot: bad.snapshot, tables: { ...bad.tables, buildable: [{ nope: true }] } } as never;
+    await expect(importSnapshotTables(e, 'w', broken)).rejects.toThrow();
+
+    expect((await e.status()).openWorld).toBe('other');
+    await e.open('w');
+    expect((await e.getCurrentSnapshot())?.id).toBe(kept.snapshot.id);
+    expect(await e.tableCounts(kept.snapshot.id)).toEqual(before);
+  });
 });

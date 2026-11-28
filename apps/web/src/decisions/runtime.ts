@@ -69,10 +69,10 @@ export type DecisionsRuntime = {
 
 let runtime: DecisionsRuntime | null = null;
 let onRemote: (() => void) | null = null;
-let onSaveError: ((err: unknown) => void) | null = null;
+let onSaveError: ((err: unknown, worldId: string) => void) | null = null;
 
-/** Called when a background (coalesced) write failed and was rolled back. */
-export function setSaveErrorHandler(fn: ((err: unknown) => void) | null): void {
+/** Called when a background (coalesced) write for one world failed and was rolled back. */
+export function setSaveErrorHandler(fn: ((err: unknown, worldId: string) => void) | null): void {
   onSaveError = fn;
 }
 
@@ -89,7 +89,7 @@ export function getDecisions(): DecisionsRuntime {
     onRemote?.();
   });
   const repo = createRepository({ db, onCommitted: () => notifier.notify() });
-  const dispatcher = createDispatcher({ repo, onError: (err) => onSaveError?.(err) });
+  const dispatcher = createDispatcher({ repo, onError: (err, worldId) => onSaveError?.(err, worldId) });
   runtime = { db, repo, dispatcher };
   if (typeof window !== 'undefined') {
     // Don't lose a coalesced edit when the tab goes away.

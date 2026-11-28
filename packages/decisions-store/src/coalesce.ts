@@ -127,10 +127,14 @@ export function createDispatcher(opts: DispatcherOptions) {
     await Promise.all([...flushes, ...inflight]);
   }
 
-  /** Drop pending (unsaved) edits, e.g. after an import replaced everything. */
-  function discardPending(): void {
-    for (const p of pending.values()) if (p.timer) clearTimeout(p.timer);
-    pending.clear();
+  /** Drop pending (unsaved) edits: for the given worlds, or all (e.g. after an import replaced everything). */
+  function discardPending(worldIds?: Iterable<string>): void {
+    const ids = worldIds ? [...worldIds] : [...pending.keys()];
+    for (const id of ids) {
+      const p = pending.get(id);
+      if (p?.timer) clearTimeout(p.timer);
+      pending.delete(id);
+    }
   }
 
   return {

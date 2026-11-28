@@ -50,7 +50,9 @@ export async function exportSnapshotTables(store: ReadApi, saveIdentifier: strin
 
 /**
  * Replace the world's snapshot DB with exactly the exported snapshot (it becomes `current`,
- * with no `previous`). `null` deletes the world's snapshot DB.
+ * with no `previous`). `null` deletes the world's snapshot DB. If the write fails, the world's
+ * previous current snapshot is written back before the error is rethrown, so a failed import
+ * doesn't lose it (its `previous` snapshot, if any, is not kept).
  */
 export async function importSnapshotTables(
   store: WriteApi,
@@ -58,14 +60,23 @@ export async function importSnapshotTables(
   data: ExportedSnapshot | null,
 ): Promise<void> {
   const previous = (await store.status()).openWorld;
-  await store.deleteWorld(saveIdentifier);
   if (!data) {
+    await store.deleteWorld(saveIdentifier);
     if (previous && previous !== saveIdentifier) await store.open(previous);
     return;
   }
+  const backup = await exportSnapshotTables(store, saveIdentifier);
+  await store.deleteWorld(saveIdentifier);
   await store.open(saveIdentifier);
   try {
     await store.writeSnapshot({ ...data.snapshot, status: 'current' }, data.tables as SnapshotTables, { validate: true });
+  } catch (err) {
+    await store.deleteWorld(saveIdentifier);
+    if (backup) {
+      await store.open(saveIdentifier);
+      await store.writeSnapshot({ ...backup.snapshot, status: 'current' }, backup.tables as SnapshotTables, { validate: false });
+    }
+    throw err;
   } finally {
     await restoreOpen(store, previous, saveIdentifier);
   }
