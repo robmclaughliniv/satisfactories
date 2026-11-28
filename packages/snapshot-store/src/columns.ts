@@ -58,9 +58,9 @@ export function quoteIdent(name: string): string {
 }
 
 /**
- * Categories indexed in `buildable_rtree` (design doc §1.2). Other categories
- * (logistics, power, vehicle, other) are not in the R*Tree; bbox queries for
- * them fall back to a range scan.
+ * The categories design doc §1.2 names for polygon prefiltering (production, extractor,
+ * generator, station, storage). Since Step 4b **every** buildable is in `buildable_rtree`;
+ * this list stays as the default "machines" filter (the debug panel's first bbox query).
  */
 export const RTREE_CATEGORIES: readonly BuildableRow['category'][] = [
   'production',

@@ -1,8 +1,14 @@
-import { useEffect, useState } from 'react';
-import { getSnapshotNotice, subscribeSnapshotNotice, type SnapshotNotice } from '../snapshot/notice';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  canRetrySnapshot,
+  getSnapshotNotice,
+  retrySnapshot,
+  subscribeSnapshotNotice,
+  type SnapshotNotice,
+} from '../snapshot/notice';
 
 const TEXT: Record<Exclude<SnapshotNotice, null>, string> = {
-  locked: 'Satisfactories is open in another tab. The game snapshot is read-only here.',
+  locked: 'Satisfactories is open in another tab. The game snapshot is read-only here until you close it.',
   memory:
     "This browser can't store the game snapshot on disk, so it is kept in memory and is lost when you close the tab.",
 };
@@ -11,7 +17,29 @@ const TEXT: Record<Exclude<SnapshotNotice, null>, string> = {
 export function SnapshotBanner() {
   const [notice, setNotice] = useState<SnapshotNotice>(getSnapshotNotice);
   const [dismissed, setDismissed] = useState<SnapshotNotice>(null);
+  const [retrying, setRetrying] = useState(false);
   useEffect(() => subscribeSnapshotNotice(setNotice), []);
+
+  const retry = useCallback(() => {
+    setRetrying(true);
+    void retrySnapshot().finally(() => setRetrying(false));
+  }, []);
+
+  // While locked, try again whenever this tab comes back to the front (the other tab may be gone).
+  useEffect(() => {
+    if (notice !== 'locked') return;
+    const onFocus = () => void retrySnapshot();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void retrySnapshot();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [notice]);
+
   if (!notice || dismissed === notice) return null;
   return (
     <div
@@ -38,6 +66,26 @@ export function SnapshotBanner() {
       }}
     >
       <span>{TEXT[notice]}</span>
+      {notice === 'locked' && canRetrySnapshot() && (
+        <button
+          type="button"
+          data-testid="snapshot-retry"
+          disabled={retrying}
+          onClick={retry}
+          style={{
+            background: 'none',
+            border: '1px solid #F5882E',
+            borderRadius: 4,
+            color: 'inherit',
+            cursor: retrying ? 'wait' : 'pointer',
+            fontSize: 12,
+            padding: '2px 8px',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {retrying ? 'Retrying…' : 'Retry'}
+        </button>
+      )}
       <button
         type="button"
         aria-label="Dismiss"

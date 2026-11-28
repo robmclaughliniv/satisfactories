@@ -85,12 +85,25 @@ export type OpenResult = {
 
 export type WorldInfo = {
   saveIdentifier: string;
-  /** Path inside the VFS, e.g. `/worlds/<encoded>.sqlite3`. */
+  /** The world's manifest inside the VFS, e.g. `/worlds/<encoded>/manifest.sqlite3`. */
   path: string;
 };
 
+/** Row counts of the current snapshot and (read through `ATTACH`) the previous one. */
+export type SnapshotComparison = {
+  currentId: string;
+  previousId: string | null;
+  tables: Record<string, number>;
+  previous: Record<string, number> | null;
+};
+
 export type WriteTimings = {
-  /** Milliseconds per inserted table, plus `buildable_rtree`, `rotate` (current → previous + prune) and `validate` (dev only). */
+  /**
+   * Milliseconds per inserted table, plus `create` (fresh file + tables), `pk_indexes` and
+   * `indexes` (built after the inserts), `buildable_rtree`, `check` (flush + quick_check),
+   * `flip` (manifest transaction), `prune` (unlink of the dropped file), `rotate` (flip + prune)
+   * and `validate` (dev only).
+   */
   tables: Record<string, number>;
   rows: Record<string, number>;
   totalMs: number;

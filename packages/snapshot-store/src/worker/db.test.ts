@@ -1,215 +1,212 @@
 import { describe, expect, it } from 'vitest';
 import { SNAPSHOT_SCHEMA_VERSION } from '@satisfactories/model';
-import { RTREE_CATEGORIES } from '../columns';
 import { generateSyntheticSnapshot } from '../synthetic';
-import { ddl, loadSqlite, openMemoryDb } from '../test/helpers';
+import { ddl, loadSqlite, loadedSnapshotDb } from '../test/helpers';
 import {
   META_SCHEMA_VERSION_KEY,
-  SnapshotValidationError,
+  META_SNAPSHOT_ID_KEY,
+  applyManifestSchema,
   configureConnection,
-  ensureSchema,
+  flipManifest,
   insertRows,
-  writeSnapshot,
+  insertRowsBatched,
+  inspectManifest,
+  manifestFiles,
 } from './db';
-import { getSnapshotByStatus, listSnapshots, tableCounts } from './queries';
+import { splitDdl, splitStatements } from './ddl';
+import { listSnapshots, tableCounts } from './queries';
 
-const count = (db: { selectValue: (sql: string, bind?: never) => unknown }, sql: string, bind?: unknown[]) =>
-  Number(db.selectValue(sql, bind as never));
+type Q = { selectValue: (sql: string, bind?: never) => unknown };
+const count = (db: Q, sql: string, bind?: unknown[]) => Number(db.selectValue(sql, bind as never));
+const split = splitDdl(ddl);
+const gen = (generation: number) => generateSyntheticSnapshot({ saveIdentifier: 'world-1', preset: 'small', generation });
 
-describe('ensureSchema', () => {
-  it('applies the DDL to a new DB and records the schema version', async () => {
-    const s = await loadSqlite();
-    const db = new s.oo1.DB(':memory:', 'c');
-    configureConnection(db);
-    expect(ensureSchema(db, ddl)).toEqual({ created: true, recreated: false, storedVersion: null });
-    expect(db.selectValue('SELECT value FROM meta WHERE key = ?', [META_SCHEMA_VERSION_KEY])).toBe(
-      String(SNAPSHOT_SCHEMA_VERSION),
-    );
-    expect(count(db, "SELECT count(*) FROM sqlite_master WHERE name = 'buildable_rtree'")).toBe(1);
-    // Re-running on a current DB is a no-op.
-    expect(ensureSchema(db, ddl)).toEqual({
-      created: false,
-      recreated: false,
-      storedVersion: String(SNAPSHOT_SCHEMA_VERSION),
-    });
+async function memDb(name: string) {
+  const s = await loadSqlite();
+  const db = new s.oo1.DB(`file:/dbtest/${name}-${Math.random()}?vfs=memdb`, 'c');
+  configureConnection(db);
+  return db;
+}
+
+describe('splitDdl', () => {
+  it('puts meta + snapshot in the manifest and every data table in the snapshot file', () => {
+    const tablesOf = (sql: string) =>
+      splitStatements(sql).map((s) => /CREATE\s+TABLE\s+(?:IF NOT EXISTS\s+)?(\w+)/i.exec(s)?.[1]);
+    expect(tablesOf(split.manifest)).toEqual(['meta', 'snapshot']);
+    const snap = tablesOf(split.snapTables);
+    expect(snap).toContain('meta');
+    expect(snap).toContain('buildable');
+    expect(snap).toContain('edge');
+    expect(snap).not.toContain('snapshot');
+  });
+
+  it('strips primary keys and indexes from the load DDL and builds them afterwards', () => {
+    expect(split.snapTables).not.toMatch(/PRIMARY KEY\s*\(/i);
+    expect(split.snapTables).not.toMatch(/CREATE\s+(UNIQUE\s+)?INDEX|VIRTUAL/i);
+    expect(split.primaryKeys.edge).toEqual(['snapshot_id', 'from_component', 'to_component']);
+    expect(split.primaryKeys.platform).toEqual(['snapshot_id', 'key']);
+    expect(split.snapIndexes.some((s) => /CREATE UNIQUE INDEX IF NOT EXISTS pk_edge ON edge/.test(s))).toBe(true);
+    expect(split.snapIndexes.some((s) => /idx_edge_snapshot_from_buildable/.test(s))).toBe(true);
+    expect(split.snapIndexes.at(-1)).toMatch(/VIRTUAL TABLE IF NOT EXISTS buildable_rtree/);
+    // The meta key stays a real primary key.
+    expect(split.snapTables).toMatch(/key TEXT PRIMARY KEY NOT NULL/);
+  });
+
+  it('keeps inline primary keys when deferral is off', () => {
+    const keep = splitDdl(ddl, { deferPrimaryKeys: false });
+    expect(keep.snapTables).toMatch(/PRIMARY KEY \(snapshot_id, from_component, to_component\)/);
+    expect(keep.primaryKeys).toEqual({});
+  });
+});
+
+describe('manifest schema', () => {
+  it('is empty, then current once applied; another version is stale', async () => {
+    const db = await memDb('m');
+    expect(inspectManifest(db)).toEqual({ state: 'empty', storedVersion: null });
+    applyManifestSchema(db, split);
+    expect(inspectManifest(db)).toEqual({ state: 'current', storedVersion: String(SNAPSHOT_SCHEMA_VERSION) });
+    expect(inspectManifest(db, SNAPSHOT_SCHEMA_VERSION + 1).state).toBe('stale');
+    expect(count(db, "SELECT count(*) FROM sqlite_master WHERE name = 'buildable'")).toBe(0);
     db.close();
   });
 
-  it('drops and recreates the DB when the stored version differs', async () => {
-    const { db } = await openMemoryDb();
-    const { snapshot, tables } = generateSyntheticSnapshot({ saveIdentifier: 'w', preset: 'small' });
-    writeSnapshot(db, snapshot, tables, { validate: false });
-    db.exec({ sql: 'UPDATE meta SET value = ? WHERE key = ?', bind: ['0', META_SCHEMA_VERSION_KEY] });
-
-    const res = ensureSchema(db, ddl);
-    expect(res).toEqual({ created: false, recreated: true, storedVersion: '0' });
-    expect(count(db, 'SELECT count(*) FROM snapshot')).toBe(0);
-    expect(count(db, 'SELECT count(*) FROM buildable')).toBe(0);
-    expect(count(db, 'SELECT count(*) FROM buildable_rtree')).toBe(0);
-    expect(db.selectValue('SELECT value FROM meta WHERE key = ?', [META_SCHEMA_VERSION_KEY])).toBe(
-      String(SNAPSHOT_SCHEMA_VERSION),
-    );
-    db.close();
-  });
-
-  it('wipes a DB that has tables but no meta version', async () => {
-    const s = await loadSqlite();
-    const db = new s.oo1.DB(':memory:', 'c');
+  it('a file with foreign tables is stale', async () => {
+    const db = await memDb('junk');
     db.exec('CREATE TABLE junk (a); INSERT INTO junk VALUES (1);');
-    expect(ensureSchema(db, ddl).recreated).toBe(true);
-    expect(count(db, "SELECT count(*) FROM sqlite_master WHERE name = 'junk'")).toBe(0);
-    db.close();
-  });
-
-  it('a newer version number also triggers recreate', async () => {
-    const { db } = await openMemoryDb();
-    expect(ensureSchema(db, ddl, SNAPSHOT_SCHEMA_VERSION + 1).recreated).toBe(true);
+    expect(inspectManifest(db).state).toBe('stale');
     db.close();
   });
 });
 
 describe('insertRows', () => {
-  it('handles counts that are not a multiple of the batch size', async () => {
-    const { db } = await openMemoryDb();
-    const rows = Array.from({ length: 1_003 }, (_, i) => ({
-      snapshot_id: 'x',
-      tile_x: i,
-      tile_y: 0,
-      z_bucket: 0,
-      count: i,
-    }));
-    insertRows(db, 'foundation_tile', rows);
-    expect(count(db, 'SELECT count(*) FROM foundation_tile')).toBe(1_003);
-    expect(count(db, 'SELECT sum(count) FROM foundation_tile')).toBe((1_002 * 1_003) / 2);
-    db.close();
+  const tileRows = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ snapshot_id: 'x', tile_x: i, tile_y: 0, z_bucket: 0, count: i }));
+
+  it('handles counts that are not a multiple of the batch size, single-row and batched', async () => {
+    for (const batch of [1, 200]) {
+      const db = await memDb(`ins-${batch}`);
+      db.exec(split.snapTables);
+      const rows = tileRows(1_003);
+      if (batch === 1) insertRows(db, 'foundation_tile', rows);
+      else insertRowsBatched(db, 'foundation_tile', rows, 'y', batch);
+      expect(count(db, 'SELECT count(*) FROM foundation_tile')).toBe(1_003);
+      expect(count(db, 'SELECT sum(count) FROM foundation_tile')).toBe((1_002 * 1_003) / 2);
+      if (batch > 1) expect(count(db, "SELECT count(*) FROM foundation_tile WHERE snapshot_id = 'y'")).toBe(1_003);
+      db.close();
+    }
   });
 
   it('stores booleans as 0/1 and quotes reserved column names', async () => {
-    const { db } = await openMemoryDb();
-    insertRows(db, 'platform', [
-      { snapshot_id: 's', key: 'p', station_key: 'st', index: 2, medium: 'solid', mode: 'load' },
-    ]);
-    insertRows(db, 'vehicle_route_station', [
-      { snapshot_id: 's', vehicle_key: 'v', seq: 0, station_key: 'st', inferred: true },
-    ]);
+    const db = await memDb('bool');
+    db.exec(split.snapTables);
+    insertRows(db, 'platform', [{ snapshot_id: 's', key: 'p', station_key: 'st', index: 2, medium: 'solid', mode: 'load' }]);
+    insertRows(db, 'vehicle_route_station', [{ snapshot_id: 's', vehicle_key: 'v', seq: 0, station_key: 'st', inferred: true }]);
     expect(db.selectValue('SELECT "index" FROM platform')).toBe(2);
     expect(db.selectValue('SELECT inferred FROM vehicle_route_station')).toBe(1);
     db.close();
   });
-
 });
 
-describe('writeSnapshot', () => {
-  const gen = (generation: number) =>
-    generateSyntheticSnapshot({ saveIdentifier: 'world-1', preset: 'small', generation });
-
-  it('raises the page cache only for the duration of the write', async () => {
-    const { db } = await openMemoryDb();
-    const before = db.selectValue('PRAGMA cache_size');
+describe('loadSnapshotFile', () => {
+  it('loads every table, builds indexes and the R*Tree over every buildable, and records the snapshot id', async () => {
     const a = gen(0);
-    writeSnapshot(db, a.snapshot, a.tables, { validate: false });
-    expect(db.selectValue('PRAGMA cache_size')).toBe(before);
-    db.close();
-  });
-
-  it('writes every table in one go and reports timings', async () => {
-    const { db } = await openMemoryDb();
-    const a = gen(0);
-    const t = writeSnapshot(db, a.snapshot, a.tables, { validate: true });
-    expect(t.validated).toBe(true);
-    for (const table of ['rotate', 'snapshot', 'buildable', 'edge', 'component', 'foundation_tile', 'buildable_rtree']) {
-      expect(t.tables[table], table).toBeTypeOf('number');
+    const { db, timings, rows } = await loadedSnapshotDb(a.snapshot, a.tables);
+    for (const t of ['create', 'buildable', 'edge', 'pk_indexes', 'indexes', 'buildable_rtree', 'check']) {
+      expect(timings[t], t).toBeTypeOf('number');
     }
-    expect(t.rows.buildable).toBe(a.tables.buildable!.length);
-    expect(t.rows.edge).toBe(a.tables.edge!.length);
-    const counts = tableCounts(db, a.snapshot.id, ['buildable', 'edge', 'component', 'foundation_tile']);
-    expect(counts).toEqual({
+    expect(rows.buildable).toBe(a.tables.buildable!.length);
+    expect(rows.buildable_rtree).toBe(a.tables.buildable!.length);
+    expect(count(db, 'SELECT count(*) FROM buildable_rtree')).toBe(a.tables.buildable!.length);
+    expect(tableCounts(db, a.snapshot.id, ['buildable', 'edge', 'component', 'foundation_tile'])).toEqual({
       buildable: a.tables.buildable!.length,
       edge: a.tables.edge!.length,
       component: a.tables.component!.length,
       foundation_tile: a.tables.foundation_tile!.length,
     });
-    const indexed = a.tables.buildable!.filter((b) => RTREE_CATEGORIES.includes(b.category)).length;
-    expect(t.rows.buildable_rtree).toBe(indexed);
-    expect(count(db, 'SELECT count(*) FROM buildable_rtree')).toBe(indexed);
-    expect(getSnapshotByStatus(db, 'current')?.id).toBe(a.snapshot.id);
-    expect(getSnapshotByStatus(db, 'current')?.is_creative).toBe(false);
-    expect(getSnapshotByStatus(db, 'previous')).toBeNull();
-    db.close();
-  });
-
-  it('rotates current → previous and prunes anything older', async () => {
-    const { db } = await openMemoryDb();
-    const [a, b, c] = [gen(0), gen(1), gen(2)];
-    writeSnapshot(db, a.snapshot, a.tables, { validate: false });
-    writeSnapshot(db, b.snapshot, b.tables, { validate: false });
-    expect(getSnapshotByStatus(db, 'current')?.id).toBe(b.snapshot.id);
-    expect(getSnapshotByStatus(db, 'previous')?.id).toBe(a.snapshot.id);
-
-    writeSnapshot(db, c.snapshot, c.tables, { validate: false });
-    expect(listSnapshots(db).map((s) => [s.id, s.status])).toEqual([
-      [b.snapshot.id, 'previous'],
-      [c.snapshot.id, 'current'],
-    ]);
-    // A's rows are gone from every table, including the R*Tree.
-    expect(count(db, 'SELECT count(*) FROM buildable WHERE snapshot_id = ?', [a.snapshot.id])).toBe(0);
-    expect(count(db, 'SELECT count(*) FROM edge WHERE snapshot_id = ?', [a.snapshot.id])).toBe(0);
-    const indexed = (x: typeof a) => x.tables.buildable!.filter((r) => RTREE_CATEGORIES.includes(r.category)).length;
-    expect(count(db, 'SELECT count(*) FROM buildable_rtree')).toBe(indexed(b) + indexed(c));
-    expect(
-      count(db, 'SELECT count(*) FROM buildable_rtree r LEFT JOIN buildable b ON b.rowid = r.id WHERE b.rowid IS NULL'),
-    ).toBe(0);
-    db.close();
-  });
-
-  it('rewriting the same snapshot id replaces it instead of duplicating', async () => {
-    const { db } = await openMemoryDb();
-    const [a, b] = [gen(0), gen(1)];
-    writeSnapshot(db, a.snapshot, a.tables, { validate: false });
-    writeSnapshot(db, b.snapshot, b.tables, { validate: false });
-    writeSnapshot(db, b.snapshot, b.tables, { validate: false });
-    expect(listSnapshots(db).map((s) => [s.id, s.status])).toEqual([
-      [a.snapshot.id, 'previous'],
-      [b.snapshot.id, 'current'],
-    ]);
-    expect(count(db, 'SELECT count(*) FROM buildable WHERE snapshot_id = ?', [b.snapshot.id])).toBe(
-      b.tables.buildable!.length,
+    const indexes = db.selectValues("SELECT name FROM sqlite_master WHERE type = 'index' ORDER BY name") as string[];
+    expect(indexes).toEqual(expect.arrayContaining(['pk_buildable', 'pk_edge', 'idx_edge_snapshot_to_buildable']));
+    expect(db.selectValue('SELECT value FROM meta WHERE key = ?', [META_SNAPSHOT_ID_KEY])).toBe(a.snapshot.id);
+    expect(db.selectValue('SELECT value FROM meta WHERE key = ?', [META_SCHEMA_VERSION_KEY])).toBe(
+      String(SNAPSHOT_SCHEMA_VERSION),
     );
+    // The secondary index is used for edge lookups by buildable.
+    const plan = db
+      .selectObjects("EXPLAIN QUERY PLAN SELECT * FROM edge WHERE snapshot_id = 'x' AND to_buildable = 'y'")
+      .map((r) => String(r.detail));
+    expect(plan.join(' ')).toMatch(/idx_edge_snapshot_to_buildable/);
     db.close();
   });
 
   it('forces snapshot_id on rows to the snapshot being written', async () => {
-    const { db } = await openMemoryDb();
     const a = gen(0);
     const rows = a.tables.buildable!.slice(0, 3).map((r) => ({ ...r, snapshot_id: 'wrong' }));
-    writeSnapshot(db, a.snapshot, { buildable: rows }, { validate: false });
+    const { db } = await loadedSnapshotDb(a.snapshot, { buildable: rows });
     expect(count(db, "SELECT count(*) FROM buildable WHERE snapshot_id = 'wrong'")).toBe(0);
     expect(count(db, 'SELECT count(*) FROM buildable WHERE snapshot_id = ?', [a.snapshot.id])).toBe(3);
     db.close();
   });
 
-  it('validation rejects bad rows and leaves the DB untouched', async () => {
-    const { db } = await openMemoryDb();
-    const a = gen(0);
-    writeSnapshot(db, a.snapshot, a.tables, { validate: false });
-    const b = gen(1);
-    const bad = [{ ...b.tables.buildable![0], category: 'spaceship' }] as never;
-    expect(() => writeSnapshot(db, b.snapshot, { buildable: bad }, { validate: true })).toThrow(
-      SnapshotValidationError,
-    );
-    expect(getSnapshotByStatus(db, 'current')?.id).toBe(a.snapshot.id);
-    db.close();
-  });
-
-  it('a failing insert rolls the whole transaction back', async () => {
-    const { db } = await openMemoryDb();
-    const a = gen(0);
-    writeSnapshot(db, a.snapshot, a.tables, { validate: false });
+  it('rejects duplicate keys, with deferred and with inline primary keys', async () => {
     const b = gen(1);
     const dup = [b.tables.buildable![0], b.tables.buildable![0]];
-    expect(() => writeSnapshot(db, b.snapshot, { buildable: dup }, { validate: false })).toThrow();
-    expect(listSnapshots(db).map((s) => [s.id, s.status])).toEqual([[a.snapshot.id, 'current']]);
-    expect(count(db, 'SELECT count(*) FROM buildable WHERE snapshot_id = ?', [b.snapshot.id])).toBe(0);
-    db.close();
+    for (const deferPrimaryKeys of [true, false]) {
+      await expect(loadedSnapshotDb(b.snapshot, { buildable: dup }, { deferPrimaryKeys })).rejects.toThrow(/UNIQUE/);
+    }
+  });
+
+  it('gives the same rows with single-row INSERTs and an x-ordered R*Tree', async () => {
+    const a = gen(0);
+    const one = await loadedSnapshotDb(a.snapshot, a.tables, { insertBatch: 1, rtreeOrdered: true });
+    const many = await loadedSnapshotDb(a.snapshot, a.tables);
+    const dump = (d: typeof one.db) => d.selectValues('SELECT key FROM buildable ORDER BY key').join(',');
+    expect(dump(many.db)).toBe(dump(one.db));
+    expect(many.rows).toEqual(one.rows);
+    one.db.close();
+    many.db.close();
+  });
+});
+
+describe('flipManifest', () => {
+  async function manifest() {
+    const db = await memDb('flip');
+    applyManifestSchema(db, split);
+    return db;
+  }
+
+  it('rotates current → previous and drops anything older', async () => {
+    const m = await manifest();
+    const [a, b, c] = [gen(0), gen(1), gen(2)];
+    expect(flipManifest(m, a.snapshot, '/w/a')).toEqual([]);
+    expect(flipManifest(m, b.snapshot, '/w/b')).toEqual([]);
+    expect(listSnapshots(m).map((s) => [s.id, s.status])).toEqual([
+      [a.snapshot.id, 'previous'],
+      [b.snapshot.id, 'current'],
+    ]);
+    expect(flipManifest(m, c.snapshot, '/w/c')).toEqual(['/w/a']);
+    expect(listSnapshots(m).map((s) => [s.id, s.status])).toEqual([
+      [b.snapshot.id, 'previous'],
+      [c.snapshot.id, 'current'],
+    ]);
+    expect([...manifestFiles(m).entries()].sort()).toEqual(
+      [
+        [b.snapshot.id, '/w/b'],
+        [c.snapshot.id, '/w/c'],
+      ].sort(),
+    );
+    m.close();
+  });
+
+  it('rewriting the current id replaces it in place and keeps previous', async () => {
+    const m = await manifest();
+    const [a, b] = [gen(0), gen(1)];
+    flipManifest(m, a.snapshot, '/w/a');
+    flipManifest(m, b.snapshot, '/w/b');
+    expect(flipManifest(m, b.snapshot, '/w/b.2')).toEqual(['/w/b']);
+    expect(listSnapshots(m).map((s) => [s.id, s.status])).toEqual([
+      [a.snapshot.id, 'previous'],
+      [b.snapshot.id, 'current'],
+    ]);
+    expect(manifestFiles(m).get(b.snapshot.id)).toBe('/w/b.2');
+    m.close();
   });
 });

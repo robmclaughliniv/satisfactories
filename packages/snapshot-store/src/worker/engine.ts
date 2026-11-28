@@ -5,33 +5,73 @@ import type { Db, SahPoolUtil, Sqlite3 } from '../sqlite';
 import type {
   BBox,
   BuildableCategory,
+  CategoryCounts,
   OpenResult,
+  SnapshotComparison,
   SnapshotInput,
   SnapshotTables,
   StoreStatus,
   WorldInfo,
   WriteOptions,
+  WriteTimings,
 } from '../types';
-import { configureConnection, ensureSchema, writeSnapshot } from './db';
+import {
+  applyManifestSchema,
+  attachSnapshot,
+  configureConnection,
+  detachSnapshot,
+  flipManifest,
+  inspectManifest,
+  loadSnapshotFile,
+  manifestFiles,
+  validateAll,
+  type LoadOptions,
+} from './db';
+import { splitDdl } from './ddl';
+import { POOL_HEADROOM, memoryFileStore, poolFileStore, type FileStore } from './files';
 import * as q from './queries';
 
 export const WORLD_DIR = '/worlds/';
-export const WORLD_EXT = '.sqlite3';
+export const MANIFEST_FILE = 'manifest.sqlite3';
+export const DB_EXT = '.sqlite3';
+/** Step 4 layout: one DB per world at `/worlds/<encoded>.sqlite3`. Removed on open. */
+const LEGACY_EXT = '.sqlite3';
 
-/** Encode a `SaveIdentifier` so it is safe as a file name: only `[A-Za-z0-9._-]` and `%XX`. */
+/** Encode an identifier so it is safe as a file name: only `[A-Za-z0-9._-]` and `%XX`. */
 export function encodeWorldName(saveIdentifier: string): string {
   if (!saveIdentifier) throw new Error('saveIdentifier must be a non-empty string');
   return encodeURIComponent(saveIdentifier).replace(/[!'()*~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 
-export function worldPath(saveIdentifier: string): string {
-  return `${WORLD_DIR}${encodeWorldName(saveIdentifier)}${WORLD_EXT}`;
+/** The world's folder, `/worlds/<encoded>/`. */
+export function worldDir(saveIdentifier: string): string {
+  return `${WORLD_DIR}${encodeWorldName(saveIdentifier)}/`;
 }
 
+/** The world's manifest file. */
+export function worldPath(saveIdentifier: string): string {
+  return `${worldDir(saveIdentifier)}${MANIFEST_FILE}`;
+}
+
+export function legacyWorldPath(saveIdentifier: string): string {
+  return `${WORLD_DIR}${encodeWorldName(saveIdentifier)}${LEGACY_EXT}`;
+}
+
+/** `snap-<encoded id>.sqlite3`, or `snap-<encoded id>.<n>.sqlite3` when that name is taken. */
+export function snapshotPath(saveIdentifier: string, snapshotId: string, n = 1): string {
+  const base = `${worldDir(saveIdentifier)}snap-${encodeWorldName(snapshotId)}`;
+  return n <= 1 ? `${base}${DB_EXT}` : `${base}.${n}${DB_EXT}`;
+}
+
+/** The world a manifest path (or a Step 4 single-file path) belongs to. */
 export function worldFromPath(path: string): string | null {
-  if (!path.startsWith(WORLD_DIR) || !path.endsWith(WORLD_EXT)) return null;
-  const enc = path.slice(WORLD_DIR.length, -WORLD_EXT.length);
-  if (enc.includes('/')) return null;
+  if (!path.startsWith(WORLD_DIR)) return null;
+  const rest = path.slice(WORLD_DIR.length);
+  let enc: string;
+  if (rest.endsWith(`/${MANIFEST_FILE}`)) enc = rest.slice(0, -MANIFEST_FILE.length - 1);
+  else if (rest.endsWith(LEGACY_EXT) && !rest.includes('/')) enc = rest.slice(0, -LEGACY_EXT.length);
+  else return null;
+  if (enc.includes('/') || enc.length === 0) return null;
   try {
     return decodeURIComponent(enc);
   } catch {
@@ -44,52 +84,83 @@ export function isLockError(err: unknown): boolean {
   const e = err as { name?: string; message?: string } | null;
   if (!e) return false;
   if (e.name === 'NoModificationAllowedError') return true;
-  return /access handle|another open|locked|in use/i.test(String(e.message ?? ''));
+  return /access handle|another open|locked|in use|another tab/i.test(String(e.message ?? ''));
 }
 
 export type EngineDeps = {
   loadSqlite: () => Promise<Sqlite3>;
-  /** Install `opfs-sahpool`. Omit (or throw) to run on the in-memory fallback. */
+  /** Install `opfs-sahpool`. Omit (or throw) to run on the in-memory fallback. Called again on `retryLock()`. */
   installPool?: (sqlite3: Sqlite3) => Promise<SahPoolUtil>;
+  /**
+   * Take the cross-tab lock that guards the pool (Web Locks). Resolves false when another tab
+   * holds it, in which case the pool install is not attempted at all. Omit to skip the check.
+   */
+  acquirePoolLock?: () => Promise<boolean>;
   ddl: string;
   /** Default for `writeSnapshot` validation. */
   devValidate: boolean;
   /** Allow `debugQuery` (dev builds only). */
   allowDebugQuery: boolean;
   schemaVersion?: number;
+  /** Bulk-load tuning (bench and tests). */
+  load?: LoadOptions;
+  /** Defer primary keys to unique indexes built after the load (default true). */
+  deferPrimaryKeys?: boolean;
+  /** Override the in-memory fallback's file store (tests inspect it). */
+  memoryFiles?: (sqlite3: Sqlite3) => FileStore;
 };
 
-type Open = { saveIdentifier: string; path: string; db: Db };
+type Open = {
+  saveIdentifier: string;
+  manifest: Db;
+  /** Snapshot id → file path, mirrored from the manifest. */
+  files: Map<string, string>;
+  /** Open read connections by file path. */
+  conns: Map<string, Db>;
+};
+
+const now = () => performance.now();
 
 /**
  * Worker-side store state. The only code that touches SQLite. Exposed over Comlink by
- * `snapshot.worker.ts`; in tests it runs directly in Node on the in-memory fallback.
+ * `snapshot.worker.ts`; in tests it runs directly in Node on the in-memory (memdb) fallback.
+ *
+ * Layout per world: `/worlds/<id>/manifest.sqlite3` (`meta` + `snapshot`, with the
+ * current/previous pointers and each snapshot's file) and one `snap-<snapshot id>.sqlite3`
+ * per kept snapshot holding every per-snapshot table.
  */
 export function createEngine(deps: EngineDeps) {
   const version = deps.schemaVersion ?? SNAPSHOT_SCHEMA_VERSION;
+  const split = splitDdl(deps.ddl, { deferPrimaryKeys: deps.deferPrimaryKeys });
   let sqlite3: Sqlite3 | null = null;
+  let files: FileStore | null = null;
   let pool: SahPoolUtil | null = null;
   let locked = false;
   let vfsError: string | null = null;
   let ready: Promise<void> | null = null;
   let current: Open | null = null;
-  /** In-memory fallback keeps each world's DB for the worker's lifetime so close/open round-trips work. */
-  const memoryDbs = new Map<string, Db>();
 
   function init(): Promise<void> {
     ready ??= (async () => {
-      sqlite3 = await deps.loadSqlite();
+      sqlite3 ??= await deps.loadSqlite();
+      locked = false;
+      vfsError = null;
       if (!deps.installPool) {
         vfsError = 'opfs-sahpool not attempted';
-        return;
+      } else if (deps.acquirePoolLock && !(await deps.acquirePoolLock())) {
+        locked = true;
+        vfsError = 'Another tab holds the snapshot store lock.';
+      } else {
+        try {
+          pool = await deps.installPool(sqlite3);
+        } catch (err) {
+          pool = null;
+          locked = isLockError(err);
+          vfsError = `${(err as Error)?.name ?? 'Error'}: ${(err as Error)?.message ?? String(err)}`;
+        }
       }
-      try {
-        pool = await deps.installPool(sqlite3);
-      } catch (err) {
-        pool = null;
-        locked = isLockError(err);
-        vfsError = `${(err as Error)?.name ?? 'Error'}: ${(err as Error)?.message ?? String(err)}`;
-      }
+      if (pool) files = poolFileStore(pool);
+      else if (!locked) files ??= (deps.memoryFiles ?? memoryFileStore)(sqlite3);
     })();
     return ready;
   }
@@ -99,17 +170,57 @@ export function createEngine(deps: EngineDeps) {
     return current;
   }
 
-  async function ensureCapacity(): Promise<void> {
-    if (!pool) return;
-    // Docs: capacity must be at least twice the number of DB files (journals take slots).
-    const dbFiles = pool.getFileNames().filter((n) => n.endsWith(WORLD_EXT)).length;
-    await pool.reserveMinimumCapacity(2 * (dbFiles + 1) + 2);
+  function store(): FileStore {
+    if (locked || !files) throw new SnapshotLockedError();
+    return files;
+  }
+
+  function closeConn(o: Open, path: string): void {
+    o.conns.get(path)?.close();
+    o.conns.delete(path);
   }
 
   function closeCurrent(): void {
     if (!current) return;
-    if (pool) current.db.close();
+    for (const db of current.conns.values()) db.close();
+    current.manifest.close();
     current = null;
+  }
+
+  function filesIn(fs: FileStore, dir: string): string[] {
+    return fs.list().filter((p) => p.startsWith(dir));
+  }
+
+  /** Remove snapshot files (and stray journals) the manifest doesn't reference: leftovers of an interrupted write. */
+  function removeOrphans(fs: FileStore, saveIdentifier: string, referenced: Iterable<string>): void {
+    const dir = worldDir(saveIdentifier);
+    const keep = new Set([worldPath(saveIdentifier), `${worldPath(saveIdentifier)}-journal`, ...referenced]);
+    for (const p of filesIn(fs, dir)) if (!keep.has(p)) fs.unlink(p);
+  }
+
+  /** Read connection for a snapshot's file, or null if the world holds no such snapshot. */
+  function dbFor(snapshotId: string): Db | null {
+    const o = need();
+    const path = o.files.get(snapshotId);
+    if (!path) return null;
+    let db = o.conns.get(path);
+    if (!db) {
+      db = store().open(path);
+      configureConnection(db);
+      o.conns.set(path, db);
+    }
+    return db;
+  }
+
+  function statusNow(): Omit<StoreStatus, 'storagePersisted' | 'estimate'> {
+    return {
+      vfs: pool || locked ? 'opfs-sahpool' : 'memory',
+      persistent: !!pool || locked,
+      locked,
+      vfsError,
+      sqliteVersion: sqlite3!.version.libVersion,
+      openWorld: current?.saveIdentifier ?? null,
+    };
   }
 
   // Serialize calls: open/close/write must never interleave across awaits.
@@ -125,65 +236,82 @@ export function createEngine(deps: EngineDeps) {
   const methods = {
     async status(): Promise<Omit<StoreStatus, 'storagePersisted' | 'estimate'>> {
       await init();
-      return {
-        vfs: pool ? 'opfs-sahpool' : locked ? 'opfs-sahpool' : 'memory',
-        persistent: !!pool || locked,
-        locked,
-        vfsError,
-        sqliteVersion: sqlite3!.version.libVersion,
-        openWorld: current?.saveIdentifier ?? null,
-      };
+      return statusNow();
+    },
+
+    /**
+     * Try again to take the pool after another tab held it. No-op unless `locked`. On success
+     * the store works normally; the caller still has to `open()` a world.
+     */
+    async retryLock(): Promise<Omit<StoreStatus, 'storagePersisted' | 'estimate'>> {
+      await init();
+      if (locked) {
+        ready = null;
+        await init();
+      }
+      return statusNow();
     },
 
     async listWorlds(): Promise<WorldInfo[]> {
       await init();
-      if (locked) throw new SnapshotLockedError();
-      if (pool) {
-        return pool
-          .getFileNames()
-          .map((path) => ({ path, saveIdentifier: worldFromPath(path) }))
-          .filter((w): w is WorldInfo => w.saveIdentifier !== null)
-          .sort((a, b) => a.saveIdentifier.localeCompare(b.saveIdentifier));
+      const fs = store();
+      const byId = new Map<string, WorldInfo>();
+      for (const path of fs.list()) {
+        const id = worldFromPath(path);
+        if (id === null) continue;
+        // Prefer the manifest path over a leftover Step 4 file.
+        if (!byId.has(id) || path.endsWith(MANIFEST_FILE)) byId.set(id, { saveIdentifier: id, path });
       }
-      return [...memoryDbs.keys()].sort().map((id) => ({ saveIdentifier: id, path: worldPath(id) }));
+      return [...byId.values()].sort((a, b) => a.saveIdentifier.localeCompare(b.saveIdentifier));
     },
 
     async deleteWorld(saveIdentifier: string): Promise<boolean> {
       await init();
-      if (locked) throw new SnapshotLockedError();
-      const path = worldPath(saveIdentifier);
+      const fs = store();
       if (current?.saveIdentifier === saveIdentifier) closeCurrent();
-      if (pool) {
-        const existed = pool.getFileNames().includes(path);
-        pool.unlink(path);
-        pool.unlink(`${path}-journal`);
-        return existed;
-      }
-      const db = memoryDbs.get(saveIdentifier);
-      db?.close();
-      return memoryDbs.delete(saveIdentifier);
+      const legacy = legacyWorldPath(saveIdentifier);
+      const paths = [...filesIn(fs, worldDir(saveIdentifier)), ...[legacy, `${legacy}-journal`].filter(fs.exists)];
+      for (const p of paths) fs.unlink(p);
+      return paths.length > 0;
     },
 
     async open(saveIdentifier: string): Promise<OpenResult> {
       await init();
-      if (locked) throw new SnapshotLockedError();
-      const path = worldPath(saveIdentifier);
+      const fs = store();
       closeCurrent();
-      let db: Db;
-      if (pool) {
-        await ensureCapacity();
-        db = new pool.OpfsSAHPoolDb(path);
-      } else {
-        db = memoryDbs.get(saveIdentifier) ?? new sqlite3!.oo1.DB(':memory:', 'c');
-        memoryDbs.set(saveIdentifier, db);
+      await fs.reserve(POOL_HEADROOM);
+
+      // A Step 4 single-file world can't be read by this layout: drop it (re-import needed).
+      let recreated = false;
+      for (const p of [legacyWorldPath(saveIdentifier), `${legacyWorldPath(saveIdentifier)}-journal`]) {
+        if (fs.exists(p)) {
+          fs.unlink(p);
+          recreated = true;
+        }
       }
+
+      const mPath = worldPath(saveIdentifier);
+      const existed = fs.exists(mPath);
+      let manifest = fs.open(mPath);
       try {
-        configureConnection(db);
-        const schema = ensureSchema(db, deps.ddl, version);
-        current = { saveIdentifier, path, db };
-        return { saveIdentifier, persistent: !!pool, created: schema.created, recreated: schema.recreated };
+        configureConnection(manifest);
+        const state = inspectManifest(manifest, version);
+        if (state.state === 'stale') {
+          // Version mismatch: the snapshot is disposable, so drop the whole world folder.
+          manifest.close();
+          for (const p of filesIn(fs, worldDir(saveIdentifier))) fs.unlink(p);
+          manifest = fs.open(mPath);
+          configureConnection(manifest);
+          recreated = true;
+        }
+        if (state.state !== 'current') applyManifestSchema(manifest, split, version);
+        const mapped = manifestFiles(manifest);
+        removeOrphans(fs, saveIdentifier, mapped.values());
+        current = { saveIdentifier, manifest, files: mapped, conns: new Map() };
+        const created = !recreated && (!existed || state.state === 'empty');
+        return { saveIdentifier, persistent: fs.persistent, created, recreated };
       } catch (err) {
-        if (pool) db.close();
+        manifest.close();
         throw err;
       }
     },
@@ -192,51 +320,162 @@ export function createEngine(deps: EngineDeps) {
       closeCurrent();
     },
 
-    async writeSnapshot(snapshot: SnapshotInput, tables: SnapshotTables, opts: WriteOptions = {}) {
-      const { db } = need();
-      return writeSnapshot(db, snapshot, tables, { validate: opts.validate ?? deps.devValidate });
+    async writeSnapshot(snapshot: SnapshotInput, tables: SnapshotTables, opts: WriteOptions = {}): Promise<WriteTimings> {
+      const o = need();
+      const fs = store();
+      const t0 = now();
+      const timings: Record<string, number> = {};
+      const validate = opts.validate ?? deps.devValidate;
+      if (validate) {
+        const v0 = now();
+        validateAll(snapshot, tables);
+        timings.validate = now() - v0;
+      }
+
+      await fs.reserve(POOL_HEADROOM);
+      const taken = new Set([...fs.list(), ...o.files.values()]);
+      let n = 1;
+      while (taken.has(snapshotPath(o.saveIdentifier, snapshot.id, n))) n++;
+      const path = snapshotPath(o.saveIdentifier, snapshot.id, n);
+
+      // 1. Load into a fresh file nobody points at. On any failure, delete it: the manifest is untouched.
+      const db = fs.open(path);
+      let loaded: ReturnType<typeof loadSnapshotFile>;
+      try {
+        loaded = loadSnapshotFile(db, snapshot, tables, split, version, deps.load);
+      } catch (err) {
+        try {
+          db.close();
+        } finally {
+          fs.unlink(path);
+        }
+        throw err;
+      }
+      Object.assign(timings, loaded.timings);
+
+      // 2. Flip the manifest in one tiny transaction, then 3. unlink files no longer referenced.
+      let s = now();
+      let drop: string[];
+      try {
+        drop = flipManifest(o.manifest, snapshot, path);
+      } catch (err) {
+        db.close();
+        fs.unlink(path);
+        throw err;
+      }
+      timings.flip = now() - s;
+      s = now();
+      for (const p of drop) {
+        closeConn(o, p);
+        if (fs.exists(p)) fs.unlink(p);
+      }
+      timings.prune = now() - s;
+      timings.rotate = timings.flip + timings.prune;
+      o.files = manifestFiles(o.manifest);
+      o.conns.set(path, db);
+      configureConnection(db);
+
+      const rows: Record<string, number> = { snapshot: 1, ...loaded.rows };
+      return { tables: timings, rows, totalMs: now() - t0, validated: validate };
     },
 
     async getCurrentSnapshot() {
-      return q.getSnapshotByStatus(need().db, 'current');
+      return q.getSnapshotByStatus(need().manifest, 'current');
     },
 
     async getPreviousSnapshot() {
-      return q.getSnapshotByStatus(need().db, 'previous');
+      return q.getSnapshotByStatus(need().manifest, 'previous');
     },
 
     async listSnapshots() {
-      return q.listSnapshots(need().db);
+      return q.listSnapshots(need().manifest);
     },
 
-    async countByCategory(snapshotId: string) {
-      return q.countByCategory(need().db, snapshotId);
+    async countByCategory(snapshotId: string): Promise<CategoryCounts> {
+      const db = dbFor(snapshotId);
+      return db ? q.countByCategory(db, snapshotId) : {};
     },
 
-    async tableCounts(snapshotId: string) {
-      return q.tableCounts(need().db, snapshotId, SNAPSHOT_DATA_TABLES);
+    async tableCounts(snapshotId: string): Promise<Record<string, number>> {
+      const db = dbFor(snapshotId);
+      if (db) return q.tableCounts(db, snapshotId, SNAPSHOT_DATA_TABLES);
+      return Object.fromEntries(SNAPSHOT_DATA_TABLES.map((t) => [t, 0]));
     },
 
     async buildablesInBBox(snapshotId: string, bbox: BBox, categories?: BuildableCategory[]) {
-      return q.buildablesInBBox(need().db, snapshotId, bbox, categories);
+      const db = dbFor(snapshotId);
+      return db ? q.buildablesInBBox(db, snapshotId, bbox, categories) : [];
     },
 
     async buildablesByKeys(snapshotId: string, keys: string[]) {
-      return q.buildablesByKeys(need().db, snapshotId, keys);
+      const db = dbFor(snapshotId);
+      return db ? q.buildablesByKeys(db, snapshotId, keys) : [];
     },
 
     async edgesTouching(snapshotId: string, buildableKeys: string[]) {
-      return q.edgesTouching(need().db, snapshotId, buildableKeys);
+      const db = dbFor(snapshotId);
+      return db ? q.edgesTouching(db, snapshotId, buildableKeys) : [];
     },
 
     async foundationTilesInBBox(snapshotId: string, bbox: BBox) {
-      return q.foundationTilesInBBox(need().db, snapshotId, bbox);
+      const db = dbFor(snapshotId);
+      return db ? q.foundationTilesInBBox(db, snapshotId, bbox) : [];
     },
 
-    /** Dev builds only: run arbitrary SQL against the open world. */
+    /**
+     * Per-table row counts of the current snapshot and, through `ATTACH` of its file, the previous
+     * one, in one query on the current file. The pattern Step 6 diffing uses.
+     */
+    async compareWithPrevious(): Promise<SnapshotComparison | null> {
+      const o = need();
+      const cur = q.getSnapshotByStatus(o.manifest, 'current');
+      if (!cur) return null;
+      const prev = q.getSnapshotByStatus(o.manifest, 'previous');
+      const db = dbFor(cur.id)!;
+      const prevPath = prev ? o.files.get(prev.id) : undefined;
+      if (!prev || !prevPath) {
+        return { currentId: cur.id, previousId: null, tables: q.tableCounts(db, cur.id, SNAPSHOT_DATA_TABLES), previous: null };
+      }
+      attachSnapshot(db, store().attachName(prevPath), 'previous');
+      try {
+        const rows = db.selectObjects(
+          SNAPSHOT_DATA_TABLES.map(
+            (t) =>
+              `SELECT '${t}' AS t, (SELECT count(*) FROM main."${t}") AS cur, (SELECT count(*) FROM previous."${t}") AS prev`,
+          ).join(' UNION ALL '),
+        ) as Array<{ t: string; cur: number; prev: number }>;
+        return {
+          currentId: cur.id,
+          previousId: prev.id,
+          tables: Object.fromEntries(rows.map((r) => [r.t, Number(r.cur)])),
+          previous: Object.fromEntries(rows.map((r) => [r.t, Number(r.prev)])),
+        };
+      } finally {
+        detachSnapshot(db, 'previous');
+      }
+    },
+
+    /**
+     * Dev builds only: run SQL against the current snapshot's file, with the manifest attached
+     * as `manifest` and the previous snapshot's file (if any) attached as `previous`.
+     */
     async debugQuery(sql: string, bind: unknown[] = []): Promise<Record<string, unknown>[]> {
       if (!deps.allowDebugQuery) throw new Error('debugQuery is only available in dev builds');
-      return need().db.selectObjects(sql, bind as never) as Record<string, unknown>[];
+      const o = need();
+      const cur = await methods.getCurrentSnapshot();
+      if (!cur) return o.manifest.selectObjects(sql, bind as never) as Record<string, unknown>[];
+      const db = dbFor(cur.id)!;
+      const fs = store();
+      const prev = await methods.getPreviousSnapshot();
+      const prevPath = prev ? o.files.get(prev.id) : undefined;
+      attachSnapshot(db, fs.attachName(worldPath(o.saveIdentifier)), 'manifest');
+      if (prevPath) attachSnapshot(db, fs.attachName(prevPath), 'previous');
+      try {
+        return db.selectObjects(sql, bind as never) as Record<string, unknown>[];
+      } finally {
+        detachSnapshot(db, 'manifest');
+        if (prevPath) detachSnapshot(db, 'previous');
+      }
     },
   };
   const api = {} as { [K in keyof typeof methods]: (typeof methods)[K] };
