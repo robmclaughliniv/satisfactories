@@ -29,13 +29,16 @@ const writeJson = (p: string, v: unknown) => writeFileSync(p, `${JSON.stringify(
 
 const extractors = readJson<{ extractors: string[] }>(path.join(pkg, 'sources/extra-extractors.json')).extractors;
 
-const dataset = ReferenceDatasetSchema.parse(
-  fromSatisfactoryTools(readJson(path.join(pkg, 'sources', CURRENT_SOURCE.file)), {
+const buildingAliases = readJson<{ aliases: Record<string, string> }>(path.join(pkg, 'sources/building-aliases.json')).aliases;
+
+const dataset = ReferenceDatasetSchema.parse({
+  ...fromSatisfactoryTools(readJson(path.join(pkg, 'sources', CURRENT_SOURCE.file)), {
     datasetId: CURRENT_SOURCE.datasetId,
     gameVersion: CURRENT_SOURCE.gameVersion,
     extraExtractors: extractors,
   }),
-);
+  buildingAliases,
+});
 writeJson(path.join(pkg, 'data', `reference-${dataset.datasetId}.json`), dataset);
 
 const legacy = readJson<LegacyGameData>(path.join(repo, 'apps/web/src/data/satisfactory-game-data.json'));

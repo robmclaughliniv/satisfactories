@@ -23,3 +23,6 @@ dataset's `buildVersion` stays `null`.
 - `legacy-overrides.json`: app names that don't match the export (`Oil`), plus app alternates the export
   flags as non-alternate (Biocoal, Charcoal, Compacted Coal, Polyester Fabric, Turbofuel) and
   Pure Aluminum Ingot (alternate in the export, standard in the app).
+- `building-aliases.json`: save actor classes that aren't the `Desc_` → `Build_` rewrite of the export's
+  descriptor. Today: `Build_GeneratorBiomass_C` and the HUB's `Build_GeneratorIntegratedBiomass_C` →
+  Biomass Burner (`Build_GeneratorBiomass_Automated_C`).

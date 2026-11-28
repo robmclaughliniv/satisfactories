@@ -46,6 +46,9 @@ describe('dataset', () => {
     expect(plate.producedIn).toEqual(['Build_ConstructorMk1_C']);
     expect(getBuilding('Build_ConstructorMk1_C')?.displayName).toBe('Constructor');
     expect(getBuilding('Desc_ConstructorMk1_C')?.className).toBe('Build_ConstructorMk1_C');
+    // Save actor classes that differ from the source's descriptor name.
+    expect(getBuilding('Build_GeneratorBiomass_C')?.className).toBe('Build_GeneratorBiomass_Automated_C');
+    expect(getBuilding('Build_GeneratorIntegratedBiomass_C')?.className).toBe('Build_GeneratorBiomass_Automated_C');
   });
 
   it('stores fluids in m³ per craft', () => {
@@ -149,7 +152,7 @@ describe('save join', () => {
     const report = joinClassNames(dataset, names);
     console.log(`save join: ${report.resolved}/${report.total} (${report.resolvedPct}%)\n${report.unresolved.join('\n')}`);
     const machines = report.unresolved.filter((c) =>
-      /^(Build_(ConstructorMk1|AssemblerMk1|ManufacturerMk1|SmelterMk1|FoundryMk1|OilRefinery|Blender|Packager|HadronCollider|MinerMk\d|OilPump|WaterPump|Fracking\w+|Generator(Coal|Fuel|Nuclear))_C|Recipe_|Desc_)/.test(c),
+      /^(Build_(ConstructorMk1|AssemblerMk1|ManufacturerMk1|SmelterMk1|FoundryMk1|OilRefinery|Blender|Packager|HadronCollider|MinerMk\d|OilPump|WaterPump|Fracking\w+|Generator\w+)_C|Recipe_|Desc_)/.test(c),
     );
     expect(machines).toEqual([]);
   });

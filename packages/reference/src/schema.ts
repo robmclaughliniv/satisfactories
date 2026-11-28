@@ -84,6 +84,16 @@ export const ReferenceDatasetSchema = z.object({
   recipes: keyedBy(RecipeSchema),
   buildings: keyedBy(BuildingSchema),
   resources: keyedBy(ResourceSchema),
+  /**
+   * Save actor class → dataset building, for buildables whose save class isn't the Desc_ → Build_
+   * rewrite of the source's descriptor (hand-maintained in sources/building-aliases.json).
+   */
+  buildingAliases: z.record(ClassShortSchema, ClassShortSchema).optional(),
+}).superRefine((ds, ctx) => {
+  for (const [from, to] of Object.entries(ds.buildingAliases ?? {})) {
+    if (!ds.buildings[to]) ctx.addIssue({ code: 'custom', path: ['buildingAliases', from], message: `alias target ${to} is not a building` });
+    if (ds.buildings[from]) ctx.addIssue({ code: 'custom', path: ['buildingAliases', from], message: `${from} is already a building` });
+  }
 });
 export type ReferenceDataset = z.infer<typeof ReferenceDatasetSchema>;
 

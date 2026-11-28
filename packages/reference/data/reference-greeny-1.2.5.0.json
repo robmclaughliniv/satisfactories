@@ -1,5 +1,9 @@
 {
   "buildVersion": null,
+  "buildingAliases": {
+    "Build_GeneratorBiomass_C": "Build_GeneratorBiomass_Automated_C",
+    "Build_GeneratorIntegratedBiomass_C": "Build_GeneratorBiomass_Automated_C"
+  },
   "buildings": {
     "Build_AssemblerMk1_C": {
       "category": "production",

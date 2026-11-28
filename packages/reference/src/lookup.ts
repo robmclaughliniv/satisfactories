@@ -17,7 +17,7 @@ export function shortClass(pathOrName: string): string {
 export interface Lookup {
   getItem(cls: string): ReferenceItem | undefined;
   getRecipe(cls: string): ReferenceRecipe | undefined;
-  /** Accepts the `Build_*` actor class or its `Desc_*` descriptor. */
+  /** Accepts the `Build_*` actor class, its `Desc_*` descriptor, or a save class listed in `buildingAliases`. */
   getBuilding(cls: string): ReferenceBuilding | undefined;
   /** Item or building display name (today's app data) → class. For recipes pass the app recipe id. */
   legacyNameToClass(name: string, kind?: 'item' | 'building' | 'recipe'): string | undefined;
@@ -36,7 +36,8 @@ export function createLookup(ds: ReferenceDataset, legacy: LegacyNameMap): Looku
     getRecipe: (cls) => ds.recipes[shortClass(cls)],
     getBuilding: (cls) => {
       const s = shortClass(cls);
-      return ds.buildings[s] ?? ds.buildings[s.replace(/^Desc_/, 'Build_')];
+      const alias = ds.buildingAliases?.[s];
+      return ds.buildings[s] ?? ds.buildings[s.replace(/^Desc_/, 'Build_')] ?? (alias ? ds.buildings[alias] : undefined);
     },
     legacyNameToClass: (name, kind = 'item') => {
       if (kind === 'item') return legacy.items[name];
