@@ -66,6 +66,24 @@ describe('read queries', () => {
     expect(buildablesInBBox(db, sid, SAMPLE_BBOX).length).toBe(B.filter(inBox(SAMPLE_BBOX)).length);
   });
 
+  it('buildablesInBBox rechecks exact coordinates after the R*Tree prefilter', async () => {
+    // R*Tree stores 32-bit floats rounded outward, so a point just outside the box can pass the
+    // index test. 100000.004 is not representable; its R*Tree min_x rounds down to 100000.
+    const { db: d } = await openMemoryDb();
+    const g = generateSyntheticSnapshot({ saveIdentifier: 'f', preset: 'small' });
+    const tables = { ...g.tables, buildable: [{ ...g.tables.buildable!.find((b) => b.category === 'production')!, x: 100_000.004 as never, y: 0 as never }] };
+    writeSnapshot(d, g.snapshot, tables, { validate: false });
+    const edgeBox = { minX: 99_999, maxX: 100_000.003, minY: -1, maxY: 1 };
+    const rtreeHit = d.selectValue(
+      'SELECT count(*) FROM buildable_rtree WHERE min_x <= ? AND max_x >= ? AND min_y <= ? AND max_y >= ?',
+      [edgeBox.maxX, edgeBox.minX, edgeBox.maxY, edgeBox.minY],
+    );
+    expect(rtreeHit).toBe(1); // the index alone admits it
+    expect(buildablesInBBox(d, g.snapshot.id, edgeBox, ['production'])).toEqual([]);
+    expect(buildablesInBBox(d, g.snapshot.id, { ...edgeBox, maxX: 100_000.005 }, ['production'])).toHaveLength(1);
+    d.close();
+  });
+
   it('the R*Tree path is used for indexed categories', () => {
     const detail = db
       .selectObjects(

@@ -86,15 +86,17 @@ export function buildablesInBBox(
   if (rtreeCats.length > 0) {
     const catFilter =
       rtreeCats.length === RTREE_CATEGORIES.length ? '' : ` AND b.category IN (${placeholders(rtreeCats.length)})`;
-    // CROSS JOIN pins the R*Tree as the outer loop.
+    // CROSS JOIN pins the R*Tree as the outer loop. The R*Tree stores 32-bit floats rounded
+    // outward, so it is only a prefilter: recheck the exact coordinates on the row.
     out.push(
       ...select<BuildableRow>(
         db,
         TABLE_BUILDABLE,
         `SELECT b.* FROM buildable_rtree r CROSS JOIN ${TABLE_BUILDABLE} b ON b.rowid = r.id
          WHERE r.min_x <= ? AND r.max_x >= ? AND r.min_y <= ? AND r.max_y >= ?
-           AND b.snapshot_id = ?${catFilter}`,
-        [b.maxX, b.minX, b.maxY, b.minY, snapshotId, ...(catFilter ? rtreeCats : [])],
+           AND b.snapshot_id = ?${catFilter}
+           AND b.x BETWEEN ? AND ? AND b.y BETWEEN ? AND ?`,
+        [b.maxX, b.minX, b.maxY, b.minY, snapshotId, ...(catFilter ? rtreeCats : []), b.minX, b.maxX, b.minY, b.maxY],
       ),
     );
   }
