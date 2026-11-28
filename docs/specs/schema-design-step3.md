@@ -20,6 +20,14 @@
 
 ## 1. Game snapshot (SQLite-WASM, `opfs-sahpool`, one DB per `SaveIdentifier`)
 
+> **Revised 2026-11-28 (Step 4c, snapshot schema v2):** `buildable` and `component` rows also
+> carry an integer `id` (the rowid), unique within a snapshot. References to buildables and
+> components use it: `component.parent_id`, `edge.from_component_id` / `to_component_id` /
+> `from_buildable_id` / `to_buildable_id`, `inventory_item.buildable_id`,
+> `resource_node.extractor_id`, `station.buildable_id`. Each row keeps its path in `key`, which
+> is what decisions and diffs match on. `packages/model/sql/snapshot.sql` is the source of truth;
+> the column lists below are the v1 design. Since Step 4b each snapshot is its own SQLite file.
+
 Every table has `snapshot_id`. **Keep the current and previous snapshots** (for diffing on re-import) and delete anything older.
 
 ### 1.1 Bookkeeping

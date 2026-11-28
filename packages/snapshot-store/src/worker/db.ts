@@ -194,11 +194,14 @@ export type LoadOptions = {
   rtreeOrdered?: boolean;
 };
 
-/** Index every buildable (all categories) as a point box. `ordered` inserts in x order (bench option). */
+/**
+ * Index every buildable (all categories) as a point box keyed by `buildable.id`.
+ * `ordered` inserts in x order (bench option).
+ */
 export function buildRtree(db: Db, ordered = false): number {
   db.exec(
     `INSERT INTO ${TABLE_BUILDABLE_RTREE} (id, min_x, max_x, min_y, max_y)
-     SELECT rowid, x, x, y, y FROM ${TABLE_BUILDABLE}${ordered ? ' ORDER BY x' : ''}`,
+     SELECT id, x, x, y, y FROM ${TABLE_BUILDABLE}${ordered ? ' ORDER BY x' : ''}`,
   );
   return db.changes();
 }

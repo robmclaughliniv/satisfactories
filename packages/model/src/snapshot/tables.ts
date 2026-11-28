@@ -92,7 +92,16 @@ export const BuildableCategorySchema = z.enum([
   'other',
 ]);
 
+/**
+ * Per-snapshot integer id of a buildable or component row (its SQLite rowid). Assigned by
+ * whoever builds the snapshot, unique within that snapshot, and not stable across snapshots:
+ * match objects across saves by `key`. Columns ending `_id` that point at a buildable or a
+ * component hold this id.
+ */
+export const RowIdSchema = z.number().int().positive();
+
 export const BuildableRowSchema = z.object({
+  id: RowIdSchema,
   snapshot_id: z.string(),
   key: z.string(),
   class_short: z.string(),
@@ -141,9 +150,11 @@ export const ComponentKindSchema = z.enum([
 ]);
 
 export const ComponentRowSchema = z.object({
+  id: RowIdSchema,
   snapshot_id: z.string(),
   key: z.string(),
-  parent_key: z.string(),
+  /** buildable.id */
+  parent_id: RowIdSchema,
   class_short: z.string(),
   kind: ComponentKindSchema,
   port_name: z.string(),
@@ -154,10 +165,14 @@ export const EdgeMediumSchema = z.enum(['belt', 'pipe', 'power']);
 
 export const EdgeRowSchema = z.object({
   snapshot_id: z.string(),
-  from_component: z.string(),
-  to_component: z.string(),
-  from_buildable: z.string(),
-  to_buildable: z.string(),
+  /** component.id */
+  from_component_id: RowIdSchema,
+  /** component.id */
+  to_component_id: RowIdSchema,
+  /** buildable.id */
+  from_buildable_id: RowIdSchema,
+  /** buildable.id */
+  to_buildable_id: RowIdSchema,
   medium: EdgeMediumSchema,
   direction_known: z.boolean(),
 });
@@ -167,7 +182,8 @@ export const InventoryRoleSchema = z.enum(['input', 'output', 'storage', 'fuel',
 
 export const InventoryItemRowSchema = z.object({
   snapshot_id: z.string(),
-  buildable_key: z.string(),
+  /** buildable.id */
+  buildable_id: RowIdSchema,
   role: InventoryRoleSchema,
   slot: z.number().int(),
   item_short: z.string(),
@@ -185,7 +201,8 @@ export const ResourceNodeRowSchema = z.object({
   x: CmSchema,
   y: CmSchema,
   z: CmSchema,
-  extractor_key: z.string().nullable(),
+  /** buildable.id */
+  extractor_id: RowIdSchema.nullable(),
 });
 export type ResourceNodeRow = z.infer<typeof ResourceNodeRowSchema>;
 
@@ -196,7 +213,8 @@ export const StationTypeSnapSchema = z.enum(['train', 'truck', 'drone']);
 export const StationRowSchema = z.object({
   snapshot_id: z.string(),
   key: z.string(),
-  buildable_key: z.string(),
+  /** buildable.id */
+  buildable_id: RowIdSchema,
   type: StationTypeSnapSchema,
   name: z.string(),
 });

@@ -82,7 +82,7 @@ export function buildablesInBBox(
   return select<BuildableRow>(
     db,
     TABLE_BUILDABLE,
-    `SELECT b.* FROM buildable_rtree r CROSS JOIN ${TABLE_BUILDABLE} b ON b.rowid = r.id
+    `SELECT b.* FROM buildable_rtree r CROSS JOIN ${TABLE_BUILDABLE} b ON b.id = r.id
      WHERE r.min_x <= ? AND r.max_x >= ? AND r.min_y <= ? AND r.max_y >= ?
        AND b.snapshot_id = ?${catFilter}
        AND b.x BETWEEN ? AND ? AND b.y BETWEEN ? AND ?`,
@@ -105,19 +105,22 @@ export function buildablesByKeys(db: Db, snapshotId: string, keys: readonly stri
   return out;
 }
 
-/** Edges where `from_buildable` or `to_buildable` is in `buildableKeys`. Each edge appears once. */
-export function edgesTouching(db: Db, snapshotId: string, buildableKeys: readonly string[]): EdgeRow[] {
+/**
+ * Edges whose `from_buildable_id` or `to_buildable_id` is in `buildableIds` (buildable.id, as
+ * returned on the buildable rows). Each edge appears once.
+ */
+export function edgesTouching(db: Db, snapshotId: string, buildableIds: readonly number[]): EdgeRow[] {
   const seen = new Map<string, EdgeRow>();
-  for (const part of chunks([...new Set(buildableKeys)], KEY_CHUNK)) {
+  for (const part of chunks([...new Set(buildableIds)], KEY_CHUNK)) {
     const ph = placeholders(part.length);
-    for (const col of ['from_buildable', 'to_buildable'] as const) {
+    for (const col of ['from_buildable_id', 'to_buildable_id'] as const) {
       const rows = select<EdgeRow>(
         db,
         TABLE_EDGE,
         `SELECT * FROM ${TABLE_EDGE} WHERE snapshot_id = ? AND ${col} IN (${ph})`,
         [snapshotId, ...part],
       );
-      for (const e of rows) seen.set(`${e.from_component}\u0000${e.to_component}`, e);
+      for (const e of rows) seen.set(`${e.from_component_id}:${e.to_component_id}`, e);
     }
   }
   return [...seen.values()];

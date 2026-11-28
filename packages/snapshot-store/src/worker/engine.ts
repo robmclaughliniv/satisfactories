@@ -416,9 +416,9 @@ export function createEngine(deps: EngineDeps) {
       return db ? q.buildablesByKeys(db, snapshotId, keys) : [];
     },
 
-    async edgesTouching(snapshotId: string, buildableKeys: string[]) {
+    async edgesTouching(snapshotId: string, buildableIds: number[]) {
       const db = dbFor(snapshotId);
-      return db ? q.edgesTouching(db, snapshotId, buildableKeys) : [];
+      return db ? q.edgesTouching(db, snapshotId, buildableIds) : [];
     },
 
     async foundationTilesInBBox(snapshotId: string, bbox: BBox) {

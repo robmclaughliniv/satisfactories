@@ -41,9 +41,13 @@ describe('splitDdl', () => {
   });
 
   it('strips primary keys and indexes from the load DDL and builds them afterwards', () => {
-    expect(split.snapTables).not.toMatch(/PRIMARY KEY\s*\(/i);
+    expect(split.snapTables).not.toMatch(/PRIMARY KEY\s*\(/i); // no table-level keys left
     expect(split.snapTables).not.toMatch(/CREATE\s+(UNIQUE\s+)?INDEX|VIRTUAL/i);
-    expect(split.primaryKeys.edge).toEqual(['snapshot_id', 'from_component', 'to_component']);
+    expect(split.primaryKeys.edge).toEqual(['snapshot_id', 'from_component_id', 'to_component_id']);
+    // buildable and component keep their INTEGER PRIMARY KEY (the rowid) in the load DDL.
+    expect(split.primaryKeys.buildable).toBeUndefined();
+    expect(split.snapTables).toMatch(/CREATE TABLE IF NOT EXISTS buildable \(\s*id INTEGER PRIMARY KEY NOT NULL/);
+    expect(split.snapIndexes.some((s) => /CREATE UNIQUE INDEX IF NOT EXISTS idx_buildable_snapshot_key/.test(s))).toBe(true);
     expect(split.primaryKeys.platform).toEqual(['snapshot_id', 'key']);
     expect(split.snapIndexes.some((s) => /CREATE UNIQUE INDEX IF NOT EXISTS pk_edge ON edge/.test(s))).toBe(true);
     expect(split.snapIndexes.some((s) => /idx_edge_snapshot_from_buildable/.test(s))).toBe(true);
@@ -54,7 +58,7 @@ describe('splitDdl', () => {
 
   it('keeps inline primary keys when deferral is off', () => {
     const keep = splitDdl(ddl, { deferPrimaryKeys: false });
-    expect(keep.snapTables).toMatch(/PRIMARY KEY \(snapshot_id, from_component, to_component\)/);
+    expect(keep.snapTables).toMatch(/PRIMARY KEY \(snapshot_id, from_component_id, to_component_id\)/);
     expect(keep.primaryKeys).toEqual({});
   });
 });
@@ -124,14 +128,14 @@ describe('loadSnapshotFile', () => {
       foundation_tile: a.tables.foundation_tile!.length,
     });
     const indexes = db.selectValues("SELECT name FROM sqlite_master WHERE type = 'index' ORDER BY name") as string[];
-    expect(indexes).toEqual(expect.arrayContaining(['pk_buildable', 'pk_edge', 'idx_edge_snapshot_to_buildable']));
+    expect(indexes).toEqual(expect.arrayContaining(['idx_buildable_snapshot_key', 'pk_edge', 'idx_edge_snapshot_to_buildable']));
     expect(db.selectValue('SELECT value FROM meta WHERE key = ?', [META_SNAPSHOT_ID_KEY])).toBe(a.snapshot.id);
     expect(db.selectValue('SELECT value FROM meta WHERE key = ?', [META_SCHEMA_VERSION_KEY])).toBe(
       String(SNAPSHOT_SCHEMA_VERSION),
     );
     // The secondary index is used for edge lookups by buildable.
     const plan = db
-      .selectObjects("EXPLAIN QUERY PLAN SELECT * FROM edge WHERE snapshot_id = 'x' AND to_buildable = 'y'")
+      .selectObjects("EXPLAIN QUERY PLAN SELECT * FROM edge WHERE snapshot_id = 'x' AND to_buildable_id = 1")
       .map((r) => String(r.detail));
     expect(plan.join(' ')).toMatch(/idx_edge_snapshot_to_buildable/);
     db.close();

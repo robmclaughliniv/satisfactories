@@ -31,6 +31,23 @@ scripts/
   bench.mjs             production-build benchmark in headless Chrome (see Benchmark)
 ```
 
+## Row ids (schema v2)
+
+Since Step 4c, `buildable` and `component` rows carry an integer `id` (their SQLite rowid,
+`INTEGER PRIMARY KEY`). Whoever builds the snapshot (the parser in Step 6, the synthetic
+generator today) assigns them, unique within that snapshot. Every column that points at a
+buildable or a component holds that id: `component.parent_id`, the four `edge.*_id` columns,
+`inventory_item.buildable_id`, `resource_node.extractor_id`, `station.buildable_id`. The
+R*Tree id is `buildable.id`.
+
+Ids are per snapshot and not stable across saves. Each row's own path stays in `key` (unique
+per snapshot), so decisions and snapshot diffs match on `key`. The provisional logistics tables
+(platform, timetable, drone and vehicle routes) still refer to stations, vehicles and ports by
+key; they are small and get finalized after spike round 2.
+
+A store that holds schema v1 files recreates them on open (`schemaReset`), as for any version
+mismatch.
+
 ## Lifecycle
 
 - `createSnapshotStore()` is free. The worker, the WASM module and the OPFS pool start on the
@@ -100,7 +117,7 @@ banner. Data is lost when the worker stops.
 | `buildablesInBBox(snapshotId, bbox, categories?)` | R*Tree over every buildable; categories filter through the join |
 | `compareWithPrevious()` | Row counts per table for current and previous, via `ATTACH` |
 | `buildablesByKeys(snapshotId, keys)` | Chunked `IN` (500 keys) |
-| `edgesTouching(snapshotId, buildableKeys)` | Edges whose from or to buildable is in the list |
+| `edgesTouching(snapshotId, buildableIds)` | Edges whose from or to buildable id (`buildable.id`) is in the list |
 | `foundationTilesInBBox(snapshotId, bbox)` | 16 m tiles |
 | `requestPersist()` | `navigator.storage.persist()` on the main thread (not exposed in workers). Never called automatically. |
 | `debugQuery(sql, bind)` | Dev builds only; rejects in production |
@@ -125,31 +142,42 @@ Zod validation is off. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to a local Chrome or
 `--json out.json`, `--load '{"insertBatch":1}'` (bake bulk-load tuning into the build to compare
 variants).
 
-Step 4b numbers (cloud Linux VM, 4 cores, headless Chrome 158, large preset: 150k buildables,
-300k edges, 40k tiles; median of 3):
+Numbers (cloud Linux VM, 4 cores, headless Chrome 158, large preset: 150k buildables, 300k
+edges, 40k tiles, 20k components; median of 3):
 
-| phase | main (Step 4) | Step 4b |
+| phase | main (Step 4) | Step 4b | Step 4c (integer ids) |
+| --- | --- | --- | --- |
+| first write | 22.1 s | 16.8 s | 8.2 s |
+| second write (rotation) | 21.8 s | 16.9 s | 8.2 s |
+| third write (rotation + prune) | 28.6 s | 16.9 s | 8.5 s |
+| of which prune | 7.4 s | 0.2 s (file delete) | 0.07 s |
+| bbox, R*Tree categories | 28 ms | 32 ms | 22 ms |
+| bbox, all categories | 191 ms | 59 ms | 49 ms |
+
+Where a write goes:
+
+| part | Step 4b | Step 4c |
 | --- | --- | --- |
-| first write | 22.1 s | 16.8 s |
-| second write (rotation) | 21.8 s | 16.9 s |
-| third write (rotation + prune) | 28.6 s | 16.9 s |
-| of which prune | 7.4 s | 0.2 s (file delete) |
-| bbox, R*Tree categories | 28 ms | 32 ms |
-| bbox, all categories | 191 ms | 59 ms |
+| edge inserts | 5.9 s | 1.7 s |
+| buildable inserts | 3.5 s | 2.7 s |
+| primary-key indexes | 1.7 s | 0.2 s |
+| secondary indexes (incl. the key indexes) | 2.3 s | 1.1 s |
+| R*Tree | 1.6 s | 1.1 s |
+| `quick_check` | 1.5 s | 0.7 s |
 
-Where a Step 4b write goes: inserts 9.5 s (edge 5.9, buildable 3.5), primary-key indexes 1.7 s,
-secondary indexes 2.3 s, R*Tree 1.6 s, `quick_check` 1.5 s, manifest flip 6 ms.
+The synthetic edges' ports are not `component` rows (the presets have 20k components and 300k
+edges) in both columns, so the comparison is like for like. A real save has a component row,
+with its path, for most ports, so its writes will cost more than the preset's. The text left in
+a write is mostly `buildable.key`/`class_path` and the `snapshot_id` repeated on every row.
 
 Variants measured (single runs, so ±1 s): 200-row multi-row INSERTs beat single-row statements
 (16.2 s vs 20.1 s, kept); inline primary keys instead of deferred ones were slower (21.8 s);
 SQLite's default 2 MiB cache doubled the R*Tree build (kept 64 MiB); an x-ordered R*Tree insert
-was slower (kept unordered). The rest of the insert cost is moving ~90 MB of text keys into
-WASM, which only smaller keys fix.
+was slower (kept unordered). These were measured on Step 4b; the settings are unchanged in 4c.
 
 ## Caveats
 
-- R*Tree ids are `buildable` rowids. `VACUUM` could renumber them; snap files are written once
-  and never vacuumed.
+- R*Tree ids are `buildable.id`, which is the rowid alias, so `VACUUM` keeps them.
 - sqlite-wasm's npm package also emits `sqlite3-worker1-bundler-friendly` and
   `sqlite3-opfs-async-proxy` assets that this store never loads. The web app keeps them out of
   the Workbox precache.

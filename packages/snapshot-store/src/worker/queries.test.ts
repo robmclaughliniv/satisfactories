@@ -80,7 +80,7 @@ describe('read queries', () => {
     expect(keys(logistics)).toEqual(keys(B.filter(inBox(box)).filter((b) => b.category === 'logistics')));
     const plan = db
       .selectObjects(
-        `EXPLAIN QUERY PLAN SELECT b.* FROM buildable_rtree r CROSS JOIN buildable b ON b.rowid = r.id
+        `EXPLAIN QUERY PLAN SELECT b.* FROM buildable_rtree r CROSS JOIN buildable b ON b.id = r.id
          WHERE r.min_x <= 1 AND r.max_x >= 0 AND r.min_y <= 1 AND r.max_y >= 0 AND b.snapshot_id = 'x' AND b.category IN ('logistics')`,
       )
       .map((r) => String(r.detail));
@@ -96,10 +96,11 @@ describe('read queries', () => {
   });
 
   it('edgesTouching returns each edge once, from or to the set', () => {
-    const set = new Set(B.slice(0, 900).map((b) => b.key));
+    const set = new Set(B.slice(0, 900).map((b) => b.id));
     const got = edgesTouching(db, sid, [...set]);
-    const expected = cur.tables.edge!.filter((e) => set.has(e.from_buildable) || set.has(e.to_buildable));
-    const id = (e: { from_component: string; to_component: string }) => `${e.from_component}|${e.to_component}`;
+    const expected = cur.tables.edge!.filter((e) => set.has(e.from_buildable_id) || set.has(e.to_buildable_id));
+    expect(expected.length).toBeGreaterThan(0);
+    const id = (e: { from_component_id: number; to_component_id: number }) => `${e.from_component_id}|${e.to_component_id}`;
     expect(got.map(id).sort()).toEqual(expected.map(id).sort());
     expect(got.every((e) => typeof e.direction_known === 'boolean')).toBe(true);
   });

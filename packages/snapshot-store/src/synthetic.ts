@@ -117,6 +117,7 @@ export function generateSyntheticSnapshot(opts: SyntheticOptions): SyntheticSnap
     const hasRecipe = category === 'production';
     const hasClock = hasRecipe || category === 'extractor' || category === 'generator';
     buildables[i] = {
+      id: i + 1,
       snapshot_id: id,
       key: `Persistent_Level:PersistentLevel.${classShort}_${2147000000 + i}`,
       class_short: classShort,
@@ -139,28 +140,31 @@ export function generateSyntheticSnapshot(opts: SyntheticOptions): SyntheticSnap
 
   const components: ComponentRow[] = new Array(size.components);
   for (let i = 0; i < size.components; i++) {
-    const parent = buildables[Math.floor(rand() * buildables.length)].key;
+    const parent = buildables[Math.floor(rand() * buildables.length)];
     const kind = pick(rand, KINDS);
     components[i] = {
+      id: i + 1,
       snapshot_id: id,
-      key: `${parent}.Port${i}`,
-      parent_key: parent,
+      key: `${parent.key}.Port${i}`,
+      parent_id: parent.id,
       class_short: kind === 'pipe_port' ? 'FGPipeConnectionComponent' : 'FGFactoryConnectionComponent',
       kind,
       port_name: kind === 'conveyor_port' ? `Output${i % 4}` : `Port${i % 4}`,
     };
   }
 
+  // As before v2, edge ports are not rows of `component` (the presets have far fewer components
+  // than edges): their ids sit after the component ids, two per edge, so every pair is unique.
   const edges: EdgeRow[] = new Array(size.edges);
   for (let i = 0; i < size.edges; i++) {
-    const from = buildables[Math.floor(rand() * buildables.length)].key;
-    const to = buildables[Math.floor(rand() * buildables.length)].key;
+    const from = buildables[Math.floor(rand() * buildables.length)].id;
+    const to = buildables[Math.floor(rand() * buildables.length)].id;
     edges[i] = {
       snapshot_id: id,
-      from_component: `${from}.Output${i}`,
-      to_component: `${to}.Input${i}`,
-      from_buildable: from,
-      to_buildable: to,
+      from_component_id: size.components + 2 * i + 1,
+      to_component_id: size.components + 2 * i + 2,
+      from_buildable_id: from,
+      to_buildable_id: to,
       medium: pick(rand, MEDIA),
       direction_known: rand() < 0.9,
     };
@@ -189,7 +193,7 @@ export function generateSyntheticSnapshot(opts: SyntheticOptions): SyntheticSnap
       x: cm(Math.round(between(rand, MAP_BOUNDS.minX, MAP_BOUNDS.maxX))),
       y: cm(Math.round(between(rand, MAP_BOUNDS.minY, MAP_BOUNDS.maxY))),
       z: cm(Math.round(between(rand, -2_000, 20_000))),
-      extractor_key: rand() < 0.5 ? buildables[Math.floor(rand() * buildables.length)].key : null,
+      extractor_id: rand() < 0.5 ? buildables[Math.floor(rand() * buildables.length)].id : null,
     };
   }
 

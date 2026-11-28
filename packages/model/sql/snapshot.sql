@@ -1,4 +1,10 @@
--- Snapshot schema v1. Zod row schemas in src/snapshot/tables.ts must match columns (parity test).
+-- Snapshot schema v2. Zod row schemas in src/snapshot/tables.ts must match columns (parity test).
+--
+-- v2 (Step 4c): buildable and component rows carry an integer `id` (the rowid), assigned by
+-- whoever builds the snapshot, unique within one snapshot. Every column that points at a
+-- buildable or a component stores that id instead of the object's path. Each row's own path
+-- stays in `key`: it is what stays stable from one save to the next, so decisions and diffs
+-- match on `key`, never on `id`.
 
 CREATE TABLE IF NOT EXISTS meta (
   key TEXT PRIMARY KEY NOT NULL,
@@ -36,6 +42,7 @@ CREATE TABLE IF NOT EXISTS unknown_object (
 );
 
 CREATE TABLE IF NOT EXISTS buildable (
+  id INTEGER PRIMARY KEY NOT NULL,
   snapshot_id TEXT NOT NULL,
   key TEXT NOT NULL,
   class_short TEXT NOT NULL,
@@ -57,13 +64,14 @@ CREATE TABLE IF NOT EXISTS buildable (
   clock REAL,
   production_boost REAL,
   shards INTEGER,
-  partial INTEGER NOT NULL CHECK (partial IN (0, 1)),
-  PRIMARY KEY (snapshot_id, key)
+  partial INTEGER NOT NULL CHECK (partial IN (0, 1))
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS idx_buildable_snapshot_key ON buildable (snapshot_id, key);
 CREATE INDEX IF NOT EXISTS idx_buildable_snapshot_category ON buildable (snapshot_id, category);
 CREATE INDEX IF NOT EXISTS idx_buildable_snapshot_recipe ON buildable (snapshot_id, recipe_short);
 
+-- `id` is buildable.id.
 CREATE VIRTUAL TABLE IF NOT EXISTS buildable_rtree USING rtree(
   id,
   min_x, max_x,
@@ -80,41 +88,42 @@ CREATE TABLE IF NOT EXISTS foundation_tile (
 );
 
 CREATE TABLE IF NOT EXISTS component (
+  id INTEGER PRIMARY KEY NOT NULL,
   snapshot_id TEXT NOT NULL,
   key TEXT NOT NULL,
-  parent_key TEXT NOT NULL,
+  parent_id INTEGER NOT NULL, -- buildable.id
   class_short TEXT NOT NULL,
   kind TEXT NOT NULL CHECK (
     kind IN ('conveyor_port', 'pipe_port', 'inventory', 'potential', 'power', 'other')
   ),
-  port_name TEXT NOT NULL,
-  PRIMARY KEY (snapshot_id, key)
+  port_name TEXT NOT NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_component_snapshot_parent ON component (snapshot_id, parent_key);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_component_snapshot_key ON component (snapshot_id, key);
+CREATE INDEX IF NOT EXISTS idx_component_snapshot_parent ON component (snapshot_id, parent_id);
 
 CREATE TABLE IF NOT EXISTS edge (
   snapshot_id TEXT NOT NULL,
-  from_component TEXT NOT NULL,
-  to_component TEXT NOT NULL,
-  from_buildable TEXT NOT NULL,
-  to_buildable TEXT NOT NULL,
+  from_component_id INTEGER NOT NULL, -- component.id
+  to_component_id INTEGER NOT NULL, -- component.id
+  from_buildable_id INTEGER NOT NULL, -- buildable.id
+  to_buildable_id INTEGER NOT NULL, -- buildable.id
   medium TEXT NOT NULL CHECK (medium IN ('belt', 'pipe', 'power')),
   direction_known INTEGER NOT NULL CHECK (direction_known IN (0, 1)),
-  PRIMARY KEY (snapshot_id, from_component, to_component)
+  PRIMARY KEY (snapshot_id, from_component_id, to_component_id)
 );
 
-CREATE INDEX IF NOT EXISTS idx_edge_snapshot_from_buildable ON edge (snapshot_id, from_buildable);
-CREATE INDEX IF NOT EXISTS idx_edge_snapshot_to_buildable ON edge (snapshot_id, to_buildable);
+CREATE INDEX IF NOT EXISTS idx_edge_snapshot_from_buildable ON edge (snapshot_id, from_buildable_id);
+CREATE INDEX IF NOT EXISTS idx_edge_snapshot_to_buildable ON edge (snapshot_id, to_buildable_id);
 
 CREATE TABLE IF NOT EXISTS inventory_item (
   snapshot_id TEXT NOT NULL,
-  buildable_key TEXT NOT NULL,
+  buildable_id INTEGER NOT NULL, -- buildable.id
   role TEXT NOT NULL CHECK (role IN ('input', 'output', 'storage', 'fuel', 'potential')),
   slot INTEGER NOT NULL,
   item_short TEXT NOT NULL,
   count INTEGER NOT NULL,
-  PRIMARY KEY (snapshot_id, buildable_key, role, slot)
+  PRIMARY KEY (snapshot_id, buildable_id, role, slot)
 );
 
 CREATE TABLE IF NOT EXISTS resource_node (
@@ -125,7 +134,7 @@ CREATE TABLE IF NOT EXISTS resource_node (
   x REAL NOT NULL,
   y REAL NOT NULL,
   z REAL NOT NULL,
-  extractor_key TEXT,
+  extractor_id INTEGER, -- buildable.id
   PRIMARY KEY (snapshot_id, key)
 );
 
@@ -133,7 +142,7 @@ CREATE TABLE IF NOT EXISTS resource_node (
 CREATE TABLE IF NOT EXISTS station (
   snapshot_id TEXT NOT NULL,
   key TEXT NOT NULL,
-  buildable_key TEXT NOT NULL,
+  buildable_id INTEGER NOT NULL, -- buildable.id
   type TEXT NOT NULL CHECK (type IN ('train', 'truck', 'drone')),
   name TEXT NOT NULL,
   PRIMARY KEY (snapshot_id, key)
