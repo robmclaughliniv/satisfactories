@@ -1,0 +1,1276 @@
+{
+  "buildings": {
+    "Assembler": "Build_AssemblerMk1_C",
+    "Blender": "Build_Blender_C",
+    "Constructor": "Build_ConstructorMk1_C",
+    "Converter": "Build_Converter_C",
+    "Foundry": "Build_FoundryMk1_C",
+    "Manufacturer": "Build_ManufacturerMk1_C",
+    "Packager": "Build_Packager_C",
+    "Particle Accelerator": "Build_HadronCollider_C",
+    "Quantum Encoder": "Build_QuantumEncoder_C",
+    "Refinery": "Build_OilRefinery_C",
+    "Smelter": "Build_SmelterMk1_C"
+  },
+  "datasetId": "greeny-1.2.5.0",
+  "items": {
+    "AI Expansion Server": "Desc_SpaceElevatorPart_12_C",
+    "AI Limiter": "Desc_CircuitBoardHighSpeed_C",
+    "Adaptive Control Unit": "Desc_SpaceElevatorPart_5_C",
+    "Alclad Aluminum Sheet": "Desc_AluminumPlate_C",
+    "Alien DNA Capsule": "Desc_AlienDNACapsule_C",
+    "Alien Power Matrix": "Desc_AlienPowerFuel_C",
+    "Alien Protein": "Desc_AlienProtein_C",
+    "Alumina Solution": "Desc_AluminaSolution_C",
+    "Aluminum Casing": "Desc_AluminumCasing_C",
+    "Aluminum Ingot": "Desc_AluminumIngot_C",
+    "Aluminum Scrap": "Desc_AluminumScrap_C",
+    "Assembly Director System": "Desc_SpaceElevatorPart_7_C",
+    "Automated Wiring": "Desc_SpaceElevatorPart_3_C",
+    "Ballistic Warp Drive": "Desc_SpaceElevatorPart_11_C",
+    "Battery": "Desc_Battery_C",
+    "Bauxite": "Desc_OreBauxite_C",
+    "Biochemical Sculptor": "Desc_SpaceElevatorPart_10_C",
+    "Biomass": "Desc_GenericBiomass_C",
+    "Black Powder": "Desc_Gunpowder_C",
+    "Blue Power Slug": "Desc_Crystal_C",
+    "Cable": "Desc_Cable_C",
+    "Caterium Ingot": "Desc_GoldIngot_C",
+    "Caterium Ore": "Desc_OreGold_C",
+    "Circuit Board": "Desc_CircuitBoard_C",
+    "Cluster Nobelisk": "Desc_NobeliskCluster_C",
+    "Coal": "Desc_Coal_C",
+    "Compacted Coal": "Desc_CompactedCoal_C",
+    "Computer": "Desc_Computer_C",
+    "Concrete": "Desc_Cement_C",
+    "Cooling System": "Desc_CoolingSystem_C",
+    "Copper Ingot": "Desc_CopperIngot_C",
+    "Copper Ore": "Desc_OreCopper_C",
+    "Copper Powder": "Desc_CopperDust_C",
+    "Copper Sheet": "Desc_CopperSheet_C",
+    "Crystal Oscillator": "Desc_CrystalOscillator_C",
+    "Dark Matter Crystal": "Desc_DarkMatter_C",
+    "Dark Matter Residue": "Desc_DarkEnergy_C",
+    "Diamonds": "Desc_Diamond_C",
+    "Dissolved Silica": "Desc_DissolvedSilica_C",
+    "Electromagnetic Control Rod": "Desc_ElectromagneticControlRod_C",
+    "Empty Canister": "Desc_FluidCanister_C",
+    "Empty Fluid Tank": "Desc_GasTank_C",
+    "Encased Industrial Beam": "Desc_SteelPlateReinforced_C",
+    "Encased Plutonium Cell": "Desc_PlutoniumCell_C",
+    "Encased Uranium Cell": "Desc_UraniumCell_C",
+    "Excited Photonic Matter": "Desc_QuantumEnergy_C",
+    "Explosive Rebar": "Desc_Rebar_Explosive_C",
+    "Fabric": "Desc_Fabric_C",
+    "Ficsite Ingot": "Desc_FicsiteIngot_C",
+    "Ficsite Trigon": "Desc_FicsiteMesh_C",
+    "Ficsonium": "Desc_Ficsonium_C",
+    "Ficsonium Fuel Rod": "Desc_FicsoniumFuelRod_C",
+    "Fuel": "Desc_LiquidFuel_C",
+    "Fused Modular Frame": "Desc_ModularFrameFused_C",
+    "Gas Filter": "Desc_Filter_C",
+    "Gas Nobelisk": "Desc_NobeliskGas_C",
+    "Hatcher Remains": "Desc_HatcherParts_C",
+    "Heat Sink": "Desc_AluminumPlateReinforced_C",
+    "Heavy Modular Frame": "Desc_ModularFrameHeavy_C",
+    "Heavy Oil Residue": "Desc_HeavyOilResidue_C",
+    "High-Speed Connector": "Desc_HighSpeedConnector_C",
+    "Hog Remains": "Desc_HogParts_C",
+    "Homing Rifle Ammo": "Desc_CartridgeSmartProjectile_C",
+    "Iodine-Infused Filter": "Desc_HazmatFilter_C",
+    "Ionized Fuel": "Desc_IonizedFuel_C",
+    "Iron Ingot": "Desc_IronIngot_C",
+    "Iron Ore": "Desc_OreIron_C",
+    "Iron Plate": "Desc_IronPlate_C",
+    "Iron Rebar": "Desc_SpikedRebar_C",
+    "Iron Rod": "Desc_IronRod_C",
+    "Leaves": "Desc_Leaves_C",
+    "Limestone": "Desc_Stone_C",
+    "Liquid Biofuel": "Desc_LiquidBiofuel_C",
+    "Magnetic Field Generator": "Desc_SpaceElevatorPart_6_C",
+    "Modular Engine": "Desc_SpaceElevatorPart_4_C",
+    "Modular Frame": "Desc_ModularFrame_C",
+    "Motor": "Desc_Motor_C",
+    "Mycelia": "Desc_Mycelia_C",
+    "Neural-Quantum Processor": "Desc_TemporalProcessor_C",
+    "Nitric Acid": "Desc_NitricAcid_C",
+    "Nitrogen Gas": "Desc_NitrogenGas_C",
+    "Nobelisk": "Desc_NobeliskExplosive_C",
+    "Non-Fissile Uranium": "Desc_NonFissibleUranium_C",
+    "Nuclear Pasta": "Desc_SpaceElevatorPart_9_C",
+    "Nuke Nobelisk": "Desc_NobeliskNuke_C",
+    "Oil": "Desc_LiquidOil_C",
+    "Packaged Alumina Solution": "Desc_PackagedAlumina_C",
+    "Packaged Fuel": "Desc_Fuel_C",
+    "Packaged Heavy Oil Residue": "Desc_PackagedOilResidue_C",
+    "Packaged Ionized Fuel": "Desc_PackagedIonizedFuel_C",
+    "Packaged Liquid Biofuel": "Desc_PackagedBiofuel_C",
+    "Packaged Nitric Acid": "Desc_PackagedNitricAcid_C",
+    "Packaged Nitrogen Gas": "Desc_PackagedNitrogenGas_C",
+    "Packaged Oil": "Desc_PackagedOil_C",
+    "Packaged Rocket Fuel": "Desc_PackagedRocketFuel_C",
+    "Packaged Sulfuric Acid": "Desc_PackagedSulfuricAcid_C",
+    "Packaged Turbofuel": "Desc_TurboFuel_C",
+    "Packaged Water": "Desc_PackagedWater_C",
+    "Petroleum Coke": "Desc_PetroleumCoke_C",
+    "Plastic": "Desc_Plastic_C",
+    "Plutonium Fuel Rod": "Desc_PlutoniumFuelRod_C",
+    "Plutonium Pellet": "Desc_PlutoniumPellet_C",
+    "Plutonium Waste": "Desc_PlutoniumWaste_C",
+    "Polymer Resin": "Desc_PolymerResin_C",
+    "Portable Miner": "BP_ItemDescriptorPortableMiner_C",
+    "Power Shard": "Desc_CrystalShard_C",
+    "Pressure Conversion Cube": "Desc_PressureConversionCube_C",
+    "Pulse Nobelisk": "Desc_NobeliskShockwave_C",
+    "Purple Power Slug": "Desc_Crystal_mk3_C",
+    "Quartz Crystal": "Desc_QuartzCrystal_C",
+    "Quickwire": "Desc_HighSpeedWire_C",
+    "Radio Control Unit": "Desc_ModularFrameLightweight_C",
+    "Raw Quartz": "Desc_RawQuartz_C",
+    "Reanimated SAM": "Desc_SAMIngot_C",
+    "Reinforced Iron Plate": "Desc_IronPlateReinforced_C",
+    "Rifle Ammo": "Desc_CartridgeStandard_C",
+    "Rocket Fuel": "Desc_RocketFuel_C",
+    "Rotor": "Desc_Rotor_C",
+    "Rubber": "Desc_Rubber_C",
+    "SAM": "Desc_SAM_C",
+    "SAM Fluctuator": "Desc_SAMFluctuator_C",
+    "Screws": "Desc_IronScrew_C",
+    "Shatter Rebar": "Desc_Rebar_Spreadshot_C",
+    "Silica": "Desc_Silica_C",
+    "Singularity Cell": "Desc_SingularityCell_C",
+    "Smart Plating": "Desc_SpaceElevatorPart_1_C",
+    "Smokeless Powder": "Desc_GunpowderMK2_C",
+    "Solid Biofuel": "Desc_Biofuel_C",
+    "Spitter Remains": "Desc_SpitterParts_C",
+    "Stator": "Desc_Stator_C",
+    "Steel Beam": "Desc_SteelPlate_C",
+    "Steel Ingot": "Desc_SteelIngot_C",
+    "Steel Pipe": "Desc_SteelPipe_C",
+    "Stinger Remains": "Desc_StingerParts_C",
+    "Stun Rebar": "Desc_Rebar_Stunshot_C",
+    "Sulfur": "Desc_Sulfur_C",
+    "Sulfuric Acid": "Desc_SulfuricAcid_C",
+    "Supercomputer": "Desc_ComputerSuper_C",
+    "Superposition Oscillator": "Desc_QuantumOscillator_C",
+    "Thermal Propulsion Rocket": "Desc_SpaceElevatorPart_8_C",
+    "Time Crystal": "Desc_TimeCrystal_C",
+    "Turbo Motor": "Desc_MotorLightweight_C",
+    "Turbo Rifle Ammo": "Desc_CartridgeChaos_C",
+    "Turbofuel": "Desc_LiquidTurboFuel_C",
+    "Uranium": "Desc_OreUranium_C",
+    "Uranium Fuel Rod": "Desc_NuclearFuelRod_C",
+    "Uranium Waste": "Desc_NuclearWaste_C",
+    "Versatile Framework": "Desc_SpaceElevatorPart_2_C",
+    "Water": "Desc_Water_C",
+    "Wire": "Desc_Wire_C",
+    "Wood": "Desc_Wood_C",
+    "Yellow Power Slug": "Desc_Crystal_mk2_C"
+  },
+  "recipes": {
+    "adaptive_control_unit": {
+      "className": "Recipe_SpaceElevatorPart_5_C",
+      "name": "Adaptive Control Unit"
+    },
+    "ai_expansion_server": {
+      "className": "Recipe_SpaceElevatorPart_12_C",
+      "name": "AI Expansion Server"
+    },
+    "ai_limiter": {
+      "className": "Recipe_AILimiter_C",
+      "name": "AI Limiter"
+    },
+    "alclad_aluminum_sheet": {
+      "className": "Recipe_AluminumSheet_C",
+      "name": "Alclad Aluminum Sheet"
+    },
+    "alien_dna_capsule": {
+      "className": "Recipe_AlienDNACapsule_C",
+      "name": "Alien DNA Capsule"
+    },
+    "alien_power_matrix": {
+      "className": "Recipe_AlienPowerFuel_C",
+      "name": "Alien Power Matrix"
+    },
+    "alt_adhered_iron_plate": {
+      "className": "Recipe_Alternate_AdheredIronPlate_C",
+      "name": "Adhered Iron Plate"
+    },
+    "alt_alclad_casing": {
+      "className": "Recipe_Alternate_AlcladCasing_C",
+      "name": "Alclad Casing"
+    },
+    "alt_aluminum_beam": {
+      "className": "Recipe_Alternate_SteelBeam_Aluminum_C",
+      "name": "Aluminum Beam"
+    },
+    "alt_aluminum_rod": {
+      "className": "Recipe_Alternate_AluminumRod_C",
+      "name": "Aluminum Rod"
+    },
+    "alt_automated_miner": {
+      "className": "Recipe_Alternate_AutomatedMiner_C",
+      "name": "Automated Miner"
+    },
+    "alt_automated_speed_wiring": {
+      "className": "Recipe_Alternate_HighSpeedWiring_C",
+      "name": "Automated Speed Wiring"
+    },
+    "alt_basic_iron_ingot": {
+      "className": "Recipe_Alternate_IronIngot_Basic_C",
+      "name": "Basic Iron Ingot"
+    },
+    "alt_biocoal": {
+      "className": "Recipe_Alternate_Coal_2_C",
+      "name": "Biocoal"
+    },
+    "alt_bolted_frame": {
+      "className": "Recipe_Alternate_BoltedFrame_C",
+      "name": "Bolted Frame"
+    },
+    "alt_bolted_iron_plate": {
+      "className": "Recipe_Alternate_ReinforcedIronPlate_1_C",
+      "name": "Bolted Iron Plate"
+    },
+    "alt_cast_screws": {
+      "className": "Recipe_Alternate_Screw_C",
+      "name": "Cast Screws"
+    },
+    "alt_caterium_circuit_board": {
+      "className": "Recipe_Alternate_CircuitBoard_2_C",
+      "name": "Caterium Circuit Board"
+    },
+    "alt_caterium_computer": {
+      "className": "Recipe_Alternate_Computer_1_C",
+      "name": "Caterium Computer"
+    },
+    "alt_caterium_wire": {
+      "className": "Recipe_Alternate_Wire_2_C",
+      "name": "Caterium Wire"
+    },
+    "alt_charcoal": {
+      "className": "Recipe_Alternate_Coal_1_C",
+      "name": "Charcoal"
+    },
+    "alt_cheap_silica": {
+      "className": "Recipe_Alternate_Silica_C",
+      "name": "Cheap Silica"
+    },
+    "alt_classic_battery": {
+      "className": "Recipe_Alternate_ClassicBattery_C",
+      "name": "Classic Battery"
+    },
+    "alt_cloudy_diamonds": {
+      "className": "Recipe_Alternate_Diamond_Cloudy_C",
+      "name": "Cloudy Diamonds"
+    },
+    "alt_coated_cable": {
+      "className": "Recipe_Alternate_CoatedCable_C",
+      "name": "Coated Cable"
+    },
+    "alt_coated_iron_canister": {
+      "className": "Recipe_Alternate_CoatedIronCanister_C",
+      "name": "Coated Iron Canister"
+    },
+    "alt_coated_iron_plate": {
+      "className": "Recipe_Alternate_CoatedIronPlate_C",
+      "name": "Coated Iron Plate"
+    },
+    "alt_coke_steel_ingot": {
+      "className": "Recipe_Alternate_CokeSteelIngot_C",
+      "name": "Coke Steel Ingot"
+    },
+    "alt_compacted_coal": {
+      "className": "Recipe_Alternate_EnrichedCoal_C",
+      "name": "Compacted Coal"
+    },
+    "alt_compacted_steel_ingot": {
+      "className": "Recipe_Alternate_IngotSteel_2_C",
+      "name": "Compacted Steel Ingot"
+    },
+    "alt_cooling_device": {
+      "className": "Recipe_Alternate_CoolingDevice_C",
+      "name": "Cooling Device"
+    },
+    "alt_copper_alloy_ingot": {
+      "className": "Recipe_Alternate_CopperAlloyIngot_C",
+      "name": "Copper Alloy Ingot"
+    },
+    "alt_copper_rotor": {
+      "className": "Recipe_Alternate_CopperRotor_C",
+      "name": "Copper Rotor"
+    },
+    "alt_crystal_computer": {
+      "className": "Recipe_Alternate_Computer_2_C",
+      "name": "Crystal Computer"
+    },
+    "alt_dark_ion_fuel": {
+      "className": "Recipe_Alternate_IonizedFuel_Dark_C",
+      "name": "Dark-Ion Fuel"
+    },
+    "alt_dark_matter_crystallization": {
+      "className": "Recipe_Alternate_DarkMatter_Crystallization_C",
+      "name": "Dark Matter Crystallization"
+    },
+    "alt_dark_matter_trap": {
+      "className": "Recipe_Alternate_DarkMatter_Trap_C",
+      "name": "Dark Matter Trap"
+    },
+    "alt_diluted_fuel": {
+      "className": "Recipe_Alternate_DilutedFuel_C",
+      "name": "Diluted Fuel"
+    },
+    "alt_diluted_packaged_fuel": {
+      "className": "Recipe_Alternate_DilutedPackagedFuel_C",
+      "name": "Diluted Packaged Fuel"
+    },
+    "alt_distilled_silica": {
+      "className": "Recipe_Alternate_Silica_Distilled_C",
+      "name": "Distilled Silica"
+    },
+    "alt_electric_motor": {
+      "className": "Recipe_Alternate_ElectricMotor_C",
+      "name": "Electric Motor"
+    },
+    "alt_electrode_aluminum_scrap": {
+      "className": "Recipe_Alternate_ElectroAluminumScrap_C",
+      "name": "Electrode Aluminum Scrap"
+    },
+    "alt_electrode_circuit_board": {
+      "className": "Recipe_Alternate_ElectrodeCircuitBoard_C",
+      "name": "Electrode Circuit Board"
+    },
+    "alt_electromagnetic_connection_rod": {
+      "className": "Recipe_Alternate_ElectromagneticControlRod_1_C",
+      "name": "Electromagnetic Connection Rod"
+    },
+    "alt_encased_industrial_pipe": {
+      "className": "Recipe_Alternate_EncasedIndustrialBeam_C",
+      "name": "Encased Industrial Pipe"
+    },
+    "alt_fertile_uranium": {
+      "className": "Recipe_Alternate_FertileUranium_C",
+      "name": "Fertile Uranium"
+    },
+    "alt_fine_black_powder": {
+      "className": "Recipe_Alternate_Gunpowder_1_C",
+      "name": "Fine Black Powder"
+    },
+    "alt_fine_concrete": {
+      "className": "Recipe_Alternate_Concrete_C",
+      "name": "Fine Concrete"
+    },
+    "alt_flexible_framework": {
+      "className": "Recipe_Alternate_FlexibleFramework_C",
+      "name": "Flexible Framework"
+    },
+    "alt_fused_quartz_crystal": {
+      "className": "Recipe_Alternate_Quartz_Fused_C",
+      "name": "Fused Quartz Crystal"
+    },
+    "alt_fused_quickwire": {
+      "className": "Recipe_Alternate_Quickwire_C",
+      "name": "Fused Quickwire"
+    },
+    "alt_fused_wire": {
+      "className": "Recipe_Alternate_FusedWire_C",
+      "name": "Fused Wire"
+    },
+    "alt_heat_exchanger": {
+      "className": "Recipe_Alternate_HeatSink_1_C",
+      "name": "Heat Exchanger"
+    },
+    "alt_heat_fused_frame": {
+      "className": "Recipe_Alternate_HeatFusedFrame_C",
+      "name": "Heat-Fused Frame"
+    },
+    "alt_heavy_encased_frame": {
+      "className": "Recipe_Alternate_ModularFrameHeavy_C",
+      "name": "Heavy Encased Frame"
+    },
+    "alt_heavy_flexible_frame": {
+      "className": "Recipe_Alternate_HeavyFlexibleFrame_C",
+      "name": "Heavy Flexible Frame"
+    },
+    "alt_heavy_oil_residue": {
+      "className": "Recipe_Alternate_HeavyOilResidue_C",
+      "name": "Heavy Oil Residue"
+    },
+    "alt_infused_uranium_cell": {
+      "className": "Recipe_Alternate_UraniumCell_1_C",
+      "name": "Infused Uranium Cell"
+    },
+    "alt_instant_plutonium_cell": {
+      "className": "Recipe_Alternate_InstantPlutoniumCell_C",
+      "name": "Instant Plutonium Cell"
+    },
+    "alt_instant_scrap": {
+      "className": "Recipe_Alternate_InstantScrap_C",
+      "name": "Instant Scrap"
+    },
+    "alt_insulated_cable": {
+      "className": "Recipe_Alternate_Cable_1_C",
+      "name": "Insulated Cable"
+    },
+    "alt_insulated_crystal_oscillator": {
+      "className": "Recipe_Alternate_CrystalOscillator_C",
+      "name": "Insulated Crystal Oscillator"
+    },
+    "alt_iron_alloy_ingot": {
+      "className": "Recipe_Alternate_IngotIron_C",
+      "name": "Iron Alloy Ingot"
+    },
+    "alt_iron_pipe": {
+      "className": "Recipe_Alternate_SteelPipe_Iron_C",
+      "name": "Iron Pipe"
+    },
+    "alt_iron_wire": {
+      "className": "Recipe_Alternate_Wire_1_C",
+      "name": "Iron Wire"
+    },
+    "alt_leached_caterium_ingot": {
+      "className": "Recipe_Alternate_CateriumIngot_Leached_C",
+      "name": "Leached Caterium Ingot"
+    },
+    "alt_leached_copper_ingot": {
+      "className": "Recipe_Alternate_CopperIngot_Leached_C",
+      "name": "Leached Copper Ingot"
+    },
+    "alt_leached_iron_ingot": {
+      "className": "Recipe_Alternate_IronIngot_Leached_C",
+      "name": "Leached Iron Ingot"
+    },
+    "alt_molded_beam": {
+      "className": "Recipe_Alternate_SteelBeam_Molded_C",
+      "name": "Molded Beam"
+    },
+    "alt_molded_steel_pipe": {
+      "className": "Recipe_Alternate_SteelPipe_Molded_C",
+      "name": "Molded Steel Pipe"
+    },
+    "alt_nitro_rocket_fuel": {
+      "className": "Recipe_Alternate_RocketFuel_Nitro_C",
+      "name": "Nitro Rocket Fuel"
+    },
+    "alt_oc_supercomputer": {
+      "className": "Recipe_Alternate_OCSupercomputer_C",
+      "name": "OC Supercomputer"
+    },
+    "alt_oil_based_diamonds": {
+      "className": "Recipe_Alternate_Diamond_OilBased_C",
+      "name": "Oil-Based Diamonds"
+    },
+    "alt_petroleum_diamonds": {
+      "className": "Recipe_Alternate_Diamond_Petroleum_C",
+      "name": "Petroleum Diamonds"
+    },
+    "alt_pink_diamonds": {
+      "className": "Recipe_Alternate_Diamond_Pink_C",
+      "name": "Pink Diamonds"
+    },
+    "alt_plastic_ai_limiter": {
+      "className": "Recipe_Alternate_AILimiter_Plastic_C",
+      "name": "Plastic AI Limiter"
+    },
+    "alt_plastic_smart_plating": {
+      "className": "Recipe_Alternate_PlasticSmartPlating_C",
+      "name": "Plastic Smart Plating"
+    },
+    "alt_plutonium_fuel_unit": {
+      "className": "Recipe_Alternate_PlutoniumFuelUnit_C",
+      "name": "Plutonium Fuel Unit"
+    },
+    "alt_polyester_fabric": {
+      "className": "Recipe_Alternate_PolyesterFabric_C",
+      "name": "Polyester Fabric"
+    },
+    "alt_polymer_resin": {
+      "className": "Recipe_Alternate_PolymerResin_C",
+      "name": "Polymer Resin"
+    },
+    "alt_pure_caterium_ingot": {
+      "className": "Recipe_Alternate_PureCateriumIngot_C",
+      "name": "Pure Caterium Ingot"
+    },
+    "alt_pure_copper_ingot": {
+      "className": "Recipe_Alternate_PureCopperIngot_C",
+      "name": "Pure Copper Ingot"
+    },
+    "alt_pure_iron_ingot": {
+      "className": "Recipe_Alternate_PureIronIngot_C",
+      "name": "Pure Iron Ingot"
+    },
+    "alt_pure_quartz_crystal": {
+      "className": "Recipe_Alternate_PureQuartzCrystal_C",
+      "name": "Pure Quartz Crystal"
+    },
+    "alt_quartz_purification": {
+      "className": "Recipe_Alternate_Quartz_Purified_C",
+      "name": "Quartz Purification"
+    },
+    "alt_quickwire_cable": {
+      "className": "Recipe_Alternate_Cable_2_C",
+      "name": "Quickwire Cable"
+    },
+    "alt_quickwire_stator": {
+      "className": "Recipe_Alternate_Stator_C",
+      "name": "Quickwire Stator"
+    },
+    "alt_radio_connection_unit": {
+      "className": "Recipe_Alternate_RadioControlUnit_1_C",
+      "name": "Radio Connection Unit"
+    },
+    "alt_radio_control_system": {
+      "className": "Recipe_Alternate_RadioControlSystem_C",
+      "name": "Radio Control System"
+    },
+    "alt_recycled_plastic": {
+      "className": "Recipe_Alternate_Plastic_1_C",
+      "name": "Recycled Plastic"
+    },
+    "alt_recycled_rubber": {
+      "className": "Recipe_Alternate_RecycledRubber_C",
+      "name": "Recycled Rubber"
+    },
+    "alt_rigor_motor": {
+      "className": "Recipe_Alternate_Motor_1_C",
+      "name": "Rigor Motor"
+    },
+    "alt_rubber_concrete": {
+      "className": "Recipe_Alternate_RubberConcrete_C",
+      "name": "Rubber Concrete"
+    },
+    "alt_silicon_circuit_board": {
+      "className": "Recipe_Alternate_CircuitBoard_1_C",
+      "name": "Silicon Circuit Board"
+    },
+    "alt_silicon_high_speed_connector": {
+      "className": "Recipe_Alternate_HighSpeedConnector_C",
+      "name": "Silicon High-Speed Connector"
+    },
+    "alt_sloppy_alumina": {
+      "className": "Recipe_Alternate_SloppyAlumina_C",
+      "name": "Sloppy Alumina"
+    },
+    "alt_solid_steel_ingot": {
+      "className": "Recipe_Alternate_IngotSteel_1_C",
+      "name": "Solid Steel Ingot"
+    },
+    "alt_steamed_copper_sheet": {
+      "className": "Recipe_Alternate_SteamedCopperSheet_C",
+      "name": "Steamed Copper Sheet"
+    },
+    "alt_steel_canister": {
+      "className": "Recipe_Alternate_SteelCanister_C",
+      "name": "Steel Canister"
+    },
+    "alt_steel_cast_plate": {
+      "className": "Recipe_Alternate_SteelCastedPlate_C",
+      "name": "Steel Cast Plate"
+    },
+    "alt_steel_rod": {
+      "className": "Recipe_Alternate_SteelRod_C",
+      "name": "Steel Rod"
+    },
+    "alt_steel_rotor": {
+      "className": "Recipe_Alternate_Rotor_C",
+      "name": "Steel Rotor"
+    },
+    "alt_steel_screws": {
+      "className": "Recipe_Alternate_Screw_2_C",
+      "name": "Steel Screws"
+    },
+    "alt_steeled_frame": {
+      "className": "Recipe_Alternate_ModularFrame_C",
+      "name": "Steeled Frame"
+    },
+    "alt_stitched_iron_plate": {
+      "className": "Recipe_Alternate_ReinforcedIronPlate_2_C",
+      "name": "Stitched Iron Plate"
+    },
+    "alt_super_state_computer": {
+      "className": "Recipe_Alternate_SuperStateComputer_C",
+      "name": "Super-State Computer"
+    },
+    "alt_tempered_caterium_ingot": {
+      "className": "Recipe_Alternate_CateriumIngot_Tempered_C",
+      "name": "Tempered Caterium Ingot"
+    },
+    "alt_tempered_copper_ingot": {
+      "className": "Recipe_Alternate_CopperIngot_Tempered_C",
+      "name": "Tempered Copper Ingot"
+    },
+    "alt_turbo_blend_fuel": {
+      "className": "Recipe_Alternate_TurboBlendFuel_C",
+      "name": "Turbo Blend Fuel"
+    },
+    "alt_turbo_diamonds": {
+      "className": "Recipe_Alternate_Diamond_Turbo_C",
+      "name": "Turbo Diamonds"
+    },
+    "alt_turbo_electric_motor": {
+      "className": "Recipe_Alternate_TurboMotor_1_C",
+      "name": "Turbo Electric Motor"
+    },
+    "alt_turbo_heavy_fuel": {
+      "className": "Recipe_Alternate_TurboHeavyFuel_C",
+      "name": "Turbo Heavy Fuel"
+    },
+    "alt_turbo_pressure_motor": {
+      "className": "Recipe_Alternate_TurboPressureMotor_C",
+      "name": "Turbo Pressure Motor"
+    },
+    "alt_turbofuel": {
+      "className": "Recipe_Alternate_Turbofuel_C",
+      "name": "Turbofuel"
+    },
+    "alt_uranium_fuel_unit": {
+      "className": "Recipe_Alternate_NuclearFuelRod_1_C",
+      "name": "Uranium Fuel Unit"
+    },
+    "alt_wet_concrete": {
+      "className": "Recipe_Alternate_WetConcrete_C",
+      "name": "Wet Concrete"
+    },
+    "alumina_solution": {
+      "className": "Recipe_AluminaSolution_C",
+      "name": "Alumina Solution"
+    },
+    "aluminum_casing": {
+      "className": "Recipe_AluminumCasing_C",
+      "name": "Aluminum Casing"
+    },
+    "aluminum_ingot": {
+      "className": "Recipe_IngotAluminum_C",
+      "name": "Aluminum Ingot"
+    },
+    "aluminum_scrap": {
+      "className": "Recipe_AluminumScrap_C",
+      "name": "Aluminum Scrap"
+    },
+    "assembly_director_system": {
+      "className": "Recipe_SpaceElevatorPart_7_C",
+      "name": "Assembly Director System"
+    },
+    "automated_wiring": {
+      "className": "Recipe_SpaceElevatorPart_3_C",
+      "name": "Automated Wiring"
+    },
+    "ballistic_warp_drive": {
+      "className": "Recipe_SpaceElevatorPart_11_C",
+      "name": "Ballistic Warp Drive"
+    },
+    "battery": {
+      "className": "Recipe_Battery_C",
+      "name": "Battery"
+    },
+    "bauxite_caterium": {
+      "className": "Recipe_Bauxite_Caterium_C",
+      "name": "Bauxite (Caterium)"
+    },
+    "bauxite_copper": {
+      "className": "Recipe_Bauxite_Copper_C",
+      "name": "Bauxite (Copper)"
+    },
+    "biochemical_sculptor": {
+      "className": "Recipe_SpaceElevatorPart_10_C",
+      "name": "Biochemical Sculptor"
+    },
+    "biomass_alien_protein": {
+      "className": "Recipe_Biomass_AlienProtein_C",
+      "name": "Biomass (Alien Protein)"
+    },
+    "biomass_leaves": {
+      "className": "Recipe_Biomass_Leaves_C",
+      "name": "Biomass (Leaves)"
+    },
+    "biomass_mycelia": {
+      "className": "Recipe_Biomass_Mycelia_C",
+      "name": "Biomass (Mycelia)"
+    },
+    "biomass_wood": {
+      "className": "Recipe_Biomass_Wood_C",
+      "name": "Biomass (Wood)"
+    },
+    "black_powder": {
+      "className": "Recipe_Gunpowder_C",
+      "name": "Black Powder"
+    },
+    "cable": {
+      "className": "Recipe_Cable_C",
+      "name": "Cable"
+    },
+    "caterium_ingot": {
+      "className": "Recipe_IngotCaterium_C",
+      "name": "Caterium Ingot"
+    },
+    "caterium_ore_copper": {
+      "className": "Recipe_Caterium_Copper_C",
+      "name": "Caterium Ore (Copper)"
+    },
+    "caterium_ore_quartz": {
+      "className": "Recipe_Caterium_Quartz_C",
+      "name": "Caterium Ore (Quartz)"
+    },
+    "circuit_board": {
+      "className": "Recipe_CircuitBoard_C",
+      "name": "Circuit Board"
+    },
+    "cluster_nobelisk": {
+      "className": "Recipe_NobeliskCluster_C",
+      "name": "Cluster Nobelisk"
+    },
+    "coal_iron": {
+      "className": "Recipe_Coal_Iron_C",
+      "name": "Coal (Iron)"
+    },
+    "coal_limestone": {
+      "className": "Recipe_Coal_Limestone_C",
+      "name": "Coal (Limestone)"
+    },
+    "computer": {
+      "className": "Recipe_Computer_C",
+      "name": "Computer"
+    },
+    "concrete": {
+      "className": "Recipe_Concrete_C",
+      "name": "Concrete"
+    },
+    "cooling_system": {
+      "className": "Recipe_CoolingSystem_C",
+      "name": "Cooling System"
+    },
+    "copper_ingot": {
+      "className": "Recipe_IngotCopper_C",
+      "name": "Copper Ingot"
+    },
+    "copper_ore_quartz": {
+      "className": "Recipe_Copper_Quartz_C",
+      "name": "Copper Ore (Quartz)"
+    },
+    "copper_ore_sulfur": {
+      "className": "Recipe_Copper_Sulfur_C",
+      "name": "Copper Ore (Sulfur)"
+    },
+    "copper_powder": {
+      "className": "Recipe_CopperDust_C",
+      "name": "Copper Powder"
+    },
+    "copper_sheet": {
+      "className": "Recipe_CopperSheet_C",
+      "name": "Copper Sheet"
+    },
+    "crystal_oscillator": {
+      "className": "Recipe_CrystalOscillator_C",
+      "name": "Crystal Oscillator"
+    },
+    "dark_matter_crystal": {
+      "className": "Recipe_DarkMatter_C",
+      "name": "Dark Matter Crystal"
+    },
+    "dark_matter_residue": {
+      "className": "Recipe_DarkEnergy_C",
+      "name": "Dark Matter Residue"
+    },
+    "diamonds": {
+      "className": "Recipe_Diamond_C",
+      "name": "Diamonds"
+    },
+    "electromagnetic_control_rod": {
+      "className": "Recipe_ElectromagneticControlRod_C",
+      "name": "Electromagnetic Control Rod"
+    },
+    "empty_canister": {
+      "className": "Recipe_FluidCanister_C",
+      "name": "Empty Canister"
+    },
+    "empty_fluid_tank": {
+      "className": "Recipe_GasTank_C",
+      "name": "Empty Fluid Tank"
+    },
+    "encased_industrial_beam": {
+      "className": "Recipe_EncasedIndustrialBeam_C",
+      "name": "Encased Industrial Beam"
+    },
+    "encased_plutonium_cell": {
+      "className": "Recipe_PlutoniumCell_C",
+      "name": "Encased Plutonium Cell"
+    },
+    "encased_uranium_cell": {
+      "className": "Recipe_UraniumCell_C",
+      "name": "Encased Uranium Cell"
+    },
+    "excited_photonic_matter": {
+      "className": "Recipe_QuantumEnergy_C",
+      "name": "Excited Photonic Matter"
+    },
+    "explosive_rebar": {
+      "className": "Recipe_Rebar_Explosive_C",
+      "name": "Explosive Rebar"
+    },
+    "fabric": {
+      "className": "Recipe_Fabric_C",
+      "name": "Fabric"
+    },
+    "ficsite_ingot_aluminum": {
+      "className": "Recipe_FicsiteIngot_AL_C",
+      "name": "Ficsite Ingot (Aluminum)"
+    },
+    "ficsite_ingot_caterium": {
+      "className": "Recipe_FicsiteIngot_CAT_C",
+      "name": "Ficsite Ingot (Caterium)"
+    },
+    "ficsite_ingot_iron": {
+      "className": "Recipe_FicsiteIngot_Iron_C",
+      "name": "Ficsite Ingot (Iron)"
+    },
+    "ficsite_trigon": {
+      "className": "Recipe_FicsiteMesh_C",
+      "name": "Ficsite Trigon"
+    },
+    "ficsonium": {
+      "className": "Recipe_Ficsonium_C",
+      "name": "Ficsonium"
+    },
+    "ficsonium_fuel_rod": {
+      "className": "Recipe_FicsoniumFuelRod_C",
+      "name": "Ficsonium Fuel Rod"
+    },
+    "fuel": {
+      "className": "Recipe_LiquidFuel_C",
+      "name": "Fuel"
+    },
+    "fused_modular_frame": {
+      "className": "Recipe_FusedModularFrame_C",
+      "name": "Fused Modular Frame"
+    },
+    "gas_filter": {
+      "className": "Recipe_FilterGasMask_C",
+      "name": "Gas Filter"
+    },
+    "gas_nobelisk": {
+      "className": "Recipe_NobeliskGas_C",
+      "name": "Gas Nobelisk"
+    },
+    "hatcher_protein": {
+      "className": "Recipe_Protein_Crab_C",
+      "name": "Hatcher Protein"
+    },
+    "heat_sink": {
+      "className": "Recipe_HeatSink_C",
+      "name": "Heat Sink"
+    },
+    "heavy_modular_frame": {
+      "className": "Recipe_ModularFrameHeavy_C",
+      "name": "Heavy Modular Frame"
+    },
+    "high_speed_connector": {
+      "className": "Recipe_HighSpeedConnector_C",
+      "name": "High-Speed Connector"
+    },
+    "hog_protein": {
+      "className": "Recipe_Protein_Hog_C",
+      "name": "Hog Protein"
+    },
+    "homing_rifle_ammo": {
+      "className": "Recipe_CartridgeSmart_C",
+      "name": "Homing Rifle Ammo"
+    },
+    "iodine_infused_filter": {
+      "className": "Recipe_FilterHazmat_C",
+      "name": "Iodine-Infused Filter"
+    },
+    "ionized_fuel": {
+      "className": "Recipe_IonizedFuel_C",
+      "name": "Ionized Fuel"
+    },
+    "iron_ingot": {
+      "className": "Recipe_IngotIron_C",
+      "name": "Iron Ingot"
+    },
+    "iron_ore_limestone": {
+      "className": "Recipe_Iron_Limestone_C",
+      "name": "Iron Ore (Limestone)"
+    },
+    "iron_plate": {
+      "className": "Recipe_IronPlate_C",
+      "name": "Iron Plate"
+    },
+    "iron_rebar": {
+      "className": "Recipe_SpikedRebar_C",
+      "name": "Iron Rebar"
+    },
+    "iron_rod": {
+      "className": "Recipe_IronRod_C",
+      "name": "Iron Rod"
+    },
+    "limestone_sulfur": {
+      "className": "Recipe_Limestone_Sulfur_C",
+      "name": "Limestone (Sulfur)"
+    },
+    "liquid_biofuel": {
+      "className": "Recipe_LiquidBiofuel_C",
+      "name": "Liquid Biofuel"
+    },
+    "magnetic_field_generator": {
+      "className": "Recipe_SpaceElevatorPart_6_C",
+      "name": "Magnetic Field Generator"
+    },
+    "modular_engine": {
+      "className": "Recipe_SpaceElevatorPart_4_C",
+      "name": "Modular Engine"
+    },
+    "modular_frame": {
+      "className": "Recipe_ModularFrame_C",
+      "name": "Modular Frame"
+    },
+    "motor": {
+      "className": "Recipe_Motor_C",
+      "name": "Motor"
+    },
+    "neural_quantum_processor": {
+      "className": "Recipe_TemporalProcessor_C",
+      "name": "Neural-Quantum Processor"
+    },
+    "nitric_acid": {
+      "className": "Recipe_NitricAcid_C",
+      "name": "Nitric Acid"
+    },
+    "nitrogen_gas_bauxite": {
+      "className": "Recipe_Nitrogen_Bauxite_C",
+      "name": "Nitrogen Gas (Bauxite)"
+    },
+    "nitrogen_gas_caterium": {
+      "className": "Recipe_Nitrogen_Caterium_C",
+      "name": "Nitrogen Gas (Caterium)"
+    },
+    "nobelisk": {
+      "className": "Recipe_Nobelisk_C",
+      "name": "Nobelisk"
+    },
+    "non_fissile_uranium": {
+      "className": "Recipe_NonFissileUranium_C",
+      "name": "Non-Fissile Uranium"
+    },
+    "nuclear_pasta": {
+      "className": "Recipe_SpaceElevatorPart_9_C",
+      "name": "Nuclear Pasta"
+    },
+    "nuke_nobelisk": {
+      "className": "Recipe_NobeliskNuke_C",
+      "name": "Nuke Nobelisk"
+    },
+    "packaged_alumina_solution": {
+      "className": "Recipe_PackagedAlumina_C",
+      "name": "Packaged Alumina Solution"
+    },
+    "packaged_fuel": {
+      "className": "Recipe_Fuel_C",
+      "name": "Packaged Fuel"
+    },
+    "packaged_heavy_oil_residue": {
+      "className": "Recipe_PackagedOilResidue_C",
+      "name": "Packaged Heavy Oil Residue"
+    },
+    "packaged_ionized_fuel": {
+      "className": "Recipe_PackagedIonizedFuel_C",
+      "name": "Packaged Ionized Fuel"
+    },
+    "packaged_liquid_biofuel": {
+      "className": "Recipe_PackagedBiofuel_C",
+      "name": "Packaged Liquid Biofuel"
+    },
+    "packaged_nitric_acid": {
+      "className": "Recipe_PackagedNitricAcid_C",
+      "name": "Packaged Nitric Acid"
+    },
+    "packaged_nitrogen_gas": {
+      "className": "Recipe_PackagedNitrogen_C",
+      "name": "Packaged Nitrogen Gas"
+    },
+    "packaged_oil": {
+      "className": "Recipe_PackagedCrudeOil_C",
+      "name": "Packaged Oil"
+    },
+    "packaged_rocket_fuel": {
+      "className": "Recipe_PackagedRocketFuel_C",
+      "name": "Packaged Rocket Fuel"
+    },
+    "packaged_sulfuric_acid": {
+      "className": "Recipe_PackagedSulfuricAcid_C",
+      "name": "Packaged Sulfuric Acid"
+    },
+    "packaged_turbofuel": {
+      "className": "Recipe_PackagedTurboFuel_C",
+      "name": "Packaged Turbofuel"
+    },
+    "packaged_water": {
+      "className": "Recipe_PackagedWater_C",
+      "name": "Packaged Water"
+    },
+    "petroleum_coke": {
+      "className": "Recipe_PetroleumCoke_C",
+      "name": "Petroleum Coke"
+    },
+    "plastic": {
+      "className": "Recipe_Plastic_C",
+      "name": "Plastic"
+    },
+    "plutonium_fuel_rod": {
+      "className": "Recipe_PlutoniumFuelRod_C",
+      "name": "Plutonium Fuel Rod"
+    },
+    "plutonium_pellet": {
+      "className": "Recipe_Plutonium_C",
+      "name": "Plutonium Pellet"
+    },
+    "power_shard_1": {
+      "className": "Recipe_PowerCrystalShard_1_C",
+      "name": "Power Shard (1)"
+    },
+    "power_shard_2": {
+      "className": "Recipe_PowerCrystalShard_2_C",
+      "name": "Power Shard (2)"
+    },
+    "power_shard_5": {
+      "className": "Recipe_PowerCrystalShard_3_C",
+      "name": "Power Shard (5)"
+    },
+    "pressure_conversion_cube": {
+      "className": "Recipe_PressureConversionCube_C",
+      "name": "Pressure Conversion Cube"
+    },
+    "pulse_nobelisk": {
+      "className": "Recipe_NobeliskShockwave_C",
+      "name": "Pulse Nobelisk"
+    },
+    "pure_aluminum_ingot": {
+      "className": "Recipe_PureAluminumIngot_C",
+      "name": "Pure Aluminum Ingot"
+    },
+    "quartz_crystal": {
+      "className": "Recipe_QuartzCrystal_C",
+      "name": "Quartz Crystal"
+    },
+    "quickwire": {
+      "className": "Recipe_Quickwire_C",
+      "name": "Quickwire"
+    },
+    "radio_control_unit": {
+      "className": "Recipe_RadioControlUnit_C",
+      "name": "Radio Control Unit"
+    },
+    "raw_quartz_bauxite": {
+      "className": "Recipe_Quartz_Bauxite_C",
+      "name": "Raw Quartz (Bauxite)"
+    },
+    "raw_quartz_coal": {
+      "className": "Recipe_Quartz_Coal_C",
+      "name": "Raw Quartz (Coal)"
+    },
+    "reanimated_sam": {
+      "className": "Recipe_IngotSAM_C",
+      "name": "Reanimated SAM"
+    },
+    "reinforced_iron_plate": {
+      "className": "Recipe_IronPlateReinforced_C",
+      "name": "Reinforced Iron Plate"
+    },
+    "residual_fuel": {
+      "className": "Recipe_ResidualFuel_C",
+      "name": "Residual Fuel"
+    },
+    "residual_plastic": {
+      "className": "Recipe_ResidualPlastic_C",
+      "name": "Residual Plastic"
+    },
+    "residual_rubber": {
+      "className": "Recipe_ResidualRubber_C",
+      "name": "Residual Rubber"
+    },
+    "rifle_ammo": {
+      "className": "Recipe_Cartridge_C",
+      "name": "Rifle Ammo"
+    },
+    "rocket_fuel": {
+      "className": "Recipe_RocketFuel_C",
+      "name": "Rocket Fuel"
+    },
+    "rotor": {
+      "className": "Recipe_Rotor_C",
+      "name": "Rotor"
+    },
+    "rubber": {
+      "className": "Recipe_Rubber_C",
+      "name": "Rubber"
+    },
+    "sam_fluctuator": {
+      "className": "Recipe_SAMFluctuator_C",
+      "name": "SAM Fluctuator"
+    },
+    "screws": {
+      "className": "Recipe_Screw_C",
+      "name": "Screws"
+    },
+    "shatter_rebar": {
+      "className": "Recipe_Rebar_Spreadshot_C",
+      "name": "Shatter Rebar"
+    },
+    "silica": {
+      "className": "Recipe_Silica_C",
+      "name": "Silica"
+    },
+    "singularity_cell": {
+      "className": "Recipe_SingularityCell_C",
+      "name": "Singularity Cell"
+    },
+    "smart_plating": {
+      "className": "Recipe_SpaceElevatorPart_1_C",
+      "name": "Smart Plating"
+    },
+    "smokeless_powder": {
+      "className": "Recipe_GunpowderMK2_C",
+      "name": "Smokeless Powder"
+    },
+    "solid_biofuel": {
+      "className": "Recipe_Biofuel_C",
+      "name": "Solid Biofuel"
+    },
+    "spitter_protein": {
+      "className": "Recipe_Protein_Spitter_C",
+      "name": "Spitter Protein"
+    },
+    "stator": {
+      "className": "Recipe_Stator_C",
+      "name": "Stator"
+    },
+    "steel_beam": {
+      "className": "Recipe_SteelBeam_C",
+      "name": "Steel Beam"
+    },
+    "steel_ingot": {
+      "className": "Recipe_IngotSteel_C",
+      "name": "Steel Ingot"
+    },
+    "steel_pipe": {
+      "className": "Recipe_SteelPipe_C",
+      "name": "Steel Pipe"
+    },
+    "stinger_protein": {
+      "className": "Recipe_Protein_Stinger_C",
+      "name": "Stinger Protein"
+    },
+    "stun_rebar": {
+      "className": "Recipe_Rebar_Stunshot_C",
+      "name": "Stun Rebar"
+    },
+    "sulfur_coal": {
+      "className": "Recipe_Sulfur_Coal_C",
+      "name": "Sulfur (Coal)"
+    },
+    "sulfur_iron": {
+      "className": "Recipe_Sulfur_Iron_C",
+      "name": "Sulfur (Iron)"
+    },
+    "sulfuric_acid": {
+      "className": "Recipe_SulfuricAcid_C",
+      "name": "Sulfuric Acid"
+    },
+    "supercomputer": {
+      "className": "Recipe_ComputerSuper_C",
+      "name": "Supercomputer"
+    },
+    "superposition_oscillator": {
+      "className": "Recipe_SuperpositionOscillator_C",
+      "name": "Superposition Oscillator"
+    },
+    "synthetic_power_shard": {
+      "className": "Recipe_SyntheticPowerShard_C",
+      "name": "Synthetic Power Shard"
+    },
+    "thermal_propulsion_rocket": {
+      "className": "Recipe_SpaceElevatorPart_8_C",
+      "name": "Thermal Propulsion Rocket"
+    },
+    "time_crystal": {
+      "className": "Recipe_TimeCrystal_C",
+      "name": "Time Crystal"
+    },
+    "turbo_motor": {
+      "className": "Recipe_MotorTurbo_C",
+      "name": "Turbo Motor"
+    },
+    "turbo_rifle_ammo": {
+      "className": "Recipe_CartridgeChaos_Packaged_C",
+      "name": "Turbo Rifle Ammo"
+    },
+    "turbo_rifle_ammo_2": {
+      "className": "Recipe_CartridgeChaos_C",
+      "name": "Turbo Rifle Ammo"
+    },
+    "unpackage_alumina_solution": {
+      "className": "Recipe_UnpackageAlumina_C",
+      "name": "Unpackage Alumina Solution"
+    },
+    "unpackage_fuel": {
+      "className": "Recipe_UnpackageFuel_C",
+      "name": "Unpackage Fuel"
+    },
+    "unpackage_heavy_oil_residue": {
+      "className": "Recipe_UnpackageOilResidue_C",
+      "name": "Unpackage Heavy Oil Residue"
+    },
+    "unpackage_ionized_fuel": {
+      "className": "Recipe_UnpackageIonizedFuel_C",
+      "name": "Unpackage Ionized Fuel"
+    },
+    "unpackage_liquid_biofuel": {
+      "className": "Recipe_UnpackageBioFuel_C",
+      "name": "Unpackage Liquid Biofuel"
+    },
+    "unpackage_nitric_acid": {
+      "className": "Recipe_UnpackageNitricAcid_C",
+      "name": "Unpackage Nitric Acid"
+    },
+    "unpackage_nitrogen_gas": {
+      "className": "Recipe_UnpackageNitrogen_C",
+      "name": "Unpackage Nitrogen Gas"
+    },
+    "unpackage_oil": {
+      "className": "Recipe_UnpackageOil_C",
+      "name": "Unpackage Oil"
+    },
+    "unpackage_rocket_fuel": {
+      "className": "Recipe_UnpackageRocketFuel_C",
+      "name": "Unpackage Rocket Fuel"
+    },
+    "unpackage_sulfuric_acid": {
+      "className": "Recipe_UnpackageSulfuricAcid_C",
+      "name": "Unpackage Sulfuric Acid"
+    },
+    "unpackage_turbofuel": {
+      "className": "Recipe_UnpackageTurboFuel_C",
+      "name": "Unpackage Turbofuel"
+    },
+    "unpackage_water": {
+      "className": "Recipe_UnpackageWater_C",
+      "name": "Unpackage Water"
+    },
+    "uranium_fuel_rod": {
+      "className": "Recipe_NuclearFuelRod_C",
+      "name": "Uranium Fuel Rod"
+    },
+    "uranium_ore_bauxite": {
+      "className": "Recipe_Uranium_Bauxite_C",
+      "name": "Uranium Ore (Bauxite)"
+    },
+    "versatile_framework": {
+      "className": "Recipe_SpaceElevatorPart_2_C",
+      "name": "Versatile Framework"
+    },
+    "wire": {
+      "className": "Recipe_Wire_C",
+      "name": "Wire"
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "note": "Hand fixes for app display names or alternate flags that don't match the source data. Each entry was checked against building, ingredients and products.",
+  "items": {
+    "Oil": "Desc_LiquidOil_C"
+  },
+  "buildings": {},
+  "recipes": {
+    "alt_biocoal": "Recipe_Alternate_Coal_2_C",
+    "alt_charcoal": "Recipe_Alternate_Coal_1_C",
+    "alt_compacted_coal": "Recipe_Alternate_EnrichedCoal_C",
+    "alt_polyester_fabric": "Recipe_Alternate_PolyesterFabric_C",
+    "alt_turbofuel": "Recipe_Alternate_Turbofuel_C",
+    "pure_aluminum_ingot": "Recipe_PureAluminumIngot_C"
+  }
+}
