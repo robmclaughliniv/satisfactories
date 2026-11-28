@@ -17,7 +17,7 @@ data/           generated, committed: reference-<datasetId>.json, legacy-name-ma
 scripts/        build-reference.ts (sources → data, deterministic, sorted keys)
 src/schema.ts   Zod: ReferenceDataset, LegacyNameMap
 src/lookup.ts   shortClass, createLookup, joinClassNames
-src/normalize/  greeny.ts (implemented), docs.ts (interface + TODO)
+src/normalize/  satisfactorytools.ts (implemented), docs.ts (interface + TODO)
 ```
 
 Regenerate after changing anything in `sources/`:
@@ -28,14 +28,14 @@ pnpm --filter @satisfactories/reference build:data
 
 ## Conventions
 
-- Keys are short class names. Buildings use the `Build_*` actor class (what saves store); greeny's
+- Keys are short class names. Buildings use the `Build_*` actor class (what saves store); SFTools'
   `Desc_*` descriptors are rewritten. `getBuilding` accepts either.
 - Amounts are per craft. Fluids are in **m³** (the game's Docs file uses mL; divide by 1000).
   Durations in seconds. Rates (per minute) belong to `packages/rules`, not here.
 - `powerMW` on a building is its fixed draw, or the min/max range of its recipes for variable-power
   buildings (Converter, Particle Accelerator, Quantum Encoder). Variable-power recipes carry their own
   `powerMW: {min, max}`.
-- `buildVersion` is null for greeny data; the Docs normalizer sets it from the game's BuildVersion.
+- `buildVersion` is null for SFTools data (`source: "greeny"`); the Docs normalizer sets it from the game's BuildVersion.
 
 ## Switching versions
 

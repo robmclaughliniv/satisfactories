@@ -51,6 +51,8 @@ describe('dataset', () => {
   it('stores fluids in m³ per craft', () => {
     expect(getItem('Desc_Water_C')?.form).toBe('liquid');
     expect(getItem('Desc_NitrogenGas_C')?.form).toBe('gas');
+    expect(getItem('Desc_RocketFuel_C')?.form).toBe('gas');
+    expect(getItem('Desc_Water_C')?.stackSize).toBeUndefined();
     // Steamed Copper Sheet: 3 Copper Ingot + 3 m³ Water → 3 Copper Sheet every 8 s (22.5 m³/min of water).
     const steamed = getRecipe('Recipe_Alternate_SteamedCopperSheet_C')!;
     expect(steamed.ingredients).toContainEqual({ item: 'Desc_Water_C', amount: 3 });
@@ -138,22 +140,24 @@ describe('save join', () => {
     expect(report.resolvedPct).toBe(75);
   });
 
-  // The spike's findings/class-names.json isn't in the repo yet. Drop it at
-  // src/test/fixtures/class-names.json (array of class names or paths) and this runs.
+  // Class names from the spike's findings/class-names.json (Rob's 1.2 save), as { classPaths, shortNames }.
+  // Saves only list actor classes here; item and recipe classes live in properties, so this checks buildings.
   const fixture = path.join(pkg, 'src/test/fixtures/class-names.json');
   it.skipIf(!existsSync(fixture))('reports how many spike class names resolve', () => {
     const raw = readJson(fixture);
-    const names: string[] = Array.isArray(raw) ? raw : Object.keys(raw);
+    const names: string[] = Array.isArray(raw) ? raw : (raw.classPaths ?? raw.shortNames ?? Object.keys(raw));
     const report = joinClassNames(dataset, names);
     console.log(`save join: ${report.resolved}/${report.total} (${report.resolvedPct}%)\n${report.unresolved.join('\n')}`);
-    const machines = report.unresolved.filter((c) => /^(Build_(ConstructorMk1|AssemblerMk1|ManufacturerMk1|SmelterMk1|FoundryMk1|OilRefinery|Blender|Packager|MinerMk\d)_C|Recipe_)/.test(c));
+    const machines = report.unresolved.filter((c) =>
+      /^(Build_(ConstructorMk1|AssemblerMk1|ManufacturerMk1|SmelterMk1|FoundryMk1|OilRefinery|Blender|Packager|HadronCollider|MinerMk\d|OilPump|WaterPump|Fracking\w+|Generator(Coal|Fuel|Nuclear))_C|Recipe_|Desc_)/.test(c),
+    );
     expect(machines).toEqual([]);
   });
 });
 
 describe('build:data', () => {
   it('is deterministic (rerun leaves data/ unchanged)', () => {
-    const files = ['data/reference-greeny-1.0.json', 'data/legacy-name-map.json', 'data/legacy-coverage.json'];
+    const files = ['data/reference-greeny-1.2.5.0.json', 'data/legacy-name-map.json', 'data/legacy-coverage.json'];
     const before = files.map((f) => readFileSync(path.join(pkg, f), 'utf8'));
     execFileSync(path.join(pkg, 'node_modules/.bin/tsx'), ['scripts/build-reference.ts'], { cwd: pkg, stdio: 'pipe' });
     const after = files.map((f) => readFileSync(path.join(pkg, f), 'utf8'));

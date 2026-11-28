@@ -1,15 +1,15 @@
 {
-  "note": "Hand fixes for app display names that don't match greeny's. Each entry was checked against building, ingredients and products.",
+  "note": "Hand fixes for app display names or alternate flags that don't match the source data. Each entry was checked against building, ingredients and products.",
   "items": {
-    "Oil": "Desc_LiquidOil_C",
-    "Screws": "Desc_IronScrew_C"
+    "Oil": "Desc_LiquidOil_C"
   },
   "buildings": {},
   "recipes": {
-    "alt_cast_screws": "Recipe_Alternate_Screw_C",
-    "alt_leached_iron_ingot": "Recipe_Alternate_IronIngot_Leached_C",
-    "alt_steel_screws": "Recipe_Alternate_Screw_2_C",
-    "pure_aluminum_ingot": "Recipe_PureAluminumIngot_C",
-    "screws": "Recipe_Screw_C"
+    "alt_biocoal": "Recipe_Alternate_Coal_2_C",
+    "alt_charcoal": "Recipe_Alternate_Coal_1_C",
+    "alt_compacted_coal": "Recipe_Alternate_EnrichedCoal_C",
+    "alt_polyester_fabric": "Recipe_Alternate_PolyesterFabric_C",
+    "alt_turbofuel": "Recipe_Alternate_Turbofuel_C",
+    "pure_aluminum_ingot": "Recipe_PureAluminumIngot_C"
   }
 }

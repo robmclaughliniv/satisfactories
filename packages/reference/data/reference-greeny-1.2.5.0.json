@@ -5,19 +5,22 @@
       "category": "production",
       "className": "Build_AssemblerMk1_C",
       "displayName": "Assembler",
-      "powerMW": 15
+      "powerMW": 15,
+      "somersloopSlots": 2
     },
     "Build_Blender_C": {
       "category": "production",
       "className": "Build_Blender_C",
       "displayName": "Blender",
-      "powerMW": 75
+      "powerMW": 75,
+      "somersloopSlots": 4
     },
     "Build_ConstructorMk1_C": {
       "category": "production",
       "className": "Build_ConstructorMk1_C",
       "displayName": "Constructor",
-      "powerMW": 4
+      "powerMW": 4,
+      "somersloopSlots": 1
     },
     "Build_Converter_C": {
       "category": "production",
@@ -26,13 +29,15 @@
       "powerMW": {
         "max": 400,
         "min": 100
-      }
+      },
+      "somersloopSlots": 2
     },
     "Build_FoundryMk1_C": {
       "category": "production",
       "className": "Build_FoundryMk1_C",
       "displayName": "Foundry",
-      "powerMW": 16
+      "powerMW": 16,
+      "somersloopSlots": 2
     },
     "Build_FrackingExtractor_C": {
       "category": "extraction",
@@ -60,6 +65,11 @@
       "className": "Build_GeneratorFuel_C",
       "displayName": "Fuel-Powered Generator"
     },
+    "Build_GeneratorGeoThermal_C": {
+      "category": "power",
+      "className": "Build_GeneratorGeoThermal_C",
+      "displayName": "Geothermal Generator"
+    },
     "Build_GeneratorNuclear_C": {
       "category": "power",
       "className": "Build_GeneratorNuclear_C",
@@ -72,13 +82,15 @@
       "powerMW": {
         "max": 1500,
         "min": 250
-      }
+      },
+      "somersloopSlots": 4
     },
     "Build_ManufacturerMk1_C": {
       "category": "production",
       "className": "Build_ManufacturerMk1_C",
       "displayName": "Manufacturer",
-      "powerMW": 55
+      "powerMW": 55,
+      "somersloopSlots": 4
     },
     "Build_MinerMk1_C": {
       "category": "extraction",
@@ -108,7 +120,8 @@
       "category": "production",
       "className": "Build_OilRefinery_C",
       "displayName": "Refinery",
-      "powerMW": 30
+      "powerMW": 30,
+      "somersloopSlots": 2
     },
     "Build_Packager_C": {
       "category": "production",
@@ -123,13 +136,15 @@
       "powerMW": {
         "max": 2000,
         "min": 0
-      }
+      },
+      "somersloopSlots": 4
     },
     "Build_SmelterMk1_C": {
       "category": "production",
       "className": "Build_SmelterMk1_C",
       "displayName": "Smelter",
-      "powerMW": 4
+      "powerMW": 4,
+      "somersloopSlots": 1
     },
     "Build_WaterPump_C": {
       "category": "extraction",
@@ -138,8 +153,8 @@
       "powerMW": 20
     }
   },
-  "datasetId": "greeny-1.0",
-  "gameVersion": "1.0",
+  "datasetId": "greeny-1.2.5.0",
+  "gameVersion": "1.2.5.0",
   "items": {
     "BP_EqDescZipLine_C": {
       "className": "BP_EqDescZipLine_C",
@@ -250,8 +265,7 @@
       "className": "Desc_AluminaSolution_C",
       "displayName": "Alumina Solution",
       "form": "liquid",
-      "sinkPoints": 20000,
-      "stackSize": 50000
+      "sinkPoints": 20000
     },
     "Desc_AluminumCasing_C": {
       "className": "Desc_AluminumCasing_C",
@@ -460,8 +474,7 @@
       "className": "Desc_DarkEnergy_C",
       "displayName": "Dark Matter Residue",
       "form": "gas",
-      "sinkPoints": 130000,
-      "stackSize": 50000
+      "sinkPoints": 130000
     },
     "Desc_DarkMatter_C": {
       "className": "Desc_DarkMatter_C",
@@ -481,8 +494,7 @@
       "className": "Desc_DissolvedSilica_C",
       "displayName": "Dissolved Silica",
       "form": "liquid",
-      "sinkPoints": 0,
-      "stackSize": 50000
+      "sinkPoints": 0
     },
     "Desc_ElectromagneticControlRod_C": {
       "className": "Desc_ElectromagneticControlRod_C",
@@ -614,8 +626,7 @@
       "className": "Desc_HeavyOilResidue_C",
       "displayName": "Heavy Oil Residue",
       "form": "liquid",
-      "sinkPoints": 30000,
-      "stackSize": 50000
+      "sinkPoints": 30000
     },
     "Desc_HighSpeedConnector_C": {
       "className": "Desc_HighSpeedConnector_C",
@@ -641,9 +652,8 @@
     "Desc_IonizedFuel_C": {
       "className": "Desc_IonizedFuel_C",
       "displayName": "Ionized Fuel",
-      "form": "liquid",
-      "sinkPoints": 2398000,
-      "stackSize": 50000
+      "form": "gas",
+      "sinkPoints": 2398000
     },
     "Desc_IronIngot_C": {
       "className": "Desc_IronIngot_C",
@@ -675,7 +685,7 @@
     },
     "Desc_IronScrew_C": {
       "className": "Desc_IronScrew_C",
-      "displayName": "Screw",
+      "displayName": "Screws",
       "form": "solid",
       "sinkPoints": 2,
       "stackSize": 500
@@ -691,29 +701,25 @@
       "className": "Desc_LiquidBiofuel_C",
       "displayName": "Liquid Biofuel",
       "form": "liquid",
-      "sinkPoints": 261000,
-      "stackSize": 50000
+      "sinkPoints": 261000
     },
     "Desc_LiquidFuel_C": {
       "className": "Desc_LiquidFuel_C",
       "displayName": "Fuel",
       "form": "liquid",
-      "sinkPoints": 75000,
-      "stackSize": 50000
+      "sinkPoints": 75000
     },
     "Desc_LiquidOil_C": {
       "className": "Desc_LiquidOil_C",
       "displayName": "Crude Oil",
       "form": "liquid",
-      "sinkPoints": 30000,
-      "stackSize": 50000
+      "sinkPoints": 30000
     },
     "Desc_LiquidTurboFuel_C": {
       "className": "Desc_LiquidTurboFuel_C",
       "displayName": "Turbofuel",
       "form": "liquid",
-      "sinkPoints": 225000,
-      "stackSize": 50000
+      "sinkPoints": 225000
     },
     "Desc_Medkit_C": {
       "className": "Desc_Medkit_C",
@@ -775,15 +781,13 @@
       "className": "Desc_NitricAcid_C",
       "displayName": "Nitric Acid",
       "form": "liquid",
-      "sinkPoints": 94000,
-      "stackSize": 50000
+      "sinkPoints": 94000
     },
     "Desc_NitrogenGas_C": {
       "className": "Desc_NitrogenGas_C",
       "displayName": "Nitrogen Gas",
       "form": "gas",
-      "sinkPoints": 10000,
-      "stackSize": 50000
+      "sinkPoints": 10000
     },
     "Desc_NobeliskCluster_C": {
       "className": "Desc_NobeliskCluster_C",
@@ -1020,8 +1024,7 @@
       "className": "Desc_QuantumEnergy_C",
       "displayName": "Excited Photonic Matter",
       "form": "gas",
-      "sinkPoints": 100000,
-      "stackSize": 50000
+      "sinkPoints": 100000
     },
     "Desc_QuantumOscillator_C": {
       "className": "Desc_QuantumOscillator_C",
@@ -1082,9 +1085,8 @@
     "Desc_RocketFuel_C": {
       "className": "Desc_RocketFuel_C",
       "displayName": "Rocket Fuel",
-      "form": "liquid",
-      "sinkPoints": 289000,
-      "stackSize": 50000
+      "form": "gas",
+      "sinkPoints": 289000
     },
     "Desc_Rotor_C": {
       "className": "Desc_Rotor_C",
@@ -1300,8 +1302,7 @@
       "className": "Desc_SulfuricAcid_C",
       "displayName": "Sulfuric Acid",
       "form": "liquid",
-      "sinkPoints": 16000,
-      "stackSize": 50000
+      "sinkPoints": 16000
     },
     "Desc_TemporalProcessor_C": {
       "className": "Desc_TemporalProcessor_C",
@@ -1349,8 +1350,7 @@
       "className": "Desc_Water_C",
       "displayName": "Water",
       "form": "liquid",
-      "sinkPoints": 5000,
-      "stackSize": 50000
+      "sinkPoints": 5000
     },
     "Desc_Wire_C": {
       "className": "Desc_Wire_C",
@@ -1785,7 +1785,7 @@
       ]
     },
     "Recipe_Alternate_Coal_1_C": {
-      "alternate": true,
+      "alternate": false,
       "className": "Recipe_Alternate_Coal_1_C",
       "displayName": "Alternate: Charcoal",
       "durationSec": 4,
@@ -1806,7 +1806,7 @@
       ]
     },
     "Recipe_Alternate_Coal_2_C": {
-      "alternate": true,
+      "alternate": false,
       "className": "Recipe_Alternate_Coal_2_C",
       "displayName": "Alternate: Biocoal",
       "durationSec": 8,
@@ -2534,7 +2534,7 @@
       ]
     },
     "Recipe_Alternate_EnrichedCoal_C": {
-      "alternate": true,
+      "alternate": false,
       "className": "Recipe_Alternate_EnrichedCoal_C",
       "displayName": "Alternate: Compacted Coal",
       "durationSec": 12,
@@ -3050,7 +3050,7 @@
     "Recipe_Alternate_IronIngot_Leached_C": {
       "alternate": true,
       "className": "Recipe_Alternate_IronIngot_Leached_C",
-      "displayName": "Alternate: Leached Iron ingot",
+      "displayName": "Alternate: Leached Iron Ingot",
       "durationSec": 6,
       "ingredients": [
         {
@@ -3297,7 +3297,7 @@
       ]
     },
     "Recipe_Alternate_PolyesterFabric_C": {
-      "alternate": true,
+      "alternate": false,
       "className": "Recipe_Alternate_PolyesterFabric_C",
       "displayName": "Alternate: Polyester Fabric",
       "durationSec": 2,
@@ -3752,7 +3752,7 @@
     "Recipe_Alternate_Screw_2_C": {
       "alternate": true,
       "className": "Recipe_Alternate_Screw_2_C",
-      "displayName": "Alternate: Steel Screw",
+      "displayName": "Alternate: Steel Screws",
       "durationSec": 12,
       "ingredients": [
         {
@@ -3773,7 +3773,7 @@
     "Recipe_Alternate_Screw_C": {
       "alternate": true,
       "className": "Recipe_Alternate_Screw_C",
-      "displayName": "Alternate: Cast Screw",
+      "displayName": "Alternate: Cast Screws",
       "durationSec": 24,
       "ingredients": [
         {
@@ -4241,7 +4241,7 @@
       ]
     },
     "Recipe_Alternate_Turbofuel_C": {
-      "alternate": true,
+      "alternate": false,
       "className": "Recipe_Alternate_Turbofuel_C",
       "displayName": "Turbofuel",
       "durationSec": 16,
@@ -7525,7 +7525,7 @@
     "Recipe_Screw_C": {
       "alternate": false,
       "className": "Recipe_Screw_C",
-      "displayName": "Screw",
+      "displayName": "Screws",
       "durationSec": 6,
       "ingredients": [
         {

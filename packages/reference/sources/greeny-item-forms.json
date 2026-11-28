@@ -1,8 +1,0 @@
-{
-  "note": "greeny only has a liquid flag. These items are gases in-game (Docs mForm RF_GAS); hand-entered until the Docs normalizer replaces greeny.",
-  "forms": {
-    "Desc_DarkEnergy_C": "gas",
-    "Desc_NitrogenGas_C": "gas",
-    "Desc_QuantumEnergy_C": "gas"
-  }
-}

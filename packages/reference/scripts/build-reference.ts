@@ -6,8 +6,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildLegacyMap, type LegacyGameData, type LegacyOverrides } from '../src/legacy';
-import { fromGreeny } from '../src/normalize/greeny';
-import { LegacyNameMapSchema, ReferenceDatasetSchema, type ItemForm } from '../src/schema';
+import { fromSatisfactoryTools } from '../src/normalize/satisfactorytools';
+import { LegacyNameMapSchema, ReferenceDatasetSchema } from '../src/schema';
 import { CURRENT_SOURCE } from '../src/current';
 
 const pkg = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -27,14 +27,12 @@ export function sortKeys(v: unknown): unknown {
 }
 const writeJson = (p: string, v: unknown) => writeFileSync(p, `${JSON.stringify(sortKeys(v), null, 2)}\n`);
 
-const forms = readJson<{ forms: Record<string, ItemForm> }>(path.join(pkg, 'sources/greeny-item-forms.json')).forms;
-const extractors = readJson<{ extractors: string[] }>(path.join(pkg, 'sources/greeny-extra-extractors.json')).extractors;
+const extractors = readJson<{ extractors: string[] }>(path.join(pkg, 'sources/extra-extractors.json')).extractors;
 
 const dataset = ReferenceDatasetSchema.parse(
-  fromGreeny(readJson(path.join(pkg, 'sources', CURRENT_SOURCE.file)), {
+  fromSatisfactoryTools(readJson(path.join(pkg, 'sources', CURRENT_SOURCE.file)), {
     datasetId: CURRENT_SOURCE.datasetId,
     gameVersion: CURRENT_SOURCE.gameVersion,
-    itemForms: forms,
     extraExtractors: extractors,
   }),
 );
