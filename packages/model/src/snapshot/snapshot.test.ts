@@ -37,6 +37,20 @@ describe('snapshot SQL', () => {
     expect(cols).not.toContain('snapshot_id');
   });
 
+  it('component.connection_state allows the three states and null, nothing else', () => {
+    const insert = (id: number, state: string | null) =>
+      db.exec(`
+        INSERT INTO component (id, snapshot_id, key, parent_id, class_short, kind, port_name, connection_state)
+        VALUES (${id}, 'snap1', 'c${id}', 1, 'FGFactoryConnectionComponent', 'conveyor_port', 'Output0',
+          ${state === null ? 'NULL' : `'${state}'`});
+      `);
+    insert(101, 'connected');
+    insert(102, 'unconnected');
+    insert(103, 'partial');
+    insert(104, null);
+    expect(() => insert(105, 'maybe')).toThrow();
+  });
+
   it('buildable_rtree supports spatial query', () => {
     db.exec(`
       INSERT INTO buildable (

@@ -1,20 +1,4 @@
-import type {
-  BuildableRow,
-  ComponentRow,
-  DroneRouteRow,
-  EdgeRow,
-  FoundationTileRow,
-  InventoryItemRow,
-  MapMarkerRow,
-  PlatformRow,
-  ResourceNodeRow,
-  SnapshotRow,
-  StationRow,
-  TimetableStopRow,
-  UnknownObjectRow,
-  VehicleRouteStationRow,
-  VehicleRow,
-} from '@satisfactories/model';
+import type { BuildableRow } from '@satisfactories/model';
 
 export type {
   BuildableRow,
@@ -26,28 +10,8 @@ export type {
 
 export type BuildableCategory = BuildableRow['category'];
 
-/** Rows for every per-snapshot table. `meta`, `snapshot` and `buildable_rtree` are written by the store itself. */
-export type SnapshotTables = {
-  unknown_object?: UnknownObjectRow[];
-  buildable?: BuildableRow[];
-  foundation_tile?: FoundationTileRow[];
-  component?: ComponentRow[];
-  edge?: EdgeRow[];
-  inventory_item?: InventoryItemRow[];
-  resource_node?: ResourceNodeRow[];
-  station?: StationRow[];
-  platform?: PlatformRow[];
-  vehicle?: VehicleRow[];
-  timetable_stop?: TimetableStopRow[];
-  drone_route?: DroneRouteRow[];
-  vehicle_route_station?: VehicleRouteStationRow[];
-  map_marker?: MapMarkerRow[];
-};
-
-export type SnapshotTableName = keyof SnapshotTables;
-
-/** `status` is set by the store (the new snapshot always becomes `current`). */
-export type SnapshotInput = Omit<SnapshotRow, 'status'> & { status?: SnapshotRow['status'] };
+// Moved to @satisfactories/model in Step 6 Track 0 so the importer can build them; re-exported unchanged.
+export type { SnapshotTables, SnapshotTableName, SnapshotInput } from '@satisfactories/model';
 
 /** Axis-aligned box in game cm. */
 export type BBox = { minX: number; minY: number; maxX: number; maxY: number };
