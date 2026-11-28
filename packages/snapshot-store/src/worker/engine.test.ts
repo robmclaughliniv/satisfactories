@@ -293,6 +293,19 @@ describe('engine when another tab holds the pool', () => {
     expect((await e.status()).openWorld).toBe('w');
   });
 
+  it('releases the Web Lock when the install fails and the store falls back to memory', async () => {
+    let releases = 0;
+    const { engine: e } = memoryEngine({
+      acquirePoolLock: async () => true,
+      releasePoolLock: () => releases++,
+      installPool: async () => {
+        throw new Error('Missing required OPFS APIs.');
+      },
+    });
+    expect(await e.status()).toMatchObject({ locked: false, vfs: 'memory' });
+    expect(releases).toBe(1);
+  });
+
   it('retryLock() after an install lock error tries the install again', async () => {
     let fail = true;
     const e = createEngine({

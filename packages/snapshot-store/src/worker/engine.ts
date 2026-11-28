@@ -96,6 +96,8 @@ export type EngineDeps = {
    * holds it, in which case the pool install is not attempted at all. Omit to skip the check.
    */
   acquirePoolLock?: () => Promise<boolean>;
+  /** Let go of that lock: called when the install fails after taking it, so other tabs aren't shut out. */
+  releasePoolLock?: () => void;
   ddl: string;
   /** Default for `writeSnapshot` validation. */
   devValidate: boolean;
@@ -157,6 +159,8 @@ export function createEngine(deps: EngineDeps) {
           pool = null;
           locked = isLockError(err);
           vfsError = `${(err as Error)?.name ?? 'Error'}: ${(err as Error)?.message ?? String(err)}`;
+          // Not using the pool (memory fallback, or a holder outside the lock): don't keep others out.
+          deps.releasePoolLock?.();
         }
       }
       if (pool) files = poolFileStore(pool);

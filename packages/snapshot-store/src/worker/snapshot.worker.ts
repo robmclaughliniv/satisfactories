@@ -17,6 +17,8 @@ const POOL_LOCK = 'satisfactories-snapshot-pool';
  * a failed sahpool install tries to remove the pool directory as part of its cleanup, which
  * the first tab's open handles normally block, so it is better not to attempt it at all.
  */
+let releaseLock: (() => void) | null = null;
+
 function acquirePoolLock(): Promise<boolean> {
   const locks = (navigator as Navigator & { locks?: LockManager }).locks;
   if (!locks?.request) return Promise.resolve(true);
@@ -28,10 +30,18 @@ function acquirePoolLock(): Promise<boolean> {
           return undefined;
         }
         resolve(true);
-        return new Promise<void>(() => {}); // held until the worker stops
+        // Held until the worker stops, or until releasePoolLock() when the install fails.
+        return new Promise<void>((release) => {
+          releaseLock = release;
+        });
       })
       .catch(() => resolve(true));
   });
+}
+
+function releasePoolLock(): void {
+  releaseLock?.();
+  releaseLock = null;
 }
 
 /**
@@ -54,6 +64,7 @@ const engine = createEngine({
       printErr: (...args: unknown[]) => console.warn('[sqlite]', ...args),
     }),
   acquirePoolLock,
+  releasePoolLock,
   installPool: (sqlite3) =>
     sqlite3.installOpfsSAHPoolVfs({
       name: 'opfs-sahpool',
