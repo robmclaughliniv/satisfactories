@@ -40,14 +40,16 @@ describe('snapshot SQL', () => {
   it('buildable_rtree supports spatial query', () => {
     db.exec(`
       INSERT INTO buildable (
-        snapshot_id, key, class_short, class_path, category,
+        id, snapshot_id, key, class_short, class_path, category,
         x, y, z, qx, qy, qz, qw, recipe_short, clock, production_boost, shards, partial
       ) VALUES (
-        'snap1', 'b1', 'Build_X', '/Game/X', 'production',
+        7, 'snap1', 'b1', 'Build_X', '/Game/X', 'production',
         100, 200, 0, 0, 0, 0, 1, NULL, NULL, NULL, NULL, 0
       );
     `);
+    // buildable.id is the rowid (INTEGER PRIMARY KEY), so the R*Tree id is the buildable id.
     const rowid = Number(db.query<{ rowid: number }>('SELECT rowid AS rowid FROM buildable WHERE key = ?', 'b1')[0].rowid);
+    expect(rowid).toBe(7);
     db.exec(`INSERT INTO buildable_rtree (id, min_x, max_x, min_y, max_y) VALUES (${rowid}, 50, 150, 150, 250);`);
     const hits = db.query<{ id: number }>(
       'SELECT id FROM buildable_rtree WHERE min_x <= 100 AND max_x >= 100 AND min_y <= 200 AND max_y >= 200',

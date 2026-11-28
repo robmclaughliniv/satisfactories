@@ -13,6 +13,7 @@ import {
   type WorldInfo,
   type WriteTimings,
 } from '@satisfactories/snapshot-store';
+import { getSnapshotNotice, subscribeSnapshotNotice } from '../../snapshot/notice';
 import { getSnapshotStore, publishStatus } from '../../snapshot/store';
 
 // Hidden panel for the Step 4 snapshot store (`?debug=snapshot`). Not in the nav.
@@ -111,6 +112,17 @@ export default function SnapshotDebugPanel() {
     if (started.current) return; // StrictMode runs effects twice in dev
     started.current = true;
     void openWorld(DEFAULT_WORLD);
+  }, [openWorld]);
+
+  // The banner's Retry (or focus) took the lock: reopen the world in this tab.
+  const worldRef = useRef(world);
+  worldRef.current = world;
+  useEffect(() => {
+    let prev = getSnapshotNotice();
+    return subscribeSnapshotNotice((n) => {
+      if (prev === 'locked' && n !== 'locked') void openWorld(worldRef.current);
+      prev = n;
+    });
   }, [openWorld]);
 
   const writeSynthetic = (preset: SyntheticPreset, generation: number) =>
@@ -264,6 +276,15 @@ export default function SnapshotDebugPanel() {
             }
           >
             BBox query
+          </button>
+          <button
+            type="button"
+            style={btn}
+            data-testid="compare-previous"
+            disabled={!!busy || needSnapshot}
+            onClick={() => void timed('compareWithPrevious (ATTACH)', () => store.compareWithPrevious())}
+          >
+            Compare with previous
           </button>
           <button
             type="button"

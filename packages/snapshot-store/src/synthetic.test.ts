@@ -23,7 +23,13 @@ describe('synthetic snapshot generator', () => {
     }
     expect(tables.buildable!.length).toBe(SYNTHETIC_PRESETS.small.buildables);
     expect(new Set(tables.buildable!.map((b) => b.key)).size).toBe(tables.buildable!.length);
-    expect(new Set(tables.edge!.map((e) => `${e.from_component}|${e.to_component}`)).size).toBe(tables.edge!.length);
+    expect(new Set(tables.buildable!.map((b) => b.id)).size).toBe(tables.buildable!.length);
+    expect(new Set(tables.component!.map((c) => c.id)).size).toBe(tables.component!.length);
+    expect(new Set(tables.edge!.map((e) => `${e.from_component_id}|${e.to_component_id}`)).size).toBe(tables.edge!.length);
+    // References point at real rows.
+    const ids = new Set(tables.buildable!.map((b) => b.id));
+    expect(tables.edge!.every((e) => ids.has(e.from_buildable_id) && ids.has(e.to_buildable_id))).toBe(true);
+    expect(tables.component!.every((c) => ids.has(c.parent_id))).toBe(true);
     expect(new Set(tables.foundation_tile!.map((t) => `${t.tile_x}|${t.tile_y}|${t.z_bucket}`)).size).toBe(
       tables.foundation_tile!.length,
     );

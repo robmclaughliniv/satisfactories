@@ -71,6 +71,8 @@ export default defineConfig({
         navigateFallback: '/index.html',
         // wasm so the snapshot store's SQLite works offline (sqlite3.wasm is ~835 KiB, under the 2 MiB default limit).
         globPatterns: ['**/*.{js,css,html,ico,png,woff2,wasm}'],
+        // sqlite-wasm's Worker1 API and OPFS async proxy: emitted by the bundler, never loaded (we use opfs-sahpool in our own worker).
+        globIgnores: ['**/sqlite3-worker1-bundler-friendly*', '**/sqlite3-opfs-async-proxy*'],
       },
     }),
   ],
