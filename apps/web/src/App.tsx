@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import type { MapCamera } from './components/screens/useMapCamera';
+import { DecisionsBanner } from './components/DecisionsBanner';
 import { Header } from './components/Header';
 import { NavRail } from './components/NavRail';
 import { AddExportResourceModal } from './components/modals/AddExportResourceModal';
@@ -19,7 +20,7 @@ import { StoreProvider, useStore } from './state/store';
 function Shell() {
   // Effective screen from the store: world-bound screens (map, factory,
   // factories, rollup) fall back to 'worlds' when no world is active.
-  const { screen, st } = useStore();
+  const { screen, st, persistence } = useStore();
   const mapCameras = useRef(new Map<string, MapCamera>());
   return (
     <div
@@ -38,12 +39,20 @@ function Shell() {
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
         <Header />
         <main style={{ flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' }}>
-          {screen === 'map' && <MapScreen key={st.worldId} cameras={mapCameras.current} />}
-          {screen === 'factory' && <FactoryScreen />}
-          {screen === 'factories' && <FactoriesScreen />}
-          {screen === 'rollup' && <RollupScreen />}
-          {screen === 'reference' && <ReferenceScreen />}
-          {screen === 'worlds' && <WorldsScreen />}
+          {persistence === 'loading' && (
+            <div
+              data-testid="decisions-loading"
+              style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#7B828D' }}
+            >
+              Loading your worlds…
+            </div>
+          )}
+          {persistence !== 'loading' && screen === 'map' && <MapScreen key={st.worldId} cameras={mapCameras.current} />}
+          {persistence !== 'loading' && screen === 'factory' && <FactoryScreen />}
+          {persistence !== 'loading' && screen === 'factories' && <FactoriesScreen />}
+          {persistence !== 'loading' && screen === 'rollup' && <RollupScreen />}
+          {persistence !== 'loading' && screen === 'reference' && <ReferenceScreen />}
+          {persistence !== 'loading' && screen === 'worlds' && <WorldsScreen />}
         </main>
       </div>
       <FactoryModal />
@@ -53,6 +62,7 @@ function Shell() {
       <AddReceivingStationModal />
       <StationEditModal />
       <DrillDrawer />
+      <DecisionsBanner />
     </div>
   );
 }

@@ -33,6 +33,7 @@ export {
 } from './migrate';
 export {
   exportAll,
+  recordExport,
   exportFilename,
   parseImportFile,
   applyImport,
@@ -45,6 +46,6 @@ export {
   type PreparedImport,
   type ImportFileInput,
 } from './exportImport';
-export { readStats, hasCommandsSinceExport, type DecisionsStats } from './stats';
+export { readStats, hasCommandsSinceExport, exportReminder, EXPORT_REMINDER_DAYS, type DecisionsStats } from './stats';
 export { createChangeNotifier, DECISIONS_CHANNEL, type ChangeNotifier, type ChangeMessage } from './broadcast';
 export { readAppMeta } from './tables';

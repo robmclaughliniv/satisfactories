@@ -62,6 +62,7 @@ banner. Data is lost when the worker stops.
 | `writeSnapshot(snapshot, tables, { validate? })` | One transaction: prune the old previous, rotate current → previous, insert, rebuild the R*Tree. Zod validation defaults to on in dev only. Returns per-table timings. Rewriting the current snapshot's id replaces it in place. |
 | `getCurrentSnapshot()` / `getPreviousSnapshot()` / `listSnapshots()` | |
 | `countByCategory(snapshotId)` / `tableCounts(snapshotId)` | |
+| `snapshotTableRows(snapshotId)` | Every data-table row of one snapshot, keyed by table (Step 5 export) |
 | `buildablesInBBox(snapshotId, bbox, categories?)` | R*Tree for production/extractor/generator/station/storage, range scan otherwise |
 | `buildablesByKeys(snapshotId, keys)` | Chunked `IN` (500 keys) |
 | `edgesTouching(snapshotId, buildableKeys)` | Edges whose from or to buildable is in the list |
@@ -69,6 +70,14 @@ banner. Data is lost when the worker stops.
 | `requestPersist()` | `navigator.storage.persist()` on the main thread (not exposed in workers). Never called automatically. |
 | `debugQuery(sql, bind)` | Dev builds only; rejects in production |
 | `terminate()` | Close the DB and stop the worker |
+
+## Export helpers (Step 5)
+
+`exportSnapshotTables(store, saveIdentifier)` returns `{ snapshot, tables }` for a world's
+current snapshot, or null. `importSnapshotTables(store, saveIdentifier, data)` deletes the
+world's DB and writes `data` as its only (current) snapshot; `null` just deletes it. Both use
+only the public API and restore whichever world was open. The decisions store calls them to
+put snapshots in `.satisfactories.json.gz`.
 
 ## Tests
 

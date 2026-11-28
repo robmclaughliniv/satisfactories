@@ -39,3 +39,20 @@ export async function hasCommandsSinceExport(db: DecisionsDb): Promise<boolean> 
   const since = meta.last_export_at;
   return (await db.command_log.filter((c) => c.at > since).count()) > 0;
 }
+
+export const EXPORT_REMINDER_DAYS = 7;
+
+/**
+ * The Worlds screen's gentle reminder: more than `EXPORT_REMINDER_DAYS` since the last export
+ * (or, with none, since the migration) and there are changes since then.
+ */
+export async function exportReminder(
+  db: DecisionsDb,
+  now = Date.now(),
+): Promise<{ lastExportAt: string | null; due: boolean; daysSince: number | null }> {
+  const meta = await readAppMeta(db);
+  const ref = meta.last_export_at ?? meta.migrated_from_v10_at;
+  const daysSince = ref ? Math.floor((now - new Date(ref).getTime()) / 86_400_000) : null;
+  const due = daysSince !== null && daysSince > EXPORT_REMINDER_DAYS && (await hasCommandsSinceExport(db));
+  return { lastExportAt: meta.last_export_at, due, daysSince };
+}

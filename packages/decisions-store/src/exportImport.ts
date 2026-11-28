@@ -12,6 +12,7 @@ import {
 import { putAppMeta } from './tables';
 import { prepareFromV10Value, type V10Loader } from './migrate';
 import type { Repository } from './repository';
+import type { DecisionsDb } from './db';
 
 /** Snapshot of one world as the export carries it (matches `@satisfactories/snapshot-store`'s `ExportedSnapshot`). */
 export type ExportedSnapshot = { snapshot: SnapshotRow; tables: Record<string, unknown[]> };
@@ -81,11 +82,13 @@ export async function exportAll(opts: ExportOptions): Promise<ExportResult> {
   });
   const json = new TextEncoder().encode(JSON.stringify(envelope));
   const bytes = await codec.compress(json);
-  if (opts.recordExport !== false) {
-    const db = opts.repo.db;
-    await db.transaction('rw', db.app_meta, () => putAppMeta(db, { key: 'last_export_at', value: exportedAt }));
-  }
+  if (opts.recordExport !== false) await recordExport(opts.repo.db, exportedAt);
   return { bytes, jsonBytes: json.byteLength, filename: exportFilename(date), envelope, exportedAt };
+}
+
+/** Set `app_meta.last_export_at` (call after the file was actually saved). */
+export async function recordExport(db: DecisionsDb, at: string): Promise<void> {
+  await db.transaction('rw', db.app_meta, () => putAppMeta(db, { key: 'last_export_at', value: at }));
 }
 
 export type PreparedImport = {

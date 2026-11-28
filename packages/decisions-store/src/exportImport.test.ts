@@ -162,3 +162,17 @@ describe('exportAll / importFile', () => {
     expect(await hasCommandsSinceExport(db)).toBe(true);
   });
 });
+
+describe('exportReminder', () => {
+  it('is due after 7 days with changes since the last export', async () => {
+    const { db, repo } = await migrated();
+    const { exportReminder } = await import('./stats');
+    await exportAll({ repo, appVersion: 'test', now: () => new Date('2026-11-01T00:00:00Z') });
+    expect((await exportReminder(db, Date.parse('2026-11-20T00:00:00Z'))).due).toBe(false); // no changes
+    const worldId = repo.current().worlds[0].world!.id;
+    await repo.dispatch(cmd('renameWorld', worldId, { name: 'x' }, '2026-11-02T00:00:00.000Z'));
+    expect((await exportReminder(db, Date.parse('2026-11-05T00:00:00Z'))).due).toBe(false); // 4 days
+    const r = await exportReminder(db, Date.parse('2026-11-20T00:00:00Z'));
+    expect(r).toMatchObject({ due: true, daysSince: 19, lastExportAt: '2026-11-01T00:00:00.000Z' });
+  });
+});

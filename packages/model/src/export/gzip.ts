@@ -36,10 +36,12 @@ async function pipeThrough(input: Uint8Array, format: string, mode: 'compress' |
   const stream = new Ctor(format);
   // Read while writing: write() waits on backpressure, so awaiting it before anything reads
   // the output never resolves once the input is larger than the stream's buffer.
-  const output = streamToUint8(stream.readable);
+  // Both sides run together so a corrupt input rejects once, with no unhandled rejection.
   const writer = stream.writable.getWriter();
-  await writer.write(input);
-  await writer.close();
+  const [output] = await Promise.all([
+    streamToUint8(stream.readable),
+    writer.write(input).then(() => writer.close()),
+  ]);
   return output;
 }
 

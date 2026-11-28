@@ -12,6 +12,12 @@ const SnapshotDebugPanel = showSnapshotDebug
   ? lazy(() => import('./components/debug/SnapshotDebugPanel'))
   : null;
 
+// Hidden decisions-store debug panel: `?debug=decisions`.
+const showDecisionsDebug = new URLSearchParams(window.location.search).get('debug') === 'decisions';
+const DecisionsDebugPanel = showDecisionsDebug
+  ? lazy(() => import('./components/debug/DecisionsDebugPanel'))
+  : null;
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
@@ -20,6 +26,11 @@ createRoot(document.getElementById('root')!).render(
     {SnapshotDebugPanel && (
       <Suspense fallback={null}>
         <SnapshotDebugPanel />
+      </Suspense>
+    )}
+    {DecisionsDebugPanel && (
+      <Suspense fallback={null}>
+        <DecisionsDebugPanel />
       </Suspense>
     )}
   </StrictMode>,

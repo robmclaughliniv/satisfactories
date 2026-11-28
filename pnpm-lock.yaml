@@ -168,6 +168,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@satisfactories/decisions-store':
+        specifier: workspace:*
+        version: link:../../packages/decisions-store
       '@satisfactories/model':
         specifier: workspace:*
         version: link:../../packages/model

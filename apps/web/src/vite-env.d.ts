@@ -2,6 +2,9 @@
 /// <reference types="vite-plugin-pwa/client" />
 /// <reference types="vite-plugin-pwa/react" />
 
+/** The web app's package.json version (vite `define`). */
+declare const __APP_VERSION__: string;
+
 interface FilePickerAcceptType {
   description?: string;
   accept: Record<string, string[]>;
