@@ -1,0 +1,38 @@
+{
+  "buildings": {
+    "ambiguous": [],
+    "matched": 11,
+    "overridden": [],
+    "total": 11,
+    "unmatched": []
+  },
+  "datasetId": "greeny-1.2.5.0",
+  "items": {
+    "ambiguous": [],
+    "matched": 152,
+    "overridden": [
+      "Oil"
+    ],
+    "total": 152,
+    "unmatched": []
+  },
+  "recipes": {
+    "ambiguous": [],
+    "matched": 276,
+    "overridden": [
+      "alt_biocoal",
+      "alt_charcoal",
+      "alt_compacted_coal",
+      "alt_polyester_fabric",
+      "alt_turbofuel",
+      "pure_aluminum_ingot"
+    ],
+    "total": 276,
+    "unmatched": []
+  },
+  "resourceUnlocks": {
+    "matched": 152,
+    "total": 152,
+    "unmatched": []
+  }
+}

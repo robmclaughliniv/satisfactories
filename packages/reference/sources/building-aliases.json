@@ -1,0 +1,7 @@
+{
+  "note": "Save actor classes that aren't the Desc_ -> Build_ rewrite of the source's descriptor. Both seen in Rob's 1.2 save (src/test/fixtures/class-names.json). The integrated one is the HUB's built-in burner; it maps to the Biomass Burner for stats.",
+  "aliases": {
+    "Build_GeneratorBiomass_C": "Build_GeneratorBiomass_Automated_C",
+    "Build_GeneratorIntegratedBiomass_C": "Build_GeneratorBiomass_Automated_C"
+  }
+}
