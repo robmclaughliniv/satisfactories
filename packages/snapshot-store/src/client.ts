@@ -7,11 +7,13 @@ type Promisified<T> = {
   [K in keyof T]: T[K] extends (...args: infer A) => infer R ? (...args: A) => Promise<Awaited<R>> : never;
 };
 
-type EngineApi = Promisified<Omit<SnapshotEngine, 'status' | 'debugQuery'>>;
+type EngineApi = Promisified<Omit<SnapshotEngine, 'status' | 'retryLock' | 'debugQuery'>>;
 
 export type SnapshotStore = EngineApi & {
   /** VFS state from the worker plus `navigator.storage` state from this thread. */
   status(): Promise<StoreStatus>;
+  /** When another tab held the pool (`locked`), try to take it again. Then `open()` a world. */
+  retryLock(): Promise<StoreStatus>;
   /**
    * `navigator.storage.persist()`. Runs on the main thread because `persist()` is
    * not exposed in workers. Never called automatically.
@@ -64,6 +66,7 @@ const ENGINE_METHODS = [
   'buildablesByKeys',
   'edgesTouching',
   'foundationTilesInBBox',
+  'compareWithPrevious',
 ] as const satisfies readonly (keyof EngineApi)[];
 
 /**
@@ -93,6 +96,10 @@ export function createSnapshotStore(opts: CreateStoreOptions = {}): SnapshotStor
   const extras = {
     async status(): Promise<StoreStatus> {
       const [vfs, storage] = await Promise.all([call((r) => r.status()), storageState()]);
+      return { ...vfs, ...storage };
+    },
+    async retryLock(): Promise<StoreStatus> {
+      const [vfs, storage] = await Promise.all([call((r) => r.retryLock()), storageState()]);
       return { ...vfs, ...storage };
     },
     async requestPersist(): Promise<boolean | null> {

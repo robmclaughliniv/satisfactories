@@ -8,7 +8,7 @@ import {
   type FoundationTileRow,
   type SnapshotRow,
 } from '@satisfactories/model';
-import { FOUNDATION_TILE_CM, RTREE_CATEGORIES, fromSqlRow } from '../columns';
+import { FOUNDATION_TILE_CM, fromSqlRow } from '../columns';
 import type { Db } from '../sqlite';
 import type { BBox, BuildableCategory, CategoryCounts } from '../types';
 
@@ -64,10 +64,9 @@ function normBox(b: BBox): BBox {
 }
 
 /**
- * Buildables whose (x, y) is inside `bbox` (inclusive). R*Tree categories go through
- * `buildable_rtree`; other categories (not indexed in the R*Tree by design) use a
- * range scan over the `(snapshot_id, category)` index. With no `categories`, all
- * categories are returned.
+ * Buildables whose (x, y) is inside `bbox` (inclusive), optionally limited to `categories`.
+ * Every buildable is in `buildable_rtree`, so this is always an R*Tree lookup; the category
+ * filter is applied to the joined row. With no `categories`, all categories are returned.
  */
 export function buildablesInBBox(
   db: Db,
@@ -77,48 +76,18 @@ export function buildablesInBBox(
 ): BuildableRow[] {
   const b = normBox(bbox);
   const wanted = categories && categories.length > 0 ? [...new Set(categories)] : null;
-  const rtreeCats = wanted ? wanted.filter((c) => RTREE_CATEGORIES.includes(c)) : [...RTREE_CATEGORIES];
-  const scanCats = wanted
-    ? wanted.filter((c) => !RTREE_CATEGORIES.includes(c))
-    : null; // null = every non-R*Tree category
-
-  const out: BuildableRow[] = [];
-  if (rtreeCats.length > 0) {
-    const catFilter =
-      rtreeCats.length === RTREE_CATEGORIES.length ? '' : ` AND b.category IN (${placeholders(rtreeCats.length)})`;
-    // CROSS JOIN pins the R*Tree as the outer loop. The R*Tree stores 32-bit floats rounded
-    // outward, so it is only a prefilter: recheck the exact coordinates on the row.
-    out.push(
-      ...select<BuildableRow>(
-        db,
-        TABLE_BUILDABLE,
-        `SELECT b.* FROM buildable_rtree r CROSS JOIN ${TABLE_BUILDABLE} b ON b.rowid = r.id
-         WHERE r.min_x <= ? AND r.max_x >= ? AND r.min_y <= ? AND r.max_y >= ?
-           AND b.snapshot_id = ?${catFilter}
-           AND b.x BETWEEN ? AND ? AND b.y BETWEEN ? AND ?`,
-        [b.maxX, b.minX, b.maxY, b.minY, snapshotId, ...(catFilter ? rtreeCats : []), b.minX, b.maxX, b.minY, b.maxY],
-      ),
-    );
-  }
-
-  const scanList = scanCats ?? null;
-  if (scanList === null || scanList.length > 0) {
-    const catSql =
-      scanList === null
-        ? `category NOT IN (${placeholders(RTREE_CATEGORIES.length)})`
-        : `category IN (${placeholders(scanList.length)})`;
-    out.push(
-      ...select<BuildableRow>(
-        db,
-        TABLE_BUILDABLE,
-        `SELECT * FROM ${TABLE_BUILDABLE}
-         WHERE snapshot_id = ? AND ${catSql}
-           AND x BETWEEN ? AND ? AND y BETWEEN ? AND ?`,
-        [snapshotId, ...(scanList ?? RTREE_CATEGORIES), b.minX, b.maxX, b.minY, b.maxY],
-      ),
-    );
-  }
-  return out;
+  const catFilter = wanted ? ` AND b.category IN (${placeholders(wanted.length)})` : '';
+  // CROSS JOIN pins the R*Tree as the outer loop. The R*Tree stores 32-bit floats rounded
+  // outward, so it is only a prefilter: recheck the exact coordinates on the row.
+  return select<BuildableRow>(
+    db,
+    TABLE_BUILDABLE,
+    `SELECT b.* FROM buildable_rtree r CROSS JOIN ${TABLE_BUILDABLE} b ON b.id = r.id
+     WHERE r.min_x <= ? AND r.max_x >= ? AND r.min_y <= ? AND r.max_y >= ?
+       AND b.snapshot_id = ?${catFilter}
+       AND b.x BETWEEN ? AND ? AND b.y BETWEEN ? AND ?`,
+    [b.maxX, b.minX, b.maxY, b.minY, snapshotId, ...(wanted ?? []), b.minX, b.maxX, b.minY, b.maxY],
+  );
 }
 
 export function buildablesByKeys(db: Db, snapshotId: string, keys: readonly string[]): BuildableRow[] {
@@ -136,19 +105,22 @@ export function buildablesByKeys(db: Db, snapshotId: string, keys: readonly stri
   return out;
 }
 
-/** Edges where `from_buildable` or `to_buildable` is in `buildableKeys`. Each edge appears once. */
-export function edgesTouching(db: Db, snapshotId: string, buildableKeys: readonly string[]): EdgeRow[] {
+/**
+ * Edges whose `from_buildable_id` or `to_buildable_id` is in `buildableIds` (buildable.id, as
+ * returned on the buildable rows). Each edge appears once.
+ */
+export function edgesTouching(db: Db, snapshotId: string, buildableIds: readonly number[]): EdgeRow[] {
   const seen = new Map<string, EdgeRow>();
-  for (const part of chunks([...new Set(buildableKeys)], KEY_CHUNK)) {
+  for (const part of chunks([...new Set(buildableIds)], KEY_CHUNK)) {
     const ph = placeholders(part.length);
-    for (const col of ['from_buildable', 'to_buildable'] as const) {
+    for (const col of ['from_buildable_id', 'to_buildable_id'] as const) {
       const rows = select<EdgeRow>(
         db,
         TABLE_EDGE,
         `SELECT * FROM ${TABLE_EDGE} WHERE snapshot_id = ? AND ${col} IN (${ph})`,
         [snapshotId, ...part],
       );
-      for (const e of rows) seen.set(`${e.from_component}\u0000${e.to_component}`, e);
+      for (const e of rows) seen.set(`${e.from_component_id}:${e.to_component_id}`, e);
     }
   }
   return [...seen.values()];

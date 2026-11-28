@@ -2,17 +2,15 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { BuildableRow } from '@satisfactories/model';
 import { FOUNDATION_TILE_CM, RTREE_CATEGORIES } from '../columns';
 import { SAMPLE_BBOX, generateSyntheticSnapshot } from '../synthetic';
-import { openMemoryDb } from '../test/helpers';
+import { loadedSnapshotDb } from '../test/helpers';
 import type { Db } from '../sqlite';
 import type { BBox } from '../types';
-import { writeSnapshot } from './db';
 import {
   buildablesByKeys,
   buildablesInBBox,
   countByCategory,
   edgesTouching,
   foundationTilesInBBox,
-  getSnapshotByStatus,
 } from './queries';
 
 const inBox = (b: BBox) => (r: { x: number; y: number }) =>
@@ -28,15 +26,7 @@ describe('read queries', () => {
   const box: BBox = { minX: -150_000, maxX: 150_000, minY: -100_000, maxY: 200_000 };
 
   beforeAll(async () => {
-    ({ db } = await openMemoryDb());
-    writeSnapshot(db, prev.snapshot, prev.tables, { validate: false });
-    writeSnapshot(db, cur.snapshot, cur.tables, { validate: false });
-  });
-
-  it('getCurrentSnapshot / getPreviousSnapshot map booleans back', () => {
-    const c = getSnapshotByStatus(db, 'current')!;
-    expect(c).toEqual({ ...cur.snapshot, status: 'current' });
-    expect(getSnapshotByStatus(db, 'previous')!.id).toBe(prev.snapshot.id);
+    ({ db } = await loadedSnapshotDb(cur.snapshot, cur.tables));
   });
 
   it('countByCategory matches the input', () => {
@@ -46,7 +36,7 @@ describe('read queries', () => {
     expect(countByCategory(db, 'nope')).toEqual({});
   });
 
-  it('buildablesInBBox without categories returns every buildable in the box, current snapshot only', () => {
+  it('buildablesInBBox without categories returns every buildable in the box', () => {
     const got = buildablesInBBox(db, sid, box);
     expect(keys(got)).toEqual(keys(B.filter(inBox(box))));
     expect(got.every((r) => r.snapshot_id === sid)).toBe(true);
@@ -69,10 +59,9 @@ describe('read queries', () => {
   it('buildablesInBBox rechecks exact coordinates after the R*Tree prefilter', async () => {
     // R*Tree stores 32-bit floats rounded outward, so a point just outside the box can pass the
     // index test. 100000.004 is not representable; its R*Tree min_x rounds down to 100000.
-    const { db: d } = await openMemoryDb();
     const g = generateSyntheticSnapshot({ saveIdentifier: 'f', preset: 'small' });
     const tables = { ...g.tables, buildable: [{ ...g.tables.buildable!.find((b) => b.category === 'production')!, x: 100_000.004 as never, y: 0 as never }] };
-    writeSnapshot(d, g.snapshot, tables, { validate: false });
+    const { db: d } = await loadedSnapshotDb(g.snapshot, tables);
     const edgeBox = { minX: 99_999, maxX: 100_000.003, minY: -1, maxY: 1 };
     const rtreeHit = d.selectValue(
       'SELECT count(*) FROM buildable_rtree WHERE min_x <= ? AND max_x >= ? AND min_y <= ? AND max_y >= ?',
@@ -84,31 +73,34 @@ describe('read queries', () => {
     d.close();
   });
 
-  it('the R*Tree path is used for indexed categories', () => {
-    const detail = db
+  it('every category, logistics included, goes through the R*Tree', () => {
+    expect(RTREE_CATEGORIES).not.toContain('logistics');
+    const logistics = buildablesInBBox(db, sid, box, ['logistics']);
+    expect(logistics.length).toBeGreaterThan(0);
+    expect(keys(logistics)).toEqual(keys(B.filter(inBox(box)).filter((b) => b.category === 'logistics')));
+    const plan = db
       .selectObjects(
-        `EXPLAIN QUERY PLAN SELECT b.* FROM buildable_rtree r CROSS JOIN buildable b ON b.rowid = r.id
-         WHERE r.min_x <= 1 AND r.max_x >= 0 AND r.min_y <= 1 AND r.max_y >= 0 AND b.snapshot_id = 'x'`,
+        `EXPLAIN QUERY PLAN SELECT b.* FROM buildable_rtree r CROSS JOIN buildable b ON b.id = r.id
+         WHERE r.min_x <= 1 AND r.max_x >= 0 AND r.min_y <= 1 AND r.max_y >= 0 AND b.snapshot_id = 'x' AND b.category IN ('logistics')`,
       )
       .map((r) => String(r.detail));
-    expect(detail[0]).toMatch(/VIRTUAL TABLE INDEX/);
-    expect(RTREE_CATEGORIES).not.toContain('logistics');
+    expect(plan[0]).toMatch(/VIRTUAL TABLE INDEX/);
   });
 
   it('buildablesByKeys chunks large inputs and ignores unknown keys', () => {
     const want = B.slice(0, 1_234).map((b) => b.key);
     const got = buildablesByKeys(db, sid, [...want, 'missing', want[0]]);
     expect(keys(got)).toEqual([...want].sort());
-    // Keys from the previous snapshot don't leak in.
     expect(buildablesByKeys(db, sid, prev.tables.buildable!.slice(0, 5).map((b) => b.key))).toEqual([]);
     expect(buildablesByKeys(db, sid, [])).toEqual([]);
   });
 
   it('edgesTouching returns each edge once, from or to the set', () => {
-    const set = new Set(B.slice(0, 900).map((b) => b.key));
+    const set = new Set(B.slice(0, 900).map((b) => b.id));
     const got = edgesTouching(db, sid, [...set]);
-    const expected = cur.tables.edge!.filter((e) => set.has(e.from_buildable) || set.has(e.to_buildable));
-    const id = (e: { from_component: string; to_component: string }) => `${e.from_component}|${e.to_component}`;
+    const expected = cur.tables.edge!.filter((e) => set.has(e.from_buildable_id) || set.has(e.to_buildable_id));
+    expect(expected.length).toBeGreaterThan(0);
+    const id = (e: { from_component_id: number; to_component_id: number }) => `${e.from_component_id}|${e.to_component_id}`;
     expect(got.map(id).sort()).toEqual(expected.map(id).sort());
     expect(got.every((e) => typeof e.direction_known === 'boolean')).toBe(true);
   });
