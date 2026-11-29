@@ -162,6 +162,19 @@ function applyPayload(d: WorldDecisions, cmd: CommandEnvelope): void {
       d.world!.updated_at = cmd.at;
       break;
     }
+    case 'unlinkSave': {
+      requireWorld(d);
+      const p = cmd.payload as { save_identifier: string };
+      if (d.world!.save_identifier !== p.save_identifier) {
+        throw new CommandError(
+          'invalid_payload',
+          d.world!.save_identifier ? 'world is linked to a different save' : 'world is not linked to a save',
+        );
+      }
+      d.world!.save_identifier = null;
+      d.world!.updated_at = cmd.at;
+      break;
+    }
     case 'deleteWorld': {
       d.world = null;
       d.manual_world = null;

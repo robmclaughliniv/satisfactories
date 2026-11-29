@@ -1,0 +1,27 @@
+{
+  "name": "@satisfactories/rules",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "check": "tsc --noEmit",
+    "report": "tsx scripts/report.ts"
+  },
+  "dependencies": {
+    "@satisfactories/model": "workspace:*",
+    "@satisfactories/reference": "workspace:*"
+  },
+  "devDependencies": {
+    "@satisfactories/fixtures": "workspace:*",
+    "@satisfactories/importer": "workspace:*",
+    "@satisfactories/sav-parser": "workspace:*",
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "~5.6.3",
+    "vitest": "^3.2.4"
+  }
+}

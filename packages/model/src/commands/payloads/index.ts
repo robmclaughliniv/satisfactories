@@ -4,6 +4,7 @@ import {
   CreateWorldPayloadSchema,
   RenameWorldPayloadSchema,
   LinkSavePayloadSchema,
+  UnlinkSavePayloadSchema,
   DeleteWorldPayloadSchema,
 } from './world';
 import {
@@ -44,6 +45,7 @@ export const COMMAND_PAYLOAD_SCHEMAS: Record<CommandName, z.ZodType> = {
   createWorld: CreateWorldPayloadSchema,
   renameWorld: RenameWorldPayloadSchema,
   linkSave: LinkSavePayloadSchema,
+  unlinkSave: UnlinkSavePayloadSchema,
   deleteWorld: DeleteWorldPayloadSchema,
   createFactory: CreateFactoryPayloadSchema,
   updateFactoryMeta: UpdateFactoryMetaPayloadSchema,

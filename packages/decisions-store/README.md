@@ -95,15 +95,21 @@ File name: `satisfactories-YYYY-MM-DD.satisfactories.json.gz`.
   deletes a row. Implemented in `@satisfactories/model` `apply()`; covered by model tests.
 - **D-5b**: `app_meta` table (`decisions_schema_version`, `migrated_from_v10_at`,
   `last_export_at`). Schema in `@satisfactories/model` `decisions/appMeta.ts`. Not exported.
-- **D-6c** (proposed, Step 6 Track 1c): remembered save files live in `app_meta` under
+- **D-6c** (Step 6 Track 1c): remembered save files live in `app_meta` under
   `save_source:<saveIdentifier>` (file name, FileSystemFileHandle, save and session name, last
   import). Keyed by save rather than world, so a link survives export/import while the handle
-  (device-local) is not exported. `readAppMeta()` ignores these keys; a Track 0 follow-up could
-  add them to the model's app_meta schema.
+  (device-local) is not exported. The row shape is `SaveSourceSchema` / `saveSourceKey()` in
+  `@satisfactories/model` `decisions/appMeta.ts`; malformed rows are skipped on read.
+  `readAppMeta()` ignores these keys.
 - **D-6d** (Step 6 Track 1c): "Create new world" from a save dispatches `createWorld` (origin
   `save`), a `legacyMutation` with an empty manual world (so the world shows in the UI, which
   lists worlds by their manual world), then `linkSave`. Linking never re-links: a world that
   already has a save, or a save already linked, is refused.
+- **D-6e** (after Step 6): "Unlink" on a linked world dispatches one `unlinkSave
+  {save_identifier}`, which clears `world.save_identifier` and nothing else. The payload names the
+  save being unlinked, so a stale command fails instead of dropping a newer link. Factories,
+  plans, the remembered save file and the save's snapshot (keyed by save) all stay; the next
+  import of that save offers "Create new world" or "Link to existing world" again.
 - **D-5c** (proposed): optional top-level `favorites` in the export envelope, because v10
   favorites are app-wide and belong to no world entry. Files without it still import.
 

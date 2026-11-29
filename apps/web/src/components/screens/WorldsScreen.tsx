@@ -4,6 +4,7 @@ import { SAMPLE_WORLD } from '../../data/templates';
 import { useActions, useStore } from '../../state/store';
 import type { World } from '../../types';
 import { SG } from '../bits';
+import { useLinkActions, useSaveLinks } from '../../saveImport/useSaveLinks';
 import {
   ImportSaveButton,
   RefreshFromSaveButton,
@@ -50,6 +51,9 @@ export function WorldsScreen() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmUnlinkId, setConfirmUnlinkId] = useState<string | null>(null);
+  const { links } = useSaveLinks();
+  const { unlinkSave } = useLinkActions();
   const [, setTick] = useState(0);
   const readOnly = persistence === 'read-only';
   const chooser = useSaveChooser();
@@ -83,6 +87,13 @@ export function WorldsScreen() {
     setEditingId(w.id);
     setEditName(w.name);
     setConfirmDeleteId(null);
+    setConfirmUnlinkId(null);
+  };
+
+  const confirmUnlink = async (worldId: string) => {
+    setConfirmUnlinkId(null);
+    const outcome = await unlinkSave(worldId);
+    if (!outcome.ok) alert(outcome.message);
   };
 
   const commitRename = () => {
@@ -226,11 +237,12 @@ export function WorldsScreen() {
             const isActive = w.id === st.worldId;
             const isEditing = editingId === w.id;
             const isConfirming = confirmDeleteId === w.id;
+            const isConfirmingUnlink = confirmUnlinkId === w.id;
             return (
               <div
                 key={w.id}
                 onClick={() => {
-                  if (isEditing || isConfirming) return;
+                  if (isEditing || isConfirming || isConfirmingUnlink) return;
                   up({ worldId: w.id, screen: 'map', selFactory: null, mapLock: null });
                 }}
                 style={{
@@ -329,15 +341,46 @@ export function WorldsScreen() {
                         Cancel
                       </button>
                     </>
+                  ) : isConfirmingUnlink ? (
+                    <>
+                      <span style={{ fontSize: 11.5, color: '#C2C8D2' }} title="Factories and plans stay. Import the save again to link it.">
+                        Unlink from its save?
+                      </span>
+                      <button
+                        onClick={() => void confirmUnlink(w.id)}
+                        style={{ ...ghostBtn, color: '#F5A95B', borderColor: '#3A2E17' }}
+                        data-testid="confirm-unlink-save"
+                      >
+                        Unlink
+                      </button>
+                      <button onClick={() => setConfirmUnlinkId(null)} style={ghostBtn}>
+                        Cancel
+                      </button>
+                    </>
                   ) : (
                     <>
                       {!readOnly && <RefreshFromSaveButton worldId={w.id} chooser={chooser} />}
+                      {!readOnly && links[w.id] && (
+                        <button
+                          onClick={() => {
+                            setConfirmUnlinkId(w.id);
+                            setConfirmDeleteId(null);
+                            setEditingId(null);
+                          }}
+                          style={ghostBtn}
+                          data-testid="unlink-save"
+                          title="Stop linking this world to its save. Factories and plans stay."
+                        >
+                          Unlink
+                        </button>
+                      )}
                       <button onClick={() => startRename(w)} style={ghostBtn}>
                         Rename
                       </button>
                       <button
                         onClick={() => {
                           setConfirmDeleteId(w.id);
+                          setConfirmUnlinkId(null);
                           setEditingId(null);
                         }}
                         style={{ ...ghostBtn, color: '#C46A5C' }}

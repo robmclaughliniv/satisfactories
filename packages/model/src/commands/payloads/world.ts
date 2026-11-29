@@ -16,4 +16,12 @@ export const LinkSavePayloadSchema = z.object({
   save_identifier: z.string(),
 });
 
+/**
+ * Clears the world's save link. `save_identifier` is the save being unlinked, so a stale command
+ * (the world was relinked meanwhile) fails instead of dropping the newer link.
+ */
+export const UnlinkSavePayloadSchema = z.object({
+  save_identifier: z.string(),
+});
+
 export const DeleteWorldPayloadSchema = z.object({});

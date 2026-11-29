@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type {
-  AppMetaRow,
+  AnyAppMetaRow,
   AuditDismissalRow,
   CommandEnvelope,
   DraftRow,
@@ -52,7 +52,7 @@ export class DecisionsDb extends Dexie {
   draft!: Table<DraftRow, [string, string]>;
   command_log!: Table<StoredCommand, number>;
   checkpoint!: Table<CheckpointRow, number>;
-  app_meta!: Table<AppMetaRow, string>;
+  app_meta!: Table<AnyAppMetaRow, string>;
 
   constructor(name = DECISIONS_DB_NAME, opts?: ConstructorParameters<typeof Dexie>[1]) {
     super(name, opts);

@@ -9,6 +9,7 @@ import {
   listSaveSources,
   planLinkExistingWorld,
   planNewWorldFromSave,
+  planUnlinkSave,
   readSaveSource,
   recordSaveSource,
   saveLinks,
@@ -137,6 +138,77 @@ describe('planLinkExistingWorld', () => {
   });
 });
 
+describe('planUnlinkSave', () => {
+  async function linked() {
+    const ctx = await setup();
+    const plan = planLinkExistingWorld(ctx.loaded, ctx.dispatcher.envelope, ctx.manualId, SAVE);
+    if (!plan.ok) throw new Error('expected a plan');
+    await ctx.dispatcher.dispatchMany(plan.commands);
+    return ctx;
+  }
+
+  it('clears save_identifier and nothing else, and keeps the remembered file', async () => {
+    const { repo, dispatcher, manualId, db } = await linked();
+    await recordSaveSource(db, { saveIdentifier: SAVE, saveName: 's', sessionName: 's', lastCheckedAt: '2026-11-29T02:00:00.000Z' });
+    const before = repo.current();
+    const plan = planUnlinkSave(before, dispatcher.envelope, manualId);
+    if (!plan.ok) throw new Error('expected a plan');
+    expect(plan.saveIdentifier).toBe(SAVE);
+    expect(plan.commands.map((c) => [c.name, c.payload])).toEqual([['unlinkSave', { save_identifier: SAVE }]]);
+    await dispatcher.dispatchMany(plan.commands);
+
+    const after = repo.current();
+    expect(withoutWorldRows(after)).toEqual(withoutWorldRows(before));
+    const { save_identifier, updated_at: _u, ...rest } = after.worlds[0].world!;
+    const { save_identifier: _s0, updated_at: _u0, ...rest0 } = before.worlds[0].world!;
+    expect(save_identifier).toBeNull();
+    expect(rest).toEqual(rest0);
+    expect(saveLinks(after)).toEqual({});
+    expect(worldForSave(after, SAVE)).toBeUndefined();
+    expect(linkableWorlds(after).map((d) => d.world!.id)).toEqual([manualId]);
+    expect(await readSaveSource(db, SAVE)).not.toBeNull();
+  });
+
+  it('lets the same save be linked again, to this or a new world', async () => {
+    const { repo, dispatcher, manualId } = await linked();
+    const unlink = planUnlinkSave(repo.current(), dispatcher.envelope, manualId);
+    if (!unlink.ok) throw new Error('expected a plan');
+    await dispatcher.dispatchMany(unlink.commands);
+    expect(planNewWorldFromSave(repo.current(), dispatcher.envelope, { saveIdentifier: SAVE, name: 'x', referenceDatasetId: null }).ok).toBe(true);
+    const relink = planLinkExistingWorld(repo.current(), dispatcher.envelope, manualId, SAVE);
+    if (!relink.ok) throw new Error('expected a plan');
+    await dispatcher.dispatchMany(relink.commands);
+    expect(saveLinks(repo.current())).toEqual({ [manualId]: SAVE });
+  });
+
+  it('refuses an unlinked world and an unknown world', async () => {
+    const { loaded, dispatcher, manualId } = await setup();
+    expect(planUnlinkSave(loaded, dispatcher.envelope, manualId)).toEqual({ ok: false, error: { code: 'world_not_linked' } });
+    expect(planUnlinkSave(loaded, dispatcher.envelope, 'nope')).toEqual({ ok: false, error: { code: 'world_not_found' } });
+  });
+
+  it('survives an export and import round trip', async () => {
+    const { repo, dispatcher, manualId } = await linked();
+    const plan = planUnlinkSave(repo.current(), dispatcher.envelope, manualId);
+    if (!plan.ok) throw new Error('expected a plan');
+    await dispatcher.dispatchMany(plan.commands);
+    const out = await exportAll({ repo, appVersion: 'test', recordExport: false });
+    const repo2 = createRepository({ db: freshDb() });
+    await repo2.loadAll();
+    await importFile({ name: out.filename, bytes: out.bytes }, { repo: repo2, loadV10, confirm: () => true });
+    expect(saveLinks(repo2.current())).toEqual({});
+  });
+
+  it('survives a reload from the command log', async () => {
+    const { repo, dispatcher, manualId, db } = await linked();
+    const plan = planUnlinkSave(repo.current(), dispatcher.envelope, manualId);
+    if (!plan.ok) throw new Error('expected a plan');
+    await dispatcher.dispatchMany(plan.commands);
+    const reloaded = await createRepository({ db }).loadAll();
+    expect(saveLinks(reloaded)).toEqual({});
+  });
+});
+
 describe('save sources in app_meta', () => {
   it('records, merges and lists without disturbing readAppMeta', async () => {
     const { db } = await setup();
@@ -172,6 +244,14 @@ describe('save sources in app_meta', () => {
     expect(Object.keys(await listSaveSources(db))).toEqual([SAVE]);
     expect(await readAppMeta(db)).toEqual(metaBefore);
     expect(appMetaFromRows(await db.app_meta.toArray())).toEqual(metaBefore);
+  });
+
+  it('skips malformed rows instead of handing them to the app', async () => {
+    const { db } = await setup();
+    await db.app_meta.put({ key: `save_source:${SAVE}`, value: { saveIdentifier: SAVE } } as never);
+    await db.app_meta.put({ key: `save_source:${OTHER_SAVE}`, value: { saveIdentifier: SAVE, saveName: 's', sessionName: 's', fileName: null, handle: null, lastImportAt: null, lastCheckedAt: 'x' } } as never);
+    expect(await readSaveSource(db, SAVE)).toBeNull();
+    expect(await listSaveSources(db)).toEqual({});
   });
 
   it('stays out of exports', async () => {

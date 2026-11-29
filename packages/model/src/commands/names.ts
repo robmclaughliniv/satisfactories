@@ -2,6 +2,7 @@ export const COMMAND_NAMES = [
   'createWorld',
   'renameWorld',
   'linkSave',
+  'unlinkSave',
   'deleteWorld',
   'createFactory',
   'updateFactoryMeta',
