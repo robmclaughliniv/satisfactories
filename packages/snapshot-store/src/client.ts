@@ -72,6 +72,7 @@ const ENGINE_METHODS = [
   'tableCounts',
   'snapshotTableRows',
   'buildablesInBBox',
+  'buildablePoints',
   'buildablesByKeys',
   'edgesTouching',
   'foundationTilesInBBox',

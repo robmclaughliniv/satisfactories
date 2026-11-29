@@ -80,3 +80,12 @@ export type WriteOptions = {
 };
 
 export type CategoryCounts = Partial<Record<BuildableCategory, number>>;
+
+/**
+ * Phase 2.1 §3a: one buildable as a map point, the lean projection `buildablePoints` returns.
+ * Field names and types are `BuildableRow`'s (x, y, z in game cm; `clock` a fraction, 1 = 100%).
+ */
+export type BuildablePoint = Pick<
+  BuildableRow,
+  'key' | 'class_short' | 'category' | 'x' | 'y' | 'z' | 'recipe_short' | 'clock' | 'production_boost'
+>;
