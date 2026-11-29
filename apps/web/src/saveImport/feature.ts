@@ -36,3 +36,13 @@ export function mockScenario(): MockScenario | null {
   if (v === null) return null;
   return (MOCK_SCENARIOS as readonly string[]).includes(v) ? (v as MockScenario) : 'auto';
 }
+
+/**
+ * `?mockBuildables=<n>` (with `?mockImport`, local hosts only) sizes the simulated snapshot, so a
+ * linked world with tens of thousands of machines can be timed on the map. Null: the default size.
+ */
+export function mockBuildables(): number | null {
+  if (!mockImportAllowed()) return null;
+  const n = Number(params().get('mockBuildables'));
+  return Number.isInteger(n) && n > 0 ? Math.min(n, 200_000) : null;
+}

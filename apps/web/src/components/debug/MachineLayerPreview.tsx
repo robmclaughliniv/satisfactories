@@ -3,7 +3,8 @@ import { Map as MapLibreMap, setWorkerUrl, type LngLatBoundsLike } from 'maplibr
 // MapLibre 6 finds its worker next to its own module by default, which a bundle breaks. Ship the
 // worker as a local asset instead (offline-safe, no CDN). The map shell needs the same line.
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-import { DEFAULT_CALIBRATION, imageCornersMercatorUnit, type Calibration } from '@satisfactories/geo';
+import { imageCornersMercatorUnit, type Calibration } from '@satisfactories/geo';
+import { MAP_CALIBRATION } from '../../map/calibration';
 import type { SnapshotStore } from '@satisfactories/snapshot-store';
 import {
   DEFAULT_MACHINE_CATEGORIES,
@@ -30,7 +31,7 @@ export default function MachineLayerPreview({
   store,
   snapshotId,
   onClose,
-  calibration = DEFAULT_CALIBRATION,
+  calibration = MAP_CALIBRATION,
 }: {
   store: SnapshotStore;
   snapshotId: string;

@@ -35,6 +35,8 @@ import {
 } from './geojson';
 import { fromLngLat, toLngLat } from './maplibre';
 import { warmMapImageCache } from './offline';
+import { addMachineLayer, type MachineCategory, type MachineLayer } from './layers/machines';
+import type { MachineSource } from './machineSource';
 
 /**
  * Phase 2.1 Track 1b: the MapLibre map shell. Same behaviour as the old DOM/SVG map (pins, routes,
@@ -47,6 +49,10 @@ import { warmMapImageCache } from './offline';
  * - Offline-safe: no remote style, tiles or glyphs (no `symbol` layers). Pins are DOM markers.
  * - D-P2a: pins stay stored as percent. They are converted at render time; a drag converts back to
  *   percent and goes through the existing `movePin` (a `legacyMutation`).
+ *
+ * - Track 2: the machine layer (`layers/machines.ts`) from the linked save's current snapshot,
+ *   under the routes and the DOM pins. Its points come from `machineSource`, which the map screen
+ *   starts before this chunk has loaded.
  *
  * Loaded lazily from `MapScreen`, so MapLibre is not in the startup bundle.
  */
@@ -95,6 +101,10 @@ export interface MapCanvasProps {
   onPinDragStart: () => void;
   onClearLock: () => void;
   openCreateFactory: () => void;
+  /** The linked save's machine points, or null when the world has no save. */
+  machineSource?: MachineSource | null;
+  /** Machine categories to show (the filter chips). */
+  machineCategories?: readonly MachineCategory[];
 }
 
 function pt(e: MouseEvent | TouchEvent) {
@@ -386,6 +396,8 @@ export default function MapCanvas(props: MapCanvasProps) {
     onPinDragStart,
     onClearLock,
     openCreateFactory,
+    machineSource = null,
+    machineCategories,
   } = props;
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -477,7 +489,11 @@ export default function MapCanvas(props: MapCanvasProps) {
     });
     m.once('style.load', () => setStyleReady(true));
     m.on('sourcedata', (e) => {
-      if (e.sourceId === 'map-image' && e.isSourceLoaded) container.dataset.mapImage = 'loaded';
+      if (e.sourceId === 'map-image' && e.isSourceLoaded && container.dataset.mapImage !== 'loaded') {
+        container.dataset.mapImage = 'loaded';
+        const src = latest.current.machineSource;
+        if (src) container.dataset.imageMs = (performance.now() - src.startedAt).toFixed(0);
+      }
     });
     container.dataset.zoomed = relRef.current > 1.001 ? 'true' : 'false';
 
@@ -495,6 +511,55 @@ export default function MapCanvas(props: MapCanvasProps) {
       setStyleReady(false);
     };
   }, [cameras, worldId]);
+
+  // ---- Machine layer (Track 2) --------------------------------------------------------------
+  const machineLayerRef = useRef<MachineLayer | null>(null);
+  useEffect(() => {
+    if (!map || !styleReady || !machineSource) return;
+    const container = containerRef.current;
+    const layer = addMachineLayer(map, {
+      calibration: cal,
+      fetchPoints: machineSource.fetchPoints,
+      categories: latest.current.machineCategories,
+      // Heatmap below 1.7×-ish, circles above, measured from this map's fit zoom (its 1×).
+      baseZoom: zFitRef.current,
+      // Under the routes; the pins are DOM markers and sit above everything.
+      beforeId: 'routes-base',
+    });
+    machineLayerRef.current = layer;
+    if (container) container.dataset.machines = 'loading';
+    let alive = true;
+    layer.ready.then(
+      (s) => {
+        if (!alive || !container) return;
+        const dataAt = performance.now() - machineSource.startedAt;
+        // The layer's data is in; time to the next fully rendered frame is what the person sees.
+        map.once('idle', () => {
+          if (!alive) return;
+          container.dataset.machines = 'ready';
+          container.dataset.machinePoints = String(s.points);
+          container.dataset.machineReadyMs = (performance.now() - machineSource.startedAt).toFixed(0);
+          container.dataset.machineQueryMs = s.queryMs.toFixed(0);
+          container.dataset.machineBuildMs = s.buildMs.toFixed(0);
+          const t = machineSource.timings;
+          container.dataset.machineTimings = `opened ${t.openedMs?.toFixed(0)} ms, points ${t.pointsMs?.toFixed(0)} ms, data on map ${dataAt.toFixed(0)} ms`;
+        });
+        map.triggerRepaint();
+      },
+      () => {
+        if (alive && container) container.dataset.machines = 'unavailable';
+      },
+    );
+    return () => {
+      alive = false;
+      layer.remove();
+      if (machineLayerRef.current === layer) machineLayerRef.current = null;
+    };
+  }, [map, styleReady, machineSource]);
+
+  useEffect(() => {
+    if (machineCategories) void machineLayerRef.current?.setCategories(machineCategories).catch(() => undefined);
+  }, [machineCategories]);
 
   // ---- Route hover and background click ------------------------------------------------------
   useEffect(() => {
