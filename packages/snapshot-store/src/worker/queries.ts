@@ -98,6 +98,8 @@ type PointTuple = [string, string, BuildableCategory, string, string, string, st
 
 /** The covering index `buildablePoints` reads (snapshot.sql). Older snapshot files get it on open. */
 export const POINT_INDEX = 'idx_buildable_category_points';
+/** The narrower `(snapshot_id, category)` index `POINT_INDEX` replaced. Older files drop it on open. */
+export const REPLACED_CATEGORY_INDEX = 'idx_buildable_snapshot_category';
 
 /**
  * Phase 2.1 §3a: every buildable in `categories` as a map point, in one query, with only the

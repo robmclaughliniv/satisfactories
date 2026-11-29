@@ -29,7 +29,7 @@ import {
   type LoadOptions,
 } from './db';
 import { splitDdl } from './ddl';
-import { POINT_INDEX } from './queries';
+import { POINT_INDEX, REPLACED_CATEGORY_INDEX } from './queries';
 import { POOL_HEADROOM, memoryFileStore, poolFileStore, type FileStore } from './files';
 import { runImport, type ImporterDeps, type StoreImportOptions } from './importSave';
 import * as q from './queries';
@@ -229,7 +229,9 @@ export function createEngine(deps: EngineDeps) {
       configureConnection(db);
       if (pointIndexSql) {
         try {
-          db.exec(pointIndexSql); // IF NOT EXISTS: a no-op on files that have it
+          // IF NOT EXISTS: a no-op on files that have it. Then drop the narrower index it replaced,
+          // which an older file still has (its pages go back to the file's free list for reuse).
+          db.exec(`${pointIndexSql}; DROP INDEX IF EXISTS ${REPLACED_CATEGORY_INDEX};`);
         } catch {
           // Storage full or read-only: the queries still work, just slower.
         }
