@@ -469,12 +469,11 @@ export function createEngine(deps: EngineDeps) {
     /**
      * Phase 2.1 §3a: every buildable in `categories` as a map point, in one query with no Zod
      * validation. An empty `categories` returns no rows (unlike `buildablesInBBox`, where it means
-     * all), so a layer with every toggle off asks for nothing. Track 1c implements it.
+     * all), so a layer with every toggle off asks for nothing.
      */
     async buildablePoints(snapshotId: string, categories: BuildableCategory[]): Promise<BuildablePoint[]> {
-      void snapshotId;
-      void categories;
-      throw new Error('buildablePoints is not implemented yet (Phase 2.1 Track 1c).');
+      const db = dbFor(snapshotId);
+      return db ? q.buildablePoints(db, snapshotId, categories) : [];
     },
 
     async buildablesByKeys(snapshotId: string, keys: string[]) {

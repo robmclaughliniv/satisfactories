@@ -1,0 +1,78 @@
+/* Phase 2.1 machine popup: the app's dark panel look on MapLibre's popup. */
+.machine-popup .maplibregl-popup-content {
+  background: #161a21;
+  color: #e7e9ed;
+  border: 1px solid #2a2f39;
+  border-radius: 8px;
+  padding: 10px 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  font: 12px/1.45 'Inter', system-ui, sans-serif;
+}
+.machine-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.machine-popup.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.machine-popup.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
+  border-top-color: #2a2f39;
+}
+.machine-popup.maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.machine-popup.maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.machine-popup.maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
+  border-bottom-color: #2a2f39;
+}
+.machine-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip {
+  border-right-color: #2a2f39;
+}
+.machine-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip {
+  border-left-color: #2a2f39;
+}
+.machine-popup .maplibregl-popup-close-button {
+  color: #9aa0aa;
+  font-size: 16px;
+  padding: 0 6px;
+}
+.machine-popup-title {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  padding-right: 14px;
+}
+.machine-popup-category {
+  color: #8a909a;
+  font-size: 11px;
+  margin-bottom: 6px;
+}
+.machine-popup-body dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  margin: 0 0 8px;
+}
+.machine-popup-body dt {
+  color: #8a909a;
+}
+.machine-popup-body dd {
+  margin: 0;
+}
+.machine-popup-key {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.machine-popup-key code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: #c2c8d2;
+  user-select: all;
+}
+.machine-popup-key button {
+  background: #1c2027;
+  color: #e7e9ed;
+  border: 1px solid #2e343f;
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}

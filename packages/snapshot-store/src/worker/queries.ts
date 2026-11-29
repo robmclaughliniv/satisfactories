@@ -10,7 +10,7 @@ import {
 } from '@satisfactories/model';
 import { FOUNDATION_TILE_CM, fromSqlRow } from '../columns';
 import type { Db } from '../sqlite';
-import type { BBox, BuildableCategory, CategoryCounts } from '../types';
+import type { BBox, BuildableCategory, BuildablePoint, CategoryCounts } from '../types';
 
 /** Keys per `IN (...)` list. Well under the bound-parameter limit, and small enough to keep plans index-driven. */
 export const KEY_CHUNK = 500;
@@ -88,6 +88,61 @@ export function buildablesInBBox(
        AND b.x BETWEEN ? AND ? AND b.y BETWEEN ? AND ?`,
     [b.maxX, b.minX, b.maxY, b.minY, snapshotId, ...(wanted ?? []), b.minX, b.maxX, b.minY, b.maxY],
   );
+}
+
+/** `%!.17g` round-trips every double exactly; SQLite's own JSON rendering keeps only 15 digits. */
+const exactReal = (col: string) => `printf('%!.17g', ${col})`;
+const exactRealOrNull = (col: string) => `iif(${col} IS NULL, NULL, ${exactReal(col)})`;
+
+type PointTuple = [string, string, BuildableCategory, string, string, string, string | null, string | null, string | null];
+
+/**
+ * Phase 2.1 §3a: every buildable in `categories` as a map point. One query on the
+ * `(snapshot_id, category)` index, only the columns the machine layer reads, and no Zod.
+ *
+ * SQLite builds the whole result as one JSON string, which is parsed once in JS. Pulling rows out
+ * of sqlite-wasm one column at a time costs about 12 µs a row (≈ 0.4 s for 34k points); the JSON
+ * path is about twice as fast. Reals go through `%!.17g` text so they come back bit-identical.
+ * An empty `categories` returns no rows.
+ *
+ * Reading the rows, not the index, is what costs (OPFS page reads). Through the
+ * `(snapshot_id, category)` index, each category is its own rowid-ordered pass over the table, and
+ * machine rows are spread over most pages, so the map's default four categories read the table
+ * about four times. With more than one category a single full scan is cheaper (about 2× on 150k
+ * buildables); one category, usually a toggle and often a sparse one, keeps the index.
+ */
+export function buildablePoints(
+  db: Db,
+  snapshotId: string,
+  categories: readonly BuildableCategory[],
+): BuildablePoint[] {
+  const wanted = [...new Set(categories)];
+  if (wanted.length === 0) return [];
+  const json = db.selectValue(
+    `SELECT json_group_array(json_array(
+         key, class_short, category, ${exactReal('x')}, ${exactReal('y')}, ${exactReal('z')},
+         recipe_short, ${exactRealOrNull('clock')}, ${exactRealOrNull('production_boost')}))
+       FROM ${TABLE_BUILDABLE}${wanted.length > 1 ? ' NOT INDEXED' : ''}
+      WHERE snapshot_id = ? AND category IN (${placeholders(wanted.length)})`,
+    [snapshotId, ...wanted] as never,
+  ) as string;
+  const rows = JSON.parse(json) as PointTuple[];
+  const out = new Array<BuildablePoint>(rows.length);
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    out[i] = {
+      key: r[0],
+      class_short: r[1],
+      category: r[2],
+      x: Number(r[3]) as BuildablePoint['x'],
+      y: Number(r[4]) as BuildablePoint['y'],
+      z: Number(r[5]) as BuildablePoint['z'],
+      recipe_short: r[6],
+      clock: (r[7] === null ? null : Number(r[7])) as BuildablePoint['clock'],
+      production_boost: r[8] === null ? null : Number(r[8]),
+    };
+  }
+  return out;
 }
 
 export function buildablesByKeys(db: Db, snapshotId: string, keys: readonly string[]): BuildableRow[] {

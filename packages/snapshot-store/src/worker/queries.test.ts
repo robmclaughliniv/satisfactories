@@ -6,6 +6,7 @@ import { loadedSnapshotDb } from '../test/helpers';
 import type { Db } from '../sqlite';
 import type { BBox } from '../types';
 import {
+  buildablePoints,
   buildablesByKeys,
   buildablesInBBox,
   countByCategory,
@@ -93,6 +94,67 @@ describe('read queries', () => {
     expect(keys(got)).toEqual([...want].sort());
     expect(buildablesByKeys(db, sid, prev.tables.buildable!.slice(0, 5).map((b) => b.key))).toEqual([]);
     expect(buildablesByKeys(db, sid, [])).toEqual([]);
+  });
+
+  it('buildablePoints returns the lean projection for the asked categories only', () => {
+    const cats = ['production', 'extractor', 'generator', 'station'] as const;
+    const got = buildablePoints(db, sid, [...cats]);
+    const expected = B.filter((b) => cats.includes(b.category as never));
+    expect(expected.length).toBeGreaterThan(0);
+    expect(keys(got)).toEqual(keys(expected));
+    const byKey = new Map(expected.map((b) => [b.key, b]));
+    for (const p of got) {
+      expect(Object.keys(p).sort()).toEqual(
+        ['category', 'class_short', 'clock', 'key', 'production_boost', 'recipe_short', 'x', 'y', 'z'],
+      );
+      const b = byKey.get(p.key)!;
+      expect(p).toEqual({
+        key: b.key,
+        class_short: b.class_short,
+        category: b.category,
+        x: b.x,
+        y: b.y,
+        z: b.z,
+        recipe_short: b.recipe_short,
+        clock: b.clock,
+        production_boost: b.production_boost,
+      });
+    }
+  });
+
+  it('buildablePoints: empty categories, duplicates, other snapshots', () => {
+    expect(buildablePoints(db, sid, [])).toEqual([]);
+    const once = buildablePoints(db, sid, ['logistics']);
+    expect(once.length).toBe(B.filter((b) => b.category === 'logistics').length);
+    expect(buildablePoints(db, sid, ['logistics', 'logistics']).length).toBe(once.length);
+    expect(buildablePoints(db, prev.snapshot.id, ['production'])).toEqual([]);
+  });
+
+  it('buildablePoints returns reals bit-identical and keeps nulls', async () => {
+    const g = generateSyntheticSnapshot({ saveIdentifier: 'r', preset: 'small' });
+    const base = g.tables.buildable!.find((b) => b.category === 'production')!;
+    const awkward = [
+      { ...base, id: 1, key: 'a', x: 12_345.678901234567, y: -324_600.00000000006, z: 0.1 + 0.2, clock: 2 / 3, production_boost: 1.0000000000000002 },
+      { ...base, id: 2, key: 'b', x: -1e-7, y: 123_456_789.12345679, z: -0, clock: null, production_boost: null, recipe_short: null },
+    ] as BuildableRow[];
+    const { db: d } = await loadedSnapshotDb(g.snapshot, { ...g.tables, buildable: awkward });
+    const got = buildablePoints(d, g.snapshot.id, ['production']).sort((p, q) => p.key.localeCompare(q.key));
+    for (const [i, p] of got.entries()) {
+      const b = awkward[i];
+      for (const k of ['x', 'y', 'z', 'clock', 'production_boost', 'recipe_short'] as const) {
+        expect(Object.is(p[k], b[k]) || (k === 'z' && p[k] === 0), `${p.key}.${k}`).toBe(true);
+      }
+    }
+    d.close();
+  });
+
+  it('a single-category buildablePoints query can use the (snapshot_id, category) index', () => {
+    const plan = db
+      .selectObjects(
+        `EXPLAIN QUERY PLAN SELECT key, x, y FROM buildable WHERE snapshot_id = 'x' AND category IN ('production', 'station')`,
+      )
+      .map((r) => String(r.detail));
+    expect(plan.join(' ')).toMatch(/idx_buildable_snapshot_category/);
   });
 
   it('edgesTouching returns each edge once, from or to the set', () => {
