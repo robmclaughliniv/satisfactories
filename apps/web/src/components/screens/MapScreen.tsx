@@ -9,6 +9,13 @@ import type { Factory, World } from '../../types';
 import { FlowList, ItemSquare, MONO, ProducedRow, SG, SectionLabel, TransportBadge } from '../bits';
 import { SplitLayout } from '../SplitLayout';
 import type { MapCamera } from '../../map/camera';
+import {
+  DEFAULT_MACHINE_CATEGORIES,
+  MACHINE_CATEGORY_OPTIONS,
+  type MachineCategory,
+} from '../../map/layers/machineCategories';
+import { startMachineSource, type MachineSourceInfo } from '../../map/machineSource';
+import { useSaveLinks } from '../../saveImport/useSaveLinks';
 
 function chipStyle(active: boolean): CSSProperties {
   return {
@@ -22,6 +29,9 @@ function chipStyle(active: boolean): CSSProperties {
     border: `1px solid ${active ? '#33373F' : 'transparent'}`,
     background: active ? '#181B21' : 'transparent',
     color: active ? '#E7E9ED' : '#8A909A',
+    // With the machine chips the bar can outgrow the screen: scroll it, never wrap a chip.
+    whiteSpace: 'nowrap',
+    flexShrink: 0,
   };
 }
 
@@ -85,9 +95,38 @@ function MapCanvasFallback() {
   );
 }
 
+/** Machine category chips, remembered for the session like the camera. */
+let rememberedMachineCategories: readonly MachineCategory[] = DEFAULT_MACHINE_CATEGORIES;
+
 export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
   const { st, up, openFactory } = useStore();
   const world = useWorld();
+  const { links } = useSaveLinks();
+  const save = links[world.id];
+
+  // Phase 2.1 Track 2: the machine layer from the linked save's current snapshot. Started here, as
+  // the screen opens, so the snapshot worker boots while the map chunk loads.
+  const [machineCategories, setMachineCategories] = useState<readonly MachineCategory[]>(rememberedMachineCategories);
+  const machineCategoriesRef = useRef(machineCategories);
+  machineCategoriesRef.current = machineCategories;
+  const machineSource = useMemo(() => (save ? startMachineSource(save, machineCategoriesRef.current) : null), [save]);
+  const [machineInfo, setMachineInfo] = useState<MachineSourceInfo | null>(null);
+  useEffect(() => {
+    setMachineInfo(null);
+    if (!machineSource) return;
+    let alive = true;
+    void machineSource.info.then((i) => alive && setMachineInfo(i));
+    return () => {
+      alive = false;
+    };
+  }, [machineSource]);
+  const toggleMachineCategory = useCallback((c: MachineCategory) => {
+    setMachineCategories((cur) => {
+      const next = cur.includes(c) ? cur.filter((x) => x !== c) : MACHINE_CATEGORY_OPTIONS.map((o) => o.category).filter((x) => x === c || cur.includes(x));
+      rememberedMachineCategories = next;
+      return next;
+    });
+  }, []);
   const { openCreateFactory, movePin } = useActions();
   const { hoverPin, hoverRoute, setHoverPin, setHoverRoute } = useDebouncedMapFocus();
 
@@ -203,6 +242,8 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
           padding: '0 16px',
           borderBottom: '1px solid #161A21',
           background: '#0C0D11',
+          overflowX: 'auto',
+          overflowY: 'hidden',
         }}
       >
         {statusFilters.map(([k, lbl]) => (
@@ -212,14 +253,36 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
             <span style={{ opacity: 0.55, fontSize: 10 }}>{counts[k] || 0}</span>
           </button>
         ))}
-        <div style={{ width: 1, height: 18, background: '#22262F', margin: '0 4px' }}></div>
+        <div style={{ width: 1, height: 18, background: '#22262F', margin: '0 4px', flexShrink: 0 }}></div>
         {tagFilters.map((t) => (
           <button key={t.key} onClick={() => up({ tagFilter: t.key })} style={{ ...chipStyle(st.tagFilter === t.key), gap: undefined }}>
             {t.label}
           </button>
         ))}
+        {machineInfo && (
+          <>
+            <div style={{ width: 1, height: 18, background: '#22262F', margin: '0 4px', flexShrink: 0 }}></div>
+            {MACHINE_CATEGORY_OPTIONS.map((o) => {
+              const on = machineCategories.includes(o.category);
+              return (
+                <button
+                  key={o.category}
+                  data-testid={`machine-chip-${o.category}`}
+                  aria-pressed={on}
+                  title={`${on ? 'Hide' : 'Show'} ${o.label.toLowerCase()} from the imported save`}
+                  onClick={() => toggleMachineCategory(o.category)}
+                  style={chipStyle(on)}
+                >
+                  <span style={{ width: 6, height: 6, borderRadius: '50%', background: on ? o.color : 'transparent', border: `1px solid ${o.color}` }}></span>
+                  {o.label}
+                  <span style={{ opacity: 0.55, fontSize: 10 }}>{(machineInfo.counts[o.category] ?? 0).toLocaleString('en-US')}</span>
+                </button>
+              );
+            })}
+          </>
+        )}
         <div style={{ flex: 1 }}></div>
-        <span data-m-hide="" style={{ fontSize: 11, color: '#6B7280', display: 'flex', alignItems: 'center', gap: 6 }}>
+        <span data-m-hide="" style={{ fontSize: 11, color: '#6B7280', display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', flexShrink: 0 }}>
           <span style={{ width: 14, height: 0, borderTop: '2px dashed #F5A95B' }}></span>Hover a route to inspect its flow
         </span>
       </div>
@@ -231,7 +294,7 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
         panes={{
           main: (
             <div style={{ flex: 1, minWidth: 0, minHeight: 0, position: 'relative', overflow: 'hidden', background: 'radial-gradient(circle at 50% 40%,#0F1318,#070809)' }}>
-              {facs.length === 0 && (
+              {facs.length === 0 && !save && (
                 <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 18, textAlign: 'center' }}>
                   <div style={{ width: 78, height: 78, borderRadius: 20, border: '1.5px dashed #2E343F', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#F5882E', fontSize: 30 }}>
                     ⬡
@@ -249,7 +312,7 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
                 </div>
               )}
 
-              {facs.length > 0 && (
+              {(facs.length > 0 || save) && (
                 <Suspense fallback={<MapCanvasFallback />}>
                   <MapCanvas
                     key={world.id}
@@ -269,6 +332,8 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
                     onPinDragStart={onPinDragStart}
                     onClearLock={clearLock}
                     openCreateFactory={openCreateFactory}
+                    machineSource={machineSource}
+                    machineCategories={machineCategories}
                   />
                 </Suspense>
               )}

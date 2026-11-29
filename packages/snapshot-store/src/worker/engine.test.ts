@@ -15,6 +15,7 @@ import {
   worldPath,
 } from './engine';
 import type { FileStore } from './files';
+import { POINT_INDEX, REPLACED_CATEGORY_INDEX } from './queries';
 
 const gen = (world: string, generation: number) =>
   generateSyntheticSnapshot({ saveIdentifier: world, preset: 'small', generation });
@@ -205,6 +206,32 @@ describe('one file per snapshot', () => {
     await e.open(W);
     expect(snapFiles(files(), W)).toEqual([snapshotPath(W, a.snapshot.id)]);
     expect((await e.getCurrentSnapshot())?.id).toBe(a.snapshot.id);
+  });
+
+  it('a snapshot file written without the map\'s covering index gets it on open, same points', async () => {
+    const { engine: e, files } = memoryEngine({ devValidate: false });
+    await e.open(W);
+    const a = gen(W, 0);
+    await e.writeSnapshot(a.snapshot, a.tables);
+    const cats = ['production', 'extractor', 'generator', 'station'] as const;
+    const before = await e.buildablePoints(a.snapshot.id, [...cats]);
+    await e.close();
+    // An older file: the narrower index it used to have, and no covering one.
+    const old = files().open(snapshotPath(W, a.snapshot.id));
+    old.exec(`DROP INDEX ${POINT_INDEX}; CREATE INDEX ${REPLACED_CATEGORY_INDEX} ON buildable (snapshot_id, category);`);
+    old.close();
+    await e.open(W);
+    const after = await e.buildablePoints(a.snapshot.id, [...cats]);
+    expect(after.length).toBeGreaterThan(0);
+    const byKey = (p: { key: string }, q: { key: string }) => p.key.localeCompare(q.key);
+    expect([...after].sort(byKey)).toEqual([...before].sort(byKey));
+    await e.close();
+    const check = files().open(snapshotPath(W, a.snapshot.id));
+    const indexCount = (name: string) =>
+      check.selectValue("SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = ?", [name]);
+    expect(indexCount(POINT_INDEX)).toBe(1);
+    expect(indexCount(REPLACED_CATEGORY_INDEX)).toBe(0);
+    check.close();
   });
 
   it('a schema version change drops the world folder and recreates the manifest', async () => {

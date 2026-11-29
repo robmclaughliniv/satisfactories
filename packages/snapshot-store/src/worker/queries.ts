@@ -96,20 +96,23 @@ const exactRealOrNull = (col: string) => `iif(${col} IS NULL, NULL, ${exactReal(
 
 type PointTuple = [string, string, BuildableCategory, string, string, string, string | null, string | null, string | null];
 
+/** The covering index `buildablePoints` reads (snapshot.sql). Older snapshot files get it on open. */
+export const POINT_INDEX = 'idx_buildable_category_points';
+/** The narrower `(snapshot_id, category)` index `POINT_INDEX` replaced. Older files drop it on open. */
+export const REPLACED_CATEGORY_INDEX = 'idx_buildable_snapshot_category';
+
 /**
- * Phase 2.1 §3a: every buildable in `categories` as a map point. One query on the
- * `(snapshot_id, category)` index, only the columns the machine layer reads, and no Zod.
+ * Phase 2.1 §3a: every buildable in `categories` as a map point, in one query, with only the
+ * columns the machine layer reads and no Zod.
+ *
+ * Every column read is in the `idx_buildable_category_points` covering index, so the query reads
+ * only that index's pages, which hold each category's rows together. Reading the table instead
+ * (OPFS page reads, machine rows spread over most pages) was most of the map's first-open time.
  *
  * SQLite builds the whole result as one JSON string, which is parsed once in JS. Pulling rows out
  * of sqlite-wasm one column at a time costs about 12 µs a row (≈ 0.4 s for 34k points); the JSON
  * path is about twice as fast. Reals go through `%!.17g` text so they come back bit-identical.
  * An empty `categories` returns no rows.
- *
- * Reading the rows, not the index, is what costs (OPFS page reads). Through the
- * `(snapshot_id, category)` index, each category is its own rowid-ordered pass over the table, and
- * machine rows are spread over most pages, so the map's default four categories read the table
- * about four times. With more than one category a single full scan is cheaper (about 2× on 150k
- * buildables); one category, usually a toggle and often a sparse one, keeps the index.
  */
 export function buildablePoints(
   db: Db,
@@ -122,7 +125,7 @@ export function buildablePoints(
     `SELECT json_group_array(json_array(
          key, class_short, category, ${exactReal('x')}, ${exactReal('y')}, ${exactReal('z')},
          recipe_short, ${exactRealOrNull('clock')}, ${exactRealOrNull('production_boost')}))
-       FROM ${TABLE_BUILDABLE}${wanted.length > 1 ? ' NOT INDEXED' : ''}
+       FROM ${TABLE_BUILDABLE}
       WHERE snapshot_id = ? AND category IN (${placeholders(wanted.length)})`,
     [snapshotId, ...wanted] as never,
   ) as string;

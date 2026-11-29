@@ -76,3 +76,9 @@
   font-size: 11px;
   cursor: pointer;
 }
+
+/* On the map screen the factory pins are DOM markers (z-index 22–30); keep the popup above them
+   and below the zoom controls (38). */
+.machine-popup {
+  z-index: 34;
+}

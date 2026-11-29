@@ -71,7 +71,12 @@ CREATE TABLE IF NOT EXISTS buildable (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_buildable_snapshot_key ON buildable (snapshot_id, key);
-CREATE INDEX IF NOT EXISTS idx_buildable_snapshot_category ON buildable (snapshot_id, category);
+-- Covering index for the map's machine layer (Phase 2.1): every column `buildablePoints` reads, so
+-- that query and the category filters read only the index, not the whole table. It also serves
+-- every (snapshot_id, category) lookup, which the narrower index it replaced was for.
+CREATE INDEX IF NOT EXISTS idx_buildable_category_points ON buildable (
+  snapshot_id, category, key, class_short, x, y, z, recipe_short, clock, production_boost
+);
 CREATE INDEX IF NOT EXISTS idx_buildable_snapshot_recipe ON buildable (snapshot_id, recipe_short);
 
 -- `id` is buildable.id.

@@ -64,6 +64,9 @@ current calibration gives it, and fits a new calibration from points you match b
    changed.
 7. **Export.** Press **Export calibration JSON** (or Copy), save it as
    `packages/geo/calibration/map-base-2400.json`, commit it, and report the RMS and max from the panel.
+   Committing the file is the whole switch: `apps/web/src/map/calibration.ts` picks it up at build time for
+   the map, the machine layer and the debug preview, and a malformed file fails the web unit tests rather than
+   falling back to the stub quietly.
 
 Your points are kept in this browser (localStorage) until you press Clear all, so a reload doesn't lose them. To
 refine a committed file later, paste it into "Load a saved calibration to keep editing".
