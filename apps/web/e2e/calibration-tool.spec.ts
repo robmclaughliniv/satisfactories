@@ -74,6 +74,12 @@ test('loads a snapshot, fits from control points, exports valid JSON, and keeps 
 test('with no imported save, manual world coordinates still make a calibration, and collinear points are refused', async ({ page }) => {
   await page.goto('/?debug=calibration');
   await expect(page.getByTestId('calibration-snapshot')).toContainText('No snapshot');
+  // The canvas is wider than tall, so its left edge is margin beside the square image: refused.
+  await page.getByTestId('calibration-add').click();
+  await clickCanvas(page, 0.01, 0.5);
+  await expect(page.getByTestId('calibration-message')).toContainText('off the map image');
+  await expect(page.getByLabel('World x (cm)')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Cancel' }).click();
   await addManualPoint(page, 0.2, 0.2, 0, 0, 'a');
   await addManualPoint(page, 0.4, 0.4, 100_000, 100_000, 'b');
   await addManualPoint(page, 0.6, 0.6, 200_000, 200_000, 'c');
