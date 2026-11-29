@@ -125,9 +125,28 @@ banner. Data is lost when the worker stops.
 | `buildablesByKeys(snapshotId, keys)` | Chunked `IN` (500 keys) |
 | `edgesTouching(snapshotId, buildableIds)` | Edges whose from or to buildable id (`buildable.id`) is in the list |
 | `foundationTilesInBBox(snapshotId, bbox)` | 16 m tiles |
+| `importSave(hint, buffer, opts?)` | Step 6 `.sav` import inside the worker (see below). The buffer is transferred; `onProgress` is proxied. Never rejects for save content or storage problems: returns `imported`, `unchanged` or `failed` with a typed code |
 | `requestPersist()` | `navigator.storage.persist()` on the main thread (not exposed in workers). Never called automatically. |
 | `debugQuery(sql, bind)` | Dev builds only; rejects in production |
 | `terminate()` | Close the DB and stop the worker |
+
+## Import pipeline (Step 6, D-6c)
+
+`importSave` runs header → unchanged check → parse → map → write inside the worker that owns
+SQLite, so the parsed tree and the rows never cross `postMessage`. The parser, importer and
+reference data load lazily (`src/worker/importer.ts`, about 474 KB), the first time a world is
+imported.
+
+- **Unchanged:** same `saveIdentifier` and header body MD5 as the world's current snapshot.
+  Header only, so no parse (under 100 ms). A cut-off file with an intact header also reads as
+  unchanged; that is by design.
+- **Failures:** `not_a_save`, `unsupported_version`, `truncated`, `parse_failed`,
+  `map_failed`, `write_failed`, `store_locked`, `unknown`. A failed write discards the
+  half-written file, so the previous snapshot stays current. Decisions are never touched here.
+- **Options:** `fileMtime` (defaults to the header's save time), `validate` (defaults to the dev
+  setting), `includeProvisionalTransport`.
+- **Timings:** per stage. `peakWorkerMemoryMb` is null in Chrome, which doesn't expose
+  `performance.memory` in workers; read peak memory in DevTools.
 
 ## Export helpers (Step 5)
 

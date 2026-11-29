@@ -16,6 +16,9 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@satisfactories/importer": "workspace:*",
+    "@satisfactories/reference": "workspace:*",
+    "@satisfactories/sav-parser": "workspace:*",
     "@types/node": "^22.10.0",
     "typescript": "~5.6.3",
     "vitest": "^3.2.4"

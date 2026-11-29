@@ -1,4 +1,4 @@
-import { SNAPSHOT_SCHEMA_VERSION } from '@satisfactories/model';
+import { SNAPSHOT_SCHEMA_VERSION, type ImportProgress, type ImportResult } from '@satisfactories/model';
 import { SNAPSHOT_DATA_TABLES } from '../columns';
 import { SnapshotLockedError, SnapshotNotOpenError } from '../errors';
 import type { Db, SahPoolUtil, Sqlite3 } from '../sqlite';
@@ -29,6 +29,7 @@ import {
 } from './db';
 import { splitDdl } from './ddl';
 import { POOL_HEADROOM, memoryFileStore, poolFileStore, type FileStore } from './files';
+import { runImport, type ImporterDeps, type StoreImportOptions } from './importSave';
 import * as q from './queries';
 
 export const WORLD_DIR = '/worlds/';
@@ -110,6 +111,11 @@ export type EngineDeps = {
   deferPrimaryKeys?: boolean;
   /** Override the in-memory fallback's file store (tests inspect it). */
   memoryFiles?: (sqlite3: Sqlite3) => FileStore;
+  /**
+   * The parser, importer and reference data for `importSave` (Step 6 §3). Called on the first
+   * import only. Omit and `importSave` resolves `failed` (code `unknown`).
+   */
+  loadImporter?: () => Promise<ImporterDeps>;
 };
 
 type Open = {
@@ -122,6 +128,10 @@ type Open = {
 };
 
 const now = () => performance.now();
+
+async function noImporter(): Promise<ImporterDeps> {
+  throw new Error('This snapshot store was created without an importer.');
+}
 
 /**
  * Worker-side store state. The only code that touches SQLite. Exposed over Comlink by
@@ -141,6 +151,7 @@ export function createEngine(deps: EngineDeps) {
   let vfsError: string | null = null;
   let ready: Promise<void> | null = null;
   let current: Open | null = null;
+  let importer: Promise<ImporterDeps> | null = null;
 
   function init(): Promise<void> {
     ready ??= (async () => {
@@ -322,6 +333,44 @@ export function createEngine(deps: EngineDeps) {
 
     async close(): Promise<void> {
       closeCurrent();
+    },
+
+    /**
+     * Step 6 §3: header → unchanged check → parse → map → write, all in this worker (D-6c).
+     * Leaves the save's world open. `onProgress` is a Comlink proxy from the page (a separate
+     * argument because Comlink only proxies top-level arguments). Resolves `failed` for bad
+     * files and storage errors; the previous snapshot stays current.
+     */
+    async importSave(
+      saveIdentifierHint: string | null,
+      buffer: ArrayBuffer,
+      opts: StoreImportOptions = {},
+      onProgress?: (progress: ImportProgress) => void,
+    ): Promise<ImportResult> {
+      await init();
+      importer ??= (deps.loadImporter ?? noImporter)().catch((err) => {
+        importer = null; // let the next import try again
+        throw err;
+      });
+      return runImport(
+        {
+          loadImporter: () => importer!,
+          devValidate: deps.devValidate,
+          store: {
+            worldExists: (id) => {
+              const fs = store();
+              return fs.exists(worldPath(id)) || fs.exists(legacyWorldPath(id));
+            },
+            open: (id) => methods.open(id),
+            getCurrentSnapshot: () => methods.getCurrentSnapshot(),
+            writeSnapshot: (snapshot, tables, o) => methods.writeSnapshot(snapshot, tables, o),
+          },
+        },
+        saveIdentifierHint,
+        buffer,
+        opts,
+        onProgress,
+      );
     },
 
     async writeSnapshot(snapshot: SnapshotInput, tables: SnapshotTables, opts: WriteOptions = {}): Promise<WriteTimings> {

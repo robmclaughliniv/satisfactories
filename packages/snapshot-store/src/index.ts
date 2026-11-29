@@ -17,3 +17,4 @@ export {
   type ExportedSnapshot,
 } from './exportImport';
 export type * from './types';
+export type { StoreImportOptions, ImporterDeps } from './worker/importSave';

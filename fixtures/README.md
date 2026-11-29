@@ -6,7 +6,7 @@ and check them:
 | Path | Committed | What |
 | --- | --- | --- |
 | `manifest.json` | yes | The upstream test saves, pinned to one commit, with size and SHA-256 |
-| `golden/<name>.json` | yes | Expected counts for each manifest save (`pending` until recorded) |
+| `golden/<name>.json` | yes | Expected counts for each manifest save (recorded in Step 6 Track 2) |
 | `*.sav` | no | Downloaded by `pnpm fixtures:fetch` |
 | `local/` | no | Your own saves and the reports the tests write for them |
 
@@ -42,7 +42,6 @@ goldens only change when the mapping does.
 
 A test skips, with the reason shown, when:
 
-- no importer is wired in yet (until Step 6 Track 2),
 - the save isn't downloaded, or
 - its golden is still `pending`.
 

@@ -2,5 +2,32 @@
   "goldenVersion": 1,
   "fixture": "Ported-11-to-12-Exp",
   "sha256": "a7f20f59a7278df2e5f3e5e6c5682b88ac3ee8d53ffe37d9edc4e217d156519d",
-  "status": "pending"
+  "status": "recorded",
+  "reportVersion": 1,
+  "counts": {
+    "header": {
+      "saveIdentifier": "Pt_1pk1EXat6byuiXWrlaQ",
+      "headerVersion": 14,
+      "saveVersion": 58,
+      "buildVersion": 481836
+    },
+    "tables": {
+      "buildable": 182,
+      "component": 266,
+      "edge": 5,
+      "foundation_tile": 603,
+      "inventory_item": 48,
+      "platform": 7,
+      "station": 2,
+      "unknown_object": 1
+    },
+    "categories": {
+      "generator": 2,
+      "logistics": 33,
+      "other": 88,
+      "power": 29,
+      "station": 9,
+      "storage": 21
+    }
+  }
 }

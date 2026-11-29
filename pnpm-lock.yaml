@@ -249,6 +249,15 @@ importers:
         specifier: ^4.4.3
         version: 4.4.3
     devDependencies:
+      '@satisfactories/importer':
+        specifier: workspace:*
+        version: link:../importer
+      '@satisfactories/reference':
+        specifier: workspace:*
+        version: link:../reference
+      '@satisfactories/sav-parser':
+        specifier: workspace:*
+        version: link:../sav-parser
       '@types/node':
         specifier: ^22.10.0
         version: 22.20.7
@@ -337,9 +346,18 @@ importers:
 
   packages/snapshot-store:
     dependencies:
+      '@satisfactories/importer':
+        specifier: workspace:*
+        version: link:../importer
       '@satisfactories/model':
         specifier: workspace:*
         version: link:../model
+      '@satisfactories/reference':
+        specifier: workspace:*
+        version: link:../reference
+      '@satisfactories/sav-parser':
+        specifier: workspace:*
+        version: link:../sav-parser
       '@sqlite.org/sqlite-wasm':
         specifier: 3.49.2-build1
         version: 3.49.2-build1
@@ -350,6 +368,9 @@ importers:
       '@playwright/test':
         specifier: ^1.65.1
         version: 1.65.1
+      '@satisfactories/fixtures':
+        specifier: workspace:*
+        version: link:../fixtures
       '@types/node':
         specifier: ^22.10.0
         version: 22.20.7

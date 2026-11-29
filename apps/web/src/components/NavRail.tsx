@@ -2,7 +2,6 @@ import type { CSSProperties } from 'react';
 import { svgIcon } from './bits';
 import { useStore } from '../state/store';
 import type { Screen } from '../types';
-import { savImportEnabled } from '../saveImport/feature';
 import { useSaveLinks } from '../saveImport/useSaveLinks';
 
 const icons: Record<string, string> = {
@@ -38,9 +37,7 @@ const NAV_ITEMS: { key: Screen; label: string; needsWorld: boolean }[] = [
   { key: 'reference', label: 'Reference', needsWorld: false },
 ];
 
-const SAV_IMPORT = savImportEnabled();
-
-/** Step 6: the read-only Snapshot tab, for a world linked to a save (behind `?feature=savImport`). */
+/** Step 6: the read-only Snapshot tab, for a world linked to a save. */
 function SnapshotNavItem() {
   const { world, screen, go } = useStore();
   const { links } = useSaveLinks();
@@ -112,7 +109,7 @@ export function NavRail() {
           </button>
         );
       })}
-      {SAV_IMPORT && <SnapshotNavItem />}
+      <SnapshotNavItem />
       <div data-m-navspacer="" style={{ flex: 1 }}></div>
       <div data-m-navspacer="" style={{ width: 28, height: 1, background: '#20242D', margin: '2px 0 4px' }}></div>
       <button onClick={() => go('worlds')} title="Worlds" style={navStyle(screen === 'worlds')}>
