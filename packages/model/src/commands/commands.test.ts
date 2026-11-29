@@ -187,6 +187,23 @@ describe('per-command apply', () => {
     });
   });
 
+  describe('unlinkSave', () => {
+    const linked = () => apply(withWorld(), env('linkSave', { save_identifier: 'save:abc' }));
+    it('happy path', () => {
+      const d = apply(linked(), env('unlinkSave', { save_identifier: 'save:abc' }));
+      expect(d.world?.save_identifier).toBeNull();
+    });
+    it('rejects an unlinked world, a different save and a bad payload', () => {
+      expect(() => apply(withWorld(), env('unlinkSave', { save_identifier: 'save:abc' }))).toThrow(CommandError);
+      expect(() => apply(linked(), env('unlinkSave', { save_identifier: 'save:other' }))).toThrow(CommandError);
+      expect(() => apply(linked(), env('unlinkSave', {}))).toThrow(CommandError);
+    });
+    it('can be linked again afterwards', () => {
+      const d = apply(apply(linked(), env('unlinkSave', { save_identifier: 'save:abc' })), env('linkSave', { save_identifier: 'save:xyz' }));
+      expect(d.world?.save_identifier).toBe('save:xyz');
+    });
+  });
+
   describe('deleteWorld', () => {
     it('happy path', () => {
       const d = apply(withFactory(withWorld()), env('deleteWorld', {}));

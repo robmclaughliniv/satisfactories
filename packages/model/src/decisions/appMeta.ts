@@ -29,7 +29,7 @@ export function emptyAppMeta(): AppMeta {
   return { decisions_schema_version: null, migrated_from_v10_at: null, last_export_at: null };
 }
 
-/** Fold validated rows into an `AppMeta` record. Unknown or invalid rows are ignored. */
+/** Fold validated rows into an `AppMeta` record. Unknown or invalid rows (save sources too) are ignored. */
 export function appMetaFromRows(rows: unknown[]): AppMeta {
   const meta = emptyAppMeta();
   for (const raw of rows) {
@@ -39,4 +39,53 @@ export function appMetaFromRows(rows: unknown[]): AppMeta {
     (meta as Record<string, unknown>)[row.key] = row.value;
   }
   return meta;
+}
+
+// ---------------------------------------------------------------------------
+// Remembered save files (Step 6 §4, §6). One `app_meta` row per save identifier, under
+// `save_source:<saveIdentifier>`, beside the fixed keys above. App bookkeeping like the rest of
+// `app_meta`: not a decision, not exported, not part of `AppMeta`.
+
+export const SAVE_SOURCE_KEY_PREFIX = 'save_source:' as const;
+
+export function saveSourceKey(saveIdentifier: string): string {
+  return SAVE_SOURCE_KEY_PREFIX + saveIdentifier;
+}
+
+export const SaveSourceSchema = z.object({
+  saveIdentifier: z.string().min(1),
+  /** The `.sav` file's name when it was picked. */
+  fileName: z.string().nullable(),
+  /**
+   * Chromium's `FileSystemFileHandle`, so "Refresh from save" can re-read the file. Null where the
+   * file came from `<input type="file">` or a drop without a handle. Stored as is (IndexedDB
+   * structured-clones handles), so the schema doesn't look inside it.
+   */
+  handle: z.unknown().nullable(),
+  saveName: z.string(),
+  sessionName: z.string(),
+  /** ISO 8601: the last import that wrote a snapshot. */
+  lastImportAt: z.string().nullable(),
+  /** ISO 8601: the last import attempt that read this save, `unchanged` included. */
+  lastCheckedAt: z.string(),
+});
+export type SaveSource = z.infer<typeof SaveSourceSchema> & { handle: unknown | null };
+
+export const SaveSourceRowSchema = z
+  .object({
+    key: z.string().startsWith(SAVE_SOURCE_KEY_PREFIX),
+    value: SaveSourceSchema,
+  })
+  .refine((row) => row.key === saveSourceKey(row.value.saveIdentifier), {
+    message: 'save_source key must match its saveIdentifier',
+  });
+export type SaveSourceRow = { key: string; value: SaveSource };
+
+/** Any row the `app_meta` table may hold. */
+export type AnyAppMetaRow = AppMetaRow | SaveSourceRow;
+
+/** A validated save source from a raw `app_meta` row, or null for anything else. */
+export function saveSourceFromRow(raw: unknown): SaveSource | null {
+  const parsed = SaveSourceRowSchema.safeParse(raw);
+  return parsed.success ? (parsed.data.value as SaveSource) : null;
 }

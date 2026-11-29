@@ -1,9 +1,18 @@
-// Step 6 §5 (world linking) and §4 (remembered save files).
+// Step 6 §5 (world linking, and unlinking) and §4 (remembered save files).
 //
 // An import never changes decisions, apart from creating a world for a save or linking an
 // existing world to it. This module builds exactly those commands and checks them first, so the
 // UI can't link one save to two worlds or move a linked world to another save.
-import { createEmptyWorld, type CommandEnvelope, type World, type WorldDecisions } from '@satisfactories/model';
+import {
+  createEmptyWorld,
+  SAVE_SOURCE_KEY_PREFIX,
+  saveSourceFromRow,
+  saveSourceKey,
+  type CommandEnvelope,
+  type SaveSource,
+  type World,
+  type WorldDecisions,
+} from '@satisfactories/model';
 import type { DecisionsDb } from './db';
 import type { LoadedDecisions } from './repository';
 
@@ -92,57 +101,54 @@ export function linkableWorlds(loaded: LoadedDecisions): WorldDecisions[] {
   return loaded.worlds.filter((d) => d.world && !d.world.save_identifier);
 }
 
+/**
+ * "Unlink from save": one `unlinkSave`, which clears the world's `save_identifier` and nothing
+ * else. Factories, plans and the manual world stay; the save's snapshot stays on disk (it's keyed
+ * by save, not world), so linking the same save again later needs no re-import. The next import of
+ * that save asks "Create new world" or "Link to existing world" again.
+ */
+export function planUnlinkSave(loaded: LoadedDecisions, envelope: EnvelopeFn, worldId: string): UnlinkPlan {
+  const target = loaded.worlds.find((d) => d.world?.id === worldId);
+  if (!target?.world) return { ok: false, error: { code: 'world_not_found' } };
+  const save = target.world.save_identifier;
+  if (!save) return { ok: false, error: { code: 'world_not_linked' } };
+  return {
+    ok: true,
+    worldId,
+    saveIdentifier: save,
+    commands: [envelope('unlinkSave', worldId, { save_identifier: save })],
+  };
+}
+
+export type UnlinkPlanError = { code: 'world_not_found' } | { code: 'world_not_linked' };
+
+export type UnlinkPlan =
+  | { ok: true; worldId: string; saveIdentifier: string; commands: CommandEnvelope[] }
+  | { ok: false; error: UnlinkPlanError };
+
 // ---------------------------------------------------------------------------
 // Remembered save files (§4, §6): app bookkeeping in `app_meta`, one row per save identifier.
-// Not a decision and not exported. `readAppMeta` ignores these keys.
+// The row shape and key live in the model (`SaveSourceSchema`, `saveSourceKey`). Not a decision
+// and not exported. `readAppMeta` ignores these keys.
 
-export const SAVE_SOURCE_PREFIX = 'save_source:';
+export type { SaveSource };
 
-export type SaveSource = {
-  saveIdentifier: string;
-  /** The `.sav` file's name when it was picked. */
-  fileName: string | null;
-  /**
-   * Chromium's `FileSystemFileHandle`, so "Refresh from save" can re-read the file. Null where
-   * the file came from `<input type="file">` or a drop without a handle. Stored as is (IndexedDB
-   * structured-clones handles).
-   */
-  handle: unknown | null;
-  saveName: string;
-  sessionName: string;
-  /** ISO 8601: the last import that wrote a snapshot. */
-  lastImportAt: string | null;
-  /** ISO 8601: the last import attempt that read this save, `unchanged` included. */
-  lastCheckedAt: string;
-};
-
-type SaveSourceRow = { key: string; value: SaveSource };
-
-function sourceKey(saveIdentifier: string): string {
-  return SAVE_SOURCE_PREFIX + saveIdentifier;
-}
-
-function isSaveSource(v: unknown): v is SaveSource {
-  if (!v || typeof v !== 'object') return false;
-  const s = v as Record<string, unknown>;
-  return typeof s.saveIdentifier === 'string' && typeof s.lastCheckedAt === 'string';
-}
-
-// `app_meta` is typed with the model's three keys; these rows sit beside them under their own prefix.
 function metaTable(db: DecisionsDb) {
-  return db.table<SaveSourceRow, string>('app_meta');
+  return db.app_meta;
 }
 
 export async function readSaveSource(db: DecisionsDb, saveIdentifier: string): Promise<SaveSource | null> {
-  const row = await metaTable(db).get(sourceKey(saveIdentifier));
-  return row && isSaveSource(row.value) ? row.value : null;
+  return saveSourceFromRow(await metaTable(db).get(saveSourceKey(saveIdentifier)));
 }
 
 /** Every remembered save, keyed by save identifier. */
 export async function listSaveSources(db: DecisionsDb): Promise<Record<string, SaveSource>> {
-  const rows = await metaTable(db).where('key').startsWith(SAVE_SOURCE_PREFIX).toArray();
+  const rows = await metaTable(db).where('key').startsWith(SAVE_SOURCE_KEY_PREFIX).toArray();
   const out: Record<string, SaveSource> = {};
-  for (const row of rows) if (isSaveSource(row.value)) out[row.value.saveIdentifier] = row.value;
+  for (const row of rows) {
+    const source = saveSourceFromRow(row);
+    if (source) out[source.saveIdentifier] = source;
+  }
   return out;
 }
 
@@ -166,7 +172,7 @@ export async function recordSaveSource(
       lastImportAt: update.lastImportAt ?? before?.lastImportAt ?? null,
       lastCheckedAt: update.lastCheckedAt,
     };
-    await metaTable(db).put({ key: sourceKey(update.saveIdentifier), value: next });
+    await metaTable(db).put({ key: saveSourceKey(update.saveIdentifier), value: next });
     return next;
   });
 }
