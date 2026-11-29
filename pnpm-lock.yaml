@@ -171,6 +171,9 @@ importers:
       '@satisfactories/decisions-store':
         specifier: workspace:*
         version: link:../../packages/decisions-store
+      '@satisfactories/geo':
+        specifier: workspace:*
+        version: link:../../packages/geo
       '@satisfactories/model':
         specifier: workspace:*
         version: link:../../packages/model
@@ -258,6 +261,18 @@ importers:
       '@satisfactories/sav-parser':
         specifier: workspace:*
         version: link:../sav-parser
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.7
+      typescript:
+        specifier: ~5.6.3
+        version: 5.6.3
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.7(@types/node@22.20.7)(terser@5.49.0)(tsx@4.23.15)
+
+  packages/geo:
+    devDependencies:
       '@types/node':
         specifier: ^22.10.0
         version: 22.20.7

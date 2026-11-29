@@ -1,0 +1,19 @@
+{
+  "name": "@satisfactories/geo",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./calibration/*": "./calibration/*"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "~5.6.3",
+    "vitest": "^3.2.4"
+  }
+}
