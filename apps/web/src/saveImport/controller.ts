@@ -85,7 +85,9 @@ export async function startImport(picked: PickedSave, hint: ImportHint | null): 
   });
   try {
     const buffer = await picked.file.arrayBuffer();
+    const mtime = new Date(picked.file.lastModified);
     const result = await client.importSave(hint?.saveIdentifier ?? null, buffer, {
+      ...(Number.isFinite(mtime.getTime()) ? { fileMtime: mtime.toISOString() } : {}),
       onProgress: (p) => patchRun(id, { stage: p.stage, ...(p.stage === 'parse' ? { parseFraction: p.fraction } : {}) }),
     });
     if (result.status !== 'failed') {

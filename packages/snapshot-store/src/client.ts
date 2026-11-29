@@ -1,13 +1,15 @@
 import * as Comlink from 'comlink';
+import type { ImportResult, ImportSaveOptions } from '@satisfactories/model';
 import { reviveError } from './errors';
 import type { SnapshotEngine } from './worker/engine';
+import type { StoreImportOptions } from './worker/importSave';
 import type { StoreStatus } from './types';
 
 type Promisified<T> = {
   [K in keyof T]: T[K] extends (...args: infer A) => infer R ? (...args: A) => Promise<Awaited<R>> : never;
 };
 
-type EngineApi = Promisified<Omit<SnapshotEngine, 'status' | 'retryLock' | 'debugQuery'>>;
+type EngineApi = Promisified<Omit<SnapshotEngine, 'status' | 'retryLock' | 'debugQuery' | 'importSave'>>;
 
 export type SnapshotStore = EngineApi & {
   /** VFS state from the worker plus `navigator.storage` state from this thread. */
@@ -19,6 +21,12 @@ export type SnapshotStore = EngineApi & {
    * not exposed in workers. Never called automatically.
    */
   requestPersist(): Promise<boolean | null>;
+  /**
+   * Step 6 §3: parse, map and store a `.sav` in the worker (model's `ImportSave`, plus
+   * `StoreImportOptions`). `buffer` is transferred: it is empty here afterwards. Leaves the save's
+   * world open.
+   */
+  importSave(saveIdentifierHint: string | null, buffer: ArrayBuffer, opts?: ImportSaveOptions & StoreImportOptions): Promise<ImportResult>;
   /** Dev builds only. Rejects in production. */
   debugQuery(sql: string, bind?: unknown[]): Promise<Record<string, unknown>[]>;
   /** True once the worker has been created (the store starts lazily). */
@@ -106,6 +114,16 @@ export function createSnapshotStore(opts: CreateStoreOptions = {}): SnapshotStor
     async requestPersist(): Promise<boolean | null> {
       if (typeof navigator === 'undefined' || !navigator.storage?.persist) return null;
       return navigator.storage.persist();
+    },
+    async importSave(
+      saveIdentifierHint: string | null,
+      buffer: ArrayBuffer,
+      opts: ImportSaveOptions & StoreImportOptions = {},
+    ): Promise<ImportResult> {
+      const { onProgress, ...rest } = opts;
+      const cb = onProgress ? Comlink.proxy(onProgress) : undefined;
+      // Comlink's Remote type spreads the union into a union of promises; it is one ImportResult.
+      return call((r) => r.importSave(saveIdentifierHint, Comlink.transfer(buffer, [buffer]), rest, cb) as Promise<ImportResult>);
     },
     async debugQuery(sql: string, bind: unknown[] = []) {
       if (!import.meta.env.DEV) throw new Error('debugQuery is only available in dev builds');

@@ -1,5 +1,5 @@
 // Step 6 §4 and §6 on the Worlds screen: "Import .sav", the drop zone, the save path hint, and
-// per linked world its save, last import and "Refresh from save". Behind `?feature=savImport`.
+// per linked world its save, last import and "Refresh from save".
 import { useCallback, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from 'react';
 import { startImport, useImportState, type ImportHint } from '../../saveImport/controller';
 import {

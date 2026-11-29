@@ -2,5 +2,25 @@
   "goldenVersion": 1,
   "fixture": "Another-1-2",
   "sha256": "3defce5b2093aef5035811f6d8fed1ba4ab581dcbe85c926f560ba84b479d5f5",
-  "status": "pending"
+  "status": "recorded",
+  "reportVersion": 1,
+  "counts": {
+    "header": {
+      "saveIdentifier": "Aldw80sR2lyFn_-i2GRF8w",
+      "headerVersion": 14,
+      "saveVersion": 58,
+      "buildVersion": 481836
+    },
+    "tables": {
+      "buildable": 5,
+      "component": 12,
+      "edge": 2,
+      "resource_node": 577,
+      "unknown_object": 1
+    },
+    "categories": {
+      "extractor": 1,
+      "logistics": 4
+    }
+  }
 }

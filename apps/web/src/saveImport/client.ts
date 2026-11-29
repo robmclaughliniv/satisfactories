@@ -1,11 +1,18 @@
-// Which `importSave` the UI calls. Track 1c ships only the simulated one; Track 2 adds the real
-// snapshot-store client here and keeps the mock reachable with `?mockImport=<scenario>`.
+// Which `importSave` the UI calls: the snapshot store's real worker pipeline (Step 6 §3), or, on
+// a local copy with `?mockImport=<scenario>`, the simulated one from Track 1c.
 import type { ImportSave, SaveHeader } from '@satisfactories/model';
-import { mockImportAllowed, mockScenario } from './feature';
+import { mockScenario } from './feature';
 import { createMockImportSave, type MockStorePort } from './mockImportSave';
 
+/** Model's `ImportSave`, plus the file's `lastModified` for `snapshot.file_mtime` (the mock ignores it). */
+export type ClientImportSave = (
+  hint: Parameters<ImportSave>[0],
+  buffer: ArrayBuffer,
+  opts?: NonNullable<Parameters<ImportSave>[2]> & { fileMtime?: string },
+) => ReturnType<ImportSave>;
+
 export type ImportClient = {
-  importSave: ImportSave;
+  importSave: ClientImportSave;
   /** True while imports are simulated (the UI says so). */
   simulated: boolean;
 };
@@ -58,14 +65,25 @@ const storePort: MockStorePort = {
   },
 };
 
+/** The real client: parse, map and write in the snapshot-store worker. */
+const realImportSave: ClientImportSave = async (hint, buffer, opts = {}) => {
+  const { getSnapshotStore, publishStatus } = await import('../snapshot/store');
+  const store = getSnapshotStore();
+  try {
+    return await store.importSave(hint, buffer, opts);
+  } finally {
+    publishStatus(await store.status().catch(() => ({ locked: false, persistent: true })));
+  }
+};
+
 let client: ImportClient | null = null;
 
 export function getImportClient(): ImportClient {
-  // Second guard behind the hidden UI: the mock never runs against the deployed site's storage.
-  if (!mockImportAllowed()) throw new Error('The simulated .sav import only runs on a local copy of the app.');
-  client ??= {
-    importSave: createMockImportSave({ scenario: mockScenario() ?? 'auto', store: storePort }),
-    simulated: true,
-  };
+  if (client) return client;
+  // mockScenario() is null outside local hosts, so the deployed site always runs the real importer.
+  const scenario = mockScenario();
+  client = scenario
+    ? { importSave: createMockImportSave({ scenario, store: storePort }), simulated: true }
+    : { importSave: realImportSave, simulated: false };
   return client;
 }

@@ -73,6 +73,18 @@ const engine = createEngine({
       // retryLock(): a failed install is cached by name unless this is set (missing from the .d.ts).
       forceReinitIfPreviouslyFailed: true,
     } as Parameters<typeof sqlite3.installOpfsSAHPoolVfs>[0]),
+  // Step 6: the parser, importer and reference data, fetched on the first import only.
+  loadImporter: () => import('./importer').then((m) => m.importerDeps),
 });
+
+// importSave's progress callback arrives as a Comlink proxy: release its port when the import ends.
+const importSave = engine.importSave;
+engine.importSave = async (hint, buffer, opts, onProgress) => {
+  try {
+    return await importSave(hint, buffer, opts, onProgress);
+  } finally {
+    (onProgress as Partial<Comlink.Remote<unknown>> | undefined)?.[Comlink.releaseProxy]?.();
+  }
+};
 
 Comlink.expose(engine);

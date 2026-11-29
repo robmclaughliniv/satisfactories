@@ -9,5 +9,5 @@ Node only (uses `node:fs`); never import it from the app bundle.
 - `@satisfactories/fixtures/vitest`: `defineGoldenSuite({ runImport })` registers one test per
   manifest save (golden compare) and per local save (report written beside it).
 
-Step 6 Track 2 wires the real `runImport` in `src/fullSave.test.ts`. A Playwright test can use
+`src/fullSave.test.ts` runs the real parser and `mapSave` (Step 6 Track 2). A Playwright test can use
 `upstreamFixtures().find((f) => f.name === 'Another-1-2')` for the file path and `present` flag.

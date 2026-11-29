@@ -12,12 +12,16 @@
     "bench": "node scripts/bench.mjs"
   },
   "dependencies": {
+    "@satisfactories/importer": "workspace:*",
     "@satisfactories/model": "workspace:*",
+    "@satisfactories/reference": "workspace:*",
+    "@satisfactories/sav-parser": "workspace:*",
     "@sqlite.org/sqlite-wasm": "3.49.2-build1",
     "comlink": "^4.4.2"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
+    "@satisfactories/fixtures": "workspace:*",
     "@types/node": "^22.10.0",
     "typescript": "~5.6.3",
     "vite": "^6.0.5",

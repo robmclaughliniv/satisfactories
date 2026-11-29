@@ -2,5 +2,37 @@
   "goldenVersion": 1,
   "fixture": "Release-032",
   "sha256": "2e76a89a3f6e6a5fe6f924c7a5730c3a93ef0d2a9c68b7d9fdd7d984675d0d4a",
-  "status": "pending"
+  "status": "recorded",
+  "reportVersion": 1,
+  "counts": {
+    "header": {
+      "saveIdentifier": "17fwkUlci-RpIhGtLeQ6eQ",
+      "headerVersion": 13,
+      "saveVersion": 46,
+      "buildVersion": 368883
+    },
+    "tables": {
+      "buildable": 1098,
+      "component": 2006,
+      "drone_route": 1,
+      "edge": 352,
+      "foundation_tile": 620,
+      "inventory_item": 223,
+      "platform": 4,
+      "station": 5,
+      "unknown_object": 1,
+      "vehicle": 3
+    },
+    "categories": {
+      "extractor": 9,
+      "generator": 11,
+      "logistics": 553,
+      "other": 98,
+      "power": 355,
+      "production": 28,
+      "station": 10,
+      "storage": 30,
+      "vehicle": 4
+    }
+  }
 }
