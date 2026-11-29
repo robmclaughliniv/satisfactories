@@ -4,6 +4,18 @@ import { SAMPLE_WORLD } from '../../data/templates';
 import { useActions, useStore } from '../../state/store';
 import type { World } from '../../types';
 import { SG } from '../bits';
+import { savImportEnabled } from '../../saveImport/feature';
+import {
+  ImportSaveButton,
+  RefreshFromSaveButton,
+  SaveDropZone,
+  useSaveChooser,
+  useSaveDrop,
+  WorldSaveLine,
+} from '../saveImport/SaveImportPanel';
+
+/** Step 6: `.sav` import on this screen, behind `?feature=savImport`. */
+const SAV_IMPORT = savImportEnabled();
 
 function timeAgo(iso: string): string {
   const ms = Date.now() - new Date(iso).getTime();
@@ -44,6 +56,8 @@ export function WorldsScreen() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [, setTick] = useState(0);
   const readOnly = persistence === 'read-only';
+  const chooser = useSaveChooser();
+  const drop = useSaveDrop(chooser);
 
   useEffect(() => {
     refreshExportInfo();
@@ -83,7 +97,13 @@ export function WorldsScreen() {
   const empty = st.worlds.length === 0;
 
   return (
-    <div data-m-screen="" style={{ position: 'absolute', inset: 0, overflowY: 'auto', padding: 26 }}>
+    <div
+      data-m-screen=""
+      data-testid="worlds-screen"
+      style={{ position: 'absolute', inset: 0, overflowY: 'auto', padding: 26 }}
+      {...(SAV_IMPORT ? drop.handlers : {})}
+    >
+      {SAV_IMPORT && chooser.input}
       <div style={{ maxWidth: 760, margin: '0 auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 20 }}>
           <div style={{ flex: 1 }}>
@@ -98,6 +118,7 @@ export function WorldsScreen() {
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: '0 0 auto' }}>
+            {SAV_IMPORT && !readOnly && <ImportSaveButton chooser={chooser} />}
             <button
               onClick={handleExport}
               style={ghostBtn}
@@ -153,6 +174,8 @@ export function WorldsScreen() {
             </button>
           </div>
         )}
+
+        {SAV_IMPORT && !readOnly && <SaveDropZone chooser={chooser} over={drop.over} />}
 
         {empty && (
           <div
@@ -282,6 +305,7 @@ export function WorldsScreen() {
                     {w.factories.length ? `${w.factories.length} factories · ${w.routes.length} routes` : 'Empty — no factories yet'}
                     {w.updatedAt && timeAgo(w.updatedAt) ? ` · updated ${timeAgo(w.updatedAt)}` : ''}
                   </div>
+                  {SAV_IMPORT && <WorldSaveLine worldId={w.id} />}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 7, flex: '0 0 auto' }} onClick={(e) => e.stopPropagation()}>
                   {isEditing ? (
@@ -311,6 +335,7 @@ export function WorldsScreen() {
                     </>
                   ) : (
                     <>
+                      {SAV_IMPORT && !readOnly && <RefreshFromSaveButton worldId={w.id} chooser={chooser} />}
                       <button onClick={() => startRename(w)} style={ghostBtn}>
                         Rename
                       </button>

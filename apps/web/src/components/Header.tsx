@@ -8,6 +8,7 @@ const screenTitle: Record<string, string> = {
   rollup: 'Resources',
   reference: 'Reference',
   worlds: 'Worlds',
+  snapshot: 'Snapshot',
   factory: 'Map',
 };
 

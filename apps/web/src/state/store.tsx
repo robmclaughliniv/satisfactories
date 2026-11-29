@@ -199,7 +199,7 @@ interface StoreValue {
   refreshExportInfo: () => void;
 }
 
-const WORLD_SCREENS: Screen[] = ['map', 'factory', 'factories', 'rollup'];
+const WORLD_SCREENS: Screen[] = ['map', 'factory', 'factories', 'rollup', 'snapshot'];
 
 const StoreCtx = createContext<StoreValue | null>(null);
 

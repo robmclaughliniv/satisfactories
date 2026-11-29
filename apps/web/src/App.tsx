@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { lazy, Suspense, useRef } from 'react';
 import type { MapCamera } from './components/screens/useMapCamera';
 import { DecisionsBanner } from './components/DecisionsBanner';
 import { Header } from './components/Header';
@@ -16,6 +16,12 @@ import { ReferenceScreen } from './components/screens/ReferenceScreen';
 import { DrillDrawer, RollupScreen } from './components/screens/RollupScreen';
 import { WorldsScreen } from './components/screens/WorldsScreen';
 import { StoreProvider, useStore } from './state/store';
+import { savImportEnabled } from './saveImport/feature';
+import { ImportSaveModal } from './components/saveImport/ImportSaveModal';
+
+// Step 6 (behind `?feature=savImport`): the snapshot store and reference data load with the tab.
+const SAV_IMPORT = savImportEnabled();
+const SnapshotScreen = lazy(() => import('./components/screens/SnapshotScreen'));
 
 function Shell() {
   // Effective screen from the store: world-bound screens (map, factory,
@@ -53,6 +59,11 @@ function Shell() {
           {persistence !== 'loading' && screen === 'rollup' && <RollupScreen />}
           {persistence !== 'loading' && screen === 'reference' && <ReferenceScreen />}
           {persistence !== 'loading' && screen === 'worlds' && <WorldsScreen />}
+          {persistence !== 'loading' && screen === 'snapshot' && SAV_IMPORT && (
+            <Suspense fallback={null}>
+              <SnapshotScreen />
+            </Suspense>
+          )}
         </main>
       </div>
       <FactoryModal />
@@ -63,6 +74,7 @@ function Shell() {
       <StationEditModal />
       <DrillDrawer />
       <DecisionsBanner />
+      {SAV_IMPORT && <ImportSaveModal />}
     </div>
   );
 }
