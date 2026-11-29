@@ -13,6 +13,7 @@ and save compatibility.
 | Production and rollups | Under `apps/web/src/state/`, `lineFeeds.ts` calculates effective line rates and deliveries, `inputSupply.ts` validates claims, and `derive.ts` computes aggregates and world rollups. |
 | Logistics and map | `packages/model` holds pure logistics helpers; `apps/web/src/model/shipments.ts` combines them with line feeds. `apps/web/src/state/flows.ts` and map connection builders in `@satisfactories/model` assemble sidebar and map data (shipments passed in). `apps/web/src/components/screens/MapScreen.tsx` and its sibling `useMapCamera.ts` handle map interactions. `apps/web/src/components/SplitLayout.tsx` and `apps/web/src/styles/global.css` handle shared layout. |
 | Saves and sample worlds | `@satisfactories/model` defines persisted schemas, migrations, baselines, and backup envelopes. `apps/web/src/model/backup.ts` handles browser file I/O. Worlds initialize from templates in `apps/web/src/data/templates/`. |
+| Save fixtures | `fixtures/manifest.json` pins the upstream test saves that `pnpm fixtures:fetch` downloads; `fixtures/golden/` holds their committed count reports. `@satisfactories/fixtures` finds the files and runs the golden suite. See `fixtures/README.md`. |
 | Game reference | `apps/web/src/data/satisfactory-game-data.json` and `apps/web/src/data/gameData.ts` supply `apps/web/src/components/screens/ReferenceScreen.tsx`. Worlds persist recipe IDs. |
 
 ## Verify changes
