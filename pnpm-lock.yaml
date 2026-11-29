@@ -275,6 +275,22 @@ importers:
         specifier: ^3.2.4
         version: 3.2.7(@types/node@22.20.7)(terser@5.49.0)(tsx@4.23.15)
 
+  packages/sav-parser:
+    dependencies:
+      '@etothepii/satisfactory-file-parser':
+        specifier: 4.1.2
+        version: 4.1.2
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.7
+      typescript:
+        specifier: ~5.6.3
+        version: 5.6.3
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.7(@types/node@22.20.7)(terser@5.49.0)(tsx@4.23.15)
+
   packages/snapshot-store:
     dependencies:
       '@satisfactories/model':
@@ -1135,6 +1151,9 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
+
+  '@etothepii/satisfactory-file-parser@4.1.2':
+    resolution: {integrity: sha512-NgeLIk25FXd2RyZOZRfSgBaAafhLOaBXrObwkqZMmGmS1GcLJ9Xu+05I1T6s4eudc2fPzyNLfPxlwZki8PB00w==}
 
   '@isaacs/cliui@9.0.0':
     resolution: {integrity: sha512-AokJm4tuBHillT+FpMtxQ60n8ObyXBatq7jD2/JA9dxbDDokKQm8KMht5ibGzLVU9IJDIKK4TPKgMHEYMn3lMg==}
@@ -2144,6 +2163,9 @@ packages:
 
   package-json-from-dist@1.0.1:
     resolution: {integrity: sha512-UEZIS3/by4OC8vL3P2dTXRETpebLI2NiI5vIrjaD/5UtrkFX/tNbwjTSRAGC/+7CAo2pIcBaRgWmcBBHcsaCIw==}
+
+  pako@2.2.0:
+    resolution: {integrity: sha512-zJq6RP/5q+TO2OpFV3FHzlPnFjmkb7Nc99a5SNjJE+uu/PkpChs+NIZSSzbBoD+6kjiISXjfYdwj1ZRQ81dz/w==}
 
   path-key@3.1.1:
     resolution: {integrity: sha512-ojmeN0qd+y0jszEtoY48r0Peq5dwMEkIlCOu6Q5f41lfkswXuKtYrhgoTpLnyIcHm24Uhqx+5Tqm2InSwLhE6Q==}
@@ -3550,6 +3572,10 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
+  '@etothepii/satisfactory-file-parser@4.1.2':
+    dependencies:
+      pako: 2.2.0
+
   '@isaacs/cliui@9.0.0': {}
 
   '@jridgewell/gen-mapping@0.3.13':
@@ -4593,6 +4619,8 @@ snapshots:
       safe-push-apply: 1.0.0
 
   package-json-from-dist@1.0.1: {}
+
+  pako@2.2.0: {}
 
   path-key@3.1.1: {}
 
