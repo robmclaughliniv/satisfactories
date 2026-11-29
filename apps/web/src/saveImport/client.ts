@@ -1,7 +1,7 @@
 // Which `importSave` the UI calls. Track 1c ships only the simulated one; Track 2 adds the real
 // snapshot-store client here and keeps the mock reachable with `?mockImport=<scenario>`.
 import type { ImportSave, SaveHeader } from '@satisfactories/model';
-import { mockScenario } from './feature';
+import { mockImportAllowed, mockScenario } from './feature';
 import { createMockImportSave, type MockStorePort } from './mockImportSave';
 
 export type ImportClient = {
@@ -61,6 +61,8 @@ const storePort: MockStorePort = {
 let client: ImportClient | null = null;
 
 export function getImportClient(): ImportClient {
+  // Second guard behind the hidden UI: the mock never runs against the deployed site's storage.
+  if (!mockImportAllowed()) throw new Error('The simulated .sav import only runs on a local copy of the app.');
   client ??= {
     importSave: createMockImportSave({ scenario: mockScenario() ?? 'auto', store: storePort }),
     simulated: true,

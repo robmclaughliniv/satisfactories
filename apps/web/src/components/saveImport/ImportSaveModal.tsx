@@ -305,7 +305,7 @@ function LinkStep({ result, simulated }: { result: Extract<ImportResult, { statu
       </div>
       {simulated && (
         <Warning testId="import-simulated-link-warning">
-          This import is simulated, but linking is real: it is saved with your worlds. Try it on a new or sample world.
+          This import is simulated. Linking is saved with this local copy's worlds only; the deployed site's worlds can't be reached from here.
         </Warning>
       )}
       {error && <div style={{ fontSize: 12, color: '#E5604D' }}>{error}</div>}

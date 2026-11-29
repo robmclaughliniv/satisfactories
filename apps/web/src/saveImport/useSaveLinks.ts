@@ -11,6 +11,7 @@ import { getDecisions } from '../decisions/runtime';
 import { useStore } from '../state/store';
 import type { Screen } from '../types';
 import { notifyLinksChanged, useSaveLinkState } from './controller';
+import { mockImportAllowed } from './feature';
 
 /** Links and sources, re-read whenever the worlds list changes (create, delete, import). */
 export function useSaveLinks() {
@@ -39,7 +40,8 @@ function planMessage(error: LinkPlanError, worldName: (id: string) => string): s
 
 export function useLinkActions() {
   const { st, up, runCommands, persistence } = useStore();
-  const ready = persistence === 'ready';
+  // While the mock is the only importer, links are only written on a local copy (see feature.ts).
+  const ready = persistence === 'ready' && mockImportAllowed();
   const worldName = useCallback((id: string) => st.worlds.find((w) => w.id === id)?.name ?? 'another world', [st.worlds]);
 
   const commit = useCallback(
