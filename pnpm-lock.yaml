@@ -174,6 +174,9 @@ importers:
       '@satisfactories/model':
         specifier: workspace:*
         version: link:../../packages/model
+      '@satisfactories/reference':
+        specifier: workspace:*
+        version: link:../../packages/reference
       '@satisfactories/snapshot-store':
         specifier: workspace:*
         version: link:../../packages/snapshot-store

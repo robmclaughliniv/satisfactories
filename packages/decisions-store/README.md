@@ -21,6 +21,7 @@ src/
   exportImport.ts  exportAll(), parseImportFile(), applyImport(), importFile()
   stats.ts         readStats() for ?debug=decisions, exportReminder()
   broadcast.ts     BroadcastChannel change notices between tabs
+  saveLink.ts      Step 6 world linking (plan create/link commands) and save_source app_meta rows
 ```
 
 ## Tables
@@ -94,6 +95,15 @@ File name: `satisfactories-YYYY-MM-DD.satisfactories.json.gz`.
   deletes a row. Implemented in `@satisfactories/model` `apply()`; covered by model tests.
 - **D-5b**: `app_meta` table (`decisions_schema_version`, `migrated_from_v10_at`,
   `last_export_at`). Schema in `@satisfactories/model` `decisions/appMeta.ts`. Not exported.
+- **D-6c** (proposed, Step 6 Track 1c): remembered save files live in `app_meta` under
+  `save_source:<saveIdentifier>` (file name, FileSystemFileHandle, save and session name, last
+  import). Keyed by save rather than world, so a link survives export/import while the handle
+  (device-local) is not exported. `readAppMeta()` ignores these keys; a Track 0 follow-up could
+  add them to the model's app_meta schema.
+- **D-6d** (Step 6 Track 1c): "Create new world" from a save dispatches `createWorld` (origin
+  `save`), a `legacyMutation` with an empty manual world (so the world shows in the UI, which
+  lists worlds by their manual world), then `linkSave`. Linking never re-links: a world that
+  already has a save, or a save already linked, is refused.
 - **D-5c** (proposed): optional top-level `favorites` in the export envelope, because v10
   favorites are app-wide and belong to no world entry. Files without it still import.
 

@@ -12,6 +12,7 @@
   "dependencies": {
     "@satisfactories/decisions-store": "workspace:*",
     "@satisfactories/model": "workspace:*",
+    "@satisfactories/reference": "workspace:*",
     "@satisfactories/snapshot-store": "workspace:*",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
