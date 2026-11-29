@@ -1,0 +1,701 @@
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MutableRefObject } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  LngLat,
+  Map as MapLibreMap,
+  Marker,
+  type ExpressionSpecification,
+  type GeoJSONSource,
+  type LayerSpecification,
+  type StyleSpecification,
+} from 'maplibre-gl';
+import { imageCornersMercatorUnit, type PercentPoint } from '@satisfactories/geo';
+import { initials } from '../data/gameData';
+import type { Factory } from '../types';
+import { MONO, SG } from '../components/bits';
+import {
+  ZOOM_STEP,
+  clampRel,
+  constrainView,
+  defaultCamera,
+  fitZoom,
+  imageUnitRect,
+  relToZoom,
+  zoomToRel,
+  type MapCamera,
+} from './camera';
+import { MAP_CALIBRATION, MAP_IMAGE_URL } from './calibration';
+import {
+  buildRouteFeatures,
+  clampPinPercent,
+  flowDashSteps,
+  mercatorUnitToPercent,
+  percentToLngLat,
+  type RouteSource,
+} from './geojson';
+import { fromLngLat, toLngLat } from './maplibre';
+import { warmMapImageCache } from './offline';
+
+/**
+ * Phase 2.1 Track 1b: the MapLibre map shell. Same behaviour as the old DOM/SVG map (pins, routes,
+ * hover and lock, drag-to-move, per-world camera, 1–4× zoom), drawn on game world coordinates
+ * through `MAP_CALIBRATION`.
+ *
+ * - Non-geographic projection: world → mercator unit square (`@satisfactories/geo`) →
+ *   `MercatorCoordinate.toLngLat()`. The map image is an `image` source on the same corners.
+ *   No rotation or pitch.
+ * - Offline-safe: no remote style, tiles or glyphs (no `symbol` layers). Pins are DOM markers.
+ * - D-P2a: pins stay stored as percent. They are converted at render time; a drag converts back to
+ *   percent and goes through the existing `movePin` (a `legacyMutation`).
+ *
+ * Loaded lazily from `MapScreen`, so MapLibre is not in the startup bundle.
+ */
+
+const cal = MAP_CALIBRATION;
+const IMAGE_RECT = imageUnitRect(cal);
+const lngLatOfPercent = (p: PercentPoint) => percentToLngLat(cal, p, toLngLat);
+
+const EMPTY_ROUTES = { type: 'FeatureCollection' as const, features: [] };
+
+/**
+ * Route widths in screen px. The old SVG used `vector-effect: non-scaling-stroke` (0.5 / 0.78 px,
+ * hover 0.8 / 1.05), so lines stay hairline at every zoom; these are a touch wider because
+ * MapLibre's antialiasing renders sub-pixel lines fainter than the browser's SVG did.
+ */
+const ROUTE_WIDTH = { base: 0.8, baseHover: 1.2, flow: 1.25, flowHover: 1.6 };
+/** The old hit stroke was 2.6 % of the image side. */
+const ROUTE_HIT_FRACTION = 0.026;
+/** Flow dashes, in units of the flow line's width: the old 2 px dash, 4 px gap at width 1.25. */
+const FLOW_DASH = 1.6;
+const FLOW_GAP = 3.2;
+const FLOW_STEPS = 8;
+const FLOW_STEP_MS = 45;
+const DASH_STEPS = flowDashSteps(FLOW_DASH, FLOW_GAP, FLOW_STEPS);
+
+const ZOOM_ANIM_MS = 140;
+const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
+
+export interface MapCanvasProps {
+  cameras: Map<string, MapCamera>;
+  worldId: string;
+  visible: Factory[];
+  connections: RouteSource[];
+  facById: Record<string, Factory>;
+  hoverPin: string | null;
+  hoverRoute: string | null;
+  lockedPinId: string | null;
+  setHoverPin: (id: string | null) => void;
+  setHoverRoute: (key: string | null) => void;
+  /** A press on a pin that did not move it: lock it, or open it if already locked. */
+  onPinTap: (id: string) => void;
+  /** Double-click on a pin. */
+  onPinOpen: (id: string) => void;
+  /** A pin was dragged: new position in stored percent (already clamped). */
+  onPinMove: (id: string, x: number, y: number) => void;
+  onPinDragStart: () => void;
+  onClearLock: () => void;
+  openCreateFactory: () => void;
+}
+
+function pt(e: MouseEvent | TouchEvent) {
+  const t = (e as TouchEvent).touches?.[0] ?? (e as TouchEvent).changedTouches?.[0];
+  if (t) return { x: t.clientX, y: t.clientY };
+  const me = e as MouseEvent;
+  return { x: me.clientX, y: me.clientY };
+}
+
+/** Screen-px width, wider for the hovered route. */
+function hoverWidth(w: number, hoverKey?: string | null, wHover?: number): ExpressionSpecification | number {
+  return hoverKey && wHover !== undefined ? (['case', ['==', ['get', 'key'], hoverKey], wHover, w] as ExpressionSpecification) : w;
+}
+
+/** Width that scales with the relative zoom (×1 at fit, ×4 at 4×): the route hit area, which the old SVG scaled with the map. */
+function zoomScaled(zFit: number, w: number): ExpressionSpecification {
+  return ['interpolate', ['exponential', 2], ['zoom'], zFit, w, zFit + 2, w * 4] as ExpressionSpecification;
+}
+
+/** The old radial vignette over the image, as a small image that moves with the map. */
+function vignetteDataUrl(): string {
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+  if (!ctx) return 'data:,';
+  // `radial-gradient(circle at 50% 45%, transparent 55%, rgba(11,12,15,.72))`: farthest-corner radius.
+  const cx = size * 0.5;
+  const cy = size * 0.45;
+  const r = Math.hypot(size * 0.5, size * 0.55);
+  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+  g.addColorStop(0, 'rgba(11,12,15,0)');
+  g.addColorStop(0.55, 'rgba(11,12,15,0)');
+  g.addColorStop(1, 'rgba(11,12,15,0.72)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  return c.toDataURL('image/png');
+}
+
+function buildStyle(zFit: number, viewMin: number): StyleSpecification {
+  const coordinates = imageCornersMercatorUnit(cal).map(toLngLat) as [
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+  ];
+  const layers: LayerSpecification[] = [
+    {
+      id: 'map-image',
+      type: 'raster',
+      source: 'map-image',
+      // The old CSS filter: saturate(.78) brightness(.62) contrast(1.04).
+      paint: { 'raster-saturation': -0.22, 'raster-brightness-max': 0.62, 'raster-contrast': 0.04, 'raster-fade-duration': 0 },
+    },
+    { id: 'map-vignette', type: 'raster', source: 'map-vignette', paint: { 'raster-fade-duration': 0 } },
+    {
+      id: 'routes-base',
+      type: 'line',
+      source: 'routes',
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': ['get', 'color'], 'line-width': ROUTE_WIDTH.base, 'line-opacity': 0.92 },
+    },
+    {
+      id: 'routes-flow',
+      type: 'line',
+      source: 'routes',
+      layout: { 'line-cap': 'butt', 'line-join': 'round' },
+      paint: {
+        'line-color': ['get', 'color'],
+        'line-width': ROUTE_WIDTH.flow,
+        'line-opacity': 0.95,
+        'line-dasharray': DASH_STEPS[0],
+      },
+    },
+    {
+      id: 'routes-hit',
+      type: 'line',
+      source: 'routes',
+      layout: { 'line-cap': 'round' },
+      paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': zoomScaled(zFit, ROUTE_HIT_FRACTION * viewMin) },
+    },
+  ];
+  return {
+    version: 8,
+    sources: {
+      'map-image': { type: 'image', url: new URL(MAP_IMAGE_URL, window.location.href).href, coordinates },
+      'map-vignette': { type: 'image', url: vignetteDataUrl(), coordinates },
+      routes: { type: 'geojson', data: EMPTY_ROUTES },
+    },
+    layers,
+  };
+}
+
+const PinBody = memo(function PinBody({
+  factory: f,
+  hovered,
+  locked,
+  dragging,
+  onHover,
+  onOpen,
+}: {
+  factory: Factory;
+  hovered: boolean;
+  locked: boolean;
+  dragging: boolean;
+  onHover: (id: string | null) => void;
+  onOpen: (id: string) => void;
+}) {
+  return (
+    <div
+      onMouseEnter={() => onHover(f.id)}
+      onMouseLeave={() => onHover(null)}
+      onDoubleClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onOpen(f.id);
+      }}
+      style={{ position: 'relative', width: 34, height: 34, cursor: 'pointer' }}
+    >
+      {f.status === 'operational' && (
+        <span
+          style={{
+            position: 'absolute',
+            inset: 0,
+            borderRadius: '50%',
+            background: f.color,
+            animation: dragging ? 'none' : 'scPulse 2.4s ease-out infinite',
+          }}
+        />
+      )}
+      <span
+        style={{
+          position: 'absolute',
+          inset: 0,
+          borderRadius: '50%',
+          background: f.color,
+          border: `2px solid ${locked ? '#fff' : hovered ? '#fff' : 'rgba(255,255,255,.55)'}`,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontFamily: SG,
+          fontWeight: 700,
+          fontSize: 11,
+          color: '#0C0D11',
+          boxShadow: locked
+            ? `0 3px 10px rgba(0,0,0,.5),0 0 0 5px ${f.color}88,0 0 0 8px rgba(255,255,255,.22)`
+            : `0 3px 10px rgba(0,0,0,.5),0 0 0 ${hovered ? '4px' : '0px'} ${f.color}44`,
+          transform: `scale(${locked ? 1.14 : hovered ? 1.12 : 1})`,
+          transition: dragging ? 'none' : 'transform .12s',
+        }}
+      >
+        {initials(f.name)}
+      </span>
+    </div>
+  );
+});
+
+interface PinMarkerProps {
+  map: MapLibreMap;
+  factory: Factory;
+  hovered: boolean;
+  locked: boolean;
+  dragging: boolean;
+  markers: MutableRefObject<Map<string, Marker>>;
+  onPress: MutableRefObject<(e: MouseEvent | TouchEvent, id: string) => void>;
+  onHover: (id: string | null) => void;
+  onOpen: (id: string) => void;
+}
+
+/** One factory pin: a MapLibre DOM marker whose content is rendered by React through a portal. */
+const PinMarker = memo(function PinMarker({ map, factory: f, hovered, locked, dragging, markers, onPress, onHover, onOpen }: PinMarkerProps) {
+  const [el] = useState(() => {
+    const d = document.createElement('div');
+    d.setAttribute('data-map-pin', '');
+    d.setAttribute('data-pin-id', f.id);
+    return d;
+  });
+  const id = f.id;
+
+  useLayoutEffect(() => {
+    const marker = new Marker({ element: el, anchor: 'center' }).setLngLat(lngLatOfPercent(f)).addTo(map);
+    markers.current.set(id, marker);
+    // Native listeners: the press must stop before MapLibre's own mousedown on the container starts a pan.
+    const press = (e: MouseEvent | TouchEvent) => onPress.current(e, id);
+    el.addEventListener('mousedown', press);
+    el.addEventListener('touchstart', press, { passive: false });
+    return () => {
+      el.removeEventListener('mousedown', press);
+      el.removeEventListener('touchstart', press);
+      marker.remove();
+      if (markers.current.get(id) === marker) markers.current.delete(id);
+    };
+    // Position updates are the next effect's job.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, el, id, markers, onPress]);
+
+  useLayoutEffect(() => {
+    if (!dragging) markers.current.get(id)?.setLngLat(lngLatOfPercent({ x: f.x, y: f.y }));
+  }, [f.x, f.y, dragging, id, markers]);
+
+  const active = hovered || locked;
+  el.style.zIndex = active || dragging ? '30' : '22';
+
+  return createPortal(
+    <PinBody factory={f} hovered={hovered} locked={locked} dragging={dragging} onHover={onHover} onOpen={onOpen} />,
+    el,
+  );
+});
+
+const ctlButton: CSSProperties = {
+  width: 32,
+  height: 30,
+  background: 'transparent',
+  border: 'none',
+  color: '#C2C8D2',
+  fontSize: 17,
+  cursor: 'pointer',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+};
+
+function ZoomControls({
+  rel,
+  onStep,
+  onReset,
+}: {
+  rel: number;
+  onStep: (delta: number) => void;
+  onReset: () => void;
+}) {
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        right: 14,
+        top: 14,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 1,
+        background: 'rgba(12,13,17,.85)',
+        border: '1px solid #20242D',
+        borderRadius: 9,
+        overflow: 'hidden',
+        backdropFilter: 'blur(6px)',
+        zIndex: 38,
+      }}
+    >
+      <button data-testid="map-zoom-in" onClick={() => onStep(ZOOM_STEP)} style={ctlButton}>
+        ＋
+      </button>
+      <div
+        data-testid="map-zoom-level"
+        style={{ fontFamily: MONO, fontSize: 9.5, color: '#8A909A', textAlign: 'center', padding: '1px 0', borderTop: '1px solid #20242D', borderBottom: '1px solid #20242D' }}
+      >
+        {Math.round(rel * 100)}%
+      </div>
+      <button data-testid="map-zoom-out" onClick={() => onStep(-ZOOM_STEP)} style={ctlButton}>
+        −
+      </button>
+      <button
+        data-testid="map-zoom-reset"
+        onClick={onReset}
+        title="Reset"
+        style={{ ...ctlButton, height: 26, borderTop: '1px solid #20242D', color: '#727A85', fontSize: 12 }}
+      >
+        ⤢
+      </button>
+    </div>
+  );
+}
+
+export default function MapCanvas(props: MapCanvasProps) {
+  const {
+    cameras,
+    worldId,
+    visible,
+    connections,
+    facById,
+    hoverPin,
+    hoverRoute,
+    lockedPinId,
+    setHoverPin,
+    setHoverRoute,
+    onPinTap,
+    onPinOpen,
+    onPinMove,
+    onPinDragStart,
+    onClearLock,
+    openCreateFactory,
+  } = props;
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [map, setMap] = useState<MapLibreMap | null>(null);
+  const [styleReady, setStyleReady] = useState(false);
+  const [rel, setRel] = useState(() => cameras.get(worldId)?.zoom ?? 1);
+  const [draggingPinId, setDraggingPinId] = useState<string | null>(null);
+  const [zFit, setZFit] = useState(0);
+  const [viewMin, setViewMin] = useState(0);
+
+  const relRef = useRef(rel);
+  const zFitRef = useRef(0);
+  const blockInteractionRef = useRef(false);
+  const gesturingRef = useRef(false);
+  const hoverRouteRef = useRef<string | null>(null);
+  const markers = useRef(new Map<string, Marker>());
+
+  // Latest props for long-lived MapLibre handlers.
+  const latest = useRef(props);
+  latest.current = props;
+
+  // ---- Map lifecycle -------------------------------------------------------------------------
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const view = () => ({ w: container.clientWidth, h: container.clientHeight });
+    const { w, h } = view();
+    const z0 = fitZoom(IMAGE_RECT, w, h);
+    zFitRef.current = z0;
+    const saved = cameras.get(worldId) ?? defaultCamera(IMAGE_RECT);
+    relRef.current = clampRel(saved.zoom);
+
+    const m = new MapLibreMap({
+      container,
+      style: buildStyle(z0, Math.min(w, h)),
+      center: toLngLat(saved),
+      zoom: relToZoom(relRef.current, z0),
+      minZoom: Math.max(-2, z0),
+      maxZoom: relToZoom(4, z0),
+      renderWorldCopies: false,
+      attributionControl: false,
+      dragRotate: false,
+      pitchWithRotate: false,
+      touchPitch: false,
+      doubleClickZoom: false,
+      boxZoom: false,
+      keyboard: false,
+      maxPitch: 0,
+      fadeDuration: 0,
+      // Today's clamp: 1–4× of fit, image edges never inside the view (centred when smaller).
+      transformConstrain: (lngLat, zoom) => {
+        const { w: vw, h: vh } = view();
+        const c = constrainView(IMAGE_RECT, vw, vh, fromLngLat(lngLat), zoom);
+        const [lng, lat] = toLngLat(c);
+        return { center: new LngLat(lng, lat), zoom: c.zoom };
+      },
+    });
+    m.touchZoomRotate.disableRotation();
+    // One mouse-wheel notch (deltaY 120) zoomed ×1.16 before; MapLibre's scale per notch is
+    // 2 / (1 + e^(−120·rate)), which is 1.16 at this rate. Trackpads keep MapLibre's own feel.
+    m.scrollZoom.setWheelZoomRate(1 / 372);
+
+    const syncZoom = () => {
+      relRef.current = clampRel(zoomToRel(m.getZoom(), zFitRef.current));
+      setRel(relRef.current);
+      container.dataset.zoomed = relRef.current > 1.001 ? 'true' : 'false';
+    };
+    const onResize = () => {
+      const { w: vw, h: vh } = view();
+      const zf = fitZoom(IMAGE_RECT, vw, vh);
+      if (Math.abs(zf - zFitRef.current) < 1e-9) return;
+      const lo = Math.max(-2, zf);
+      const hi = relToZoom(4, zf);
+      // Keep min ≤ max at every step.
+      if (zf > zFitRef.current) m.setMaxZoom(hi).setMinZoom(lo);
+      else m.setMinZoom(lo).setMaxZoom(hi);
+      zFitRef.current = zf;
+      setZFit(zf);
+      setViewMin(Math.min(vw, vh));
+      m.jumpTo({ zoom: relToZoom(relRef.current, zf), center: m.getCenter() });
+    };
+    m.on('zoom', syncZoom);
+    m.on('resize', onResize);
+    m.on('movestart', () => {
+      gesturingRef.current = true;
+    });
+    m.on('moveend', () => {
+      gesturingRef.current = false;
+    });
+    m.once('style.load', () => setStyleReady(true));
+    m.on('sourcedata', (e) => {
+      if (e.sourceId === 'map-image' && e.isSourceLoaded) container.dataset.mapImage = 'loaded';
+    });
+    container.dataset.zoomed = relRef.current > 1.001 ? 'true' : 'false';
+
+    setZFit(z0);
+    setViewMin(Math.min(w, h));
+    setMap(m);
+    warmMapImageCache(MAP_IMAGE_URL);
+
+    return () => {
+      // Read the live camera so navigating away mid-gesture keeps the painted view, as before.
+      const c = fromLngLat(m.getCenter());
+      cameras.set(worldId, { zoom: relRef.current, u: c.u, v: c.v });
+      m.remove();
+      setMap(null);
+      setStyleReady(false);
+    };
+  }, [cameras, worldId]);
+
+  // ---- Route hover and background click ------------------------------------------------------
+  useEffect(() => {
+    if (!map) return;
+    const canvas = map.getCanvas();
+    const setRoute = (key: string | null) => {
+      if (hoverRouteRef.current === key) return;
+      hoverRouteRef.current = key;
+      canvas.style.cursor = key ? 'pointer' : '';
+      latest.current.setHoverRoute(key);
+    };
+    const onMove = (e: { features?: { properties: Record<string, unknown> }[] }) => {
+      const key = e.features?.[0]?.properties.key;
+      setRoute(typeof key === 'string' ? key : null);
+    };
+    const onLeave = () => setRoute(null);
+    const onClick = (e: { originalEvent: MouseEvent; point: { x: number; y: number } }) => {
+      const t = e.originalEvent.target as HTMLElement | null;
+      if (t?.closest?.('[data-map-pin]')) return;
+      if (map.getLayer('routes-hit') && map.queryRenderedFeatures([e.point.x, e.point.y], { layers: ['routes-hit'] }).length) return;
+      latest.current.onClearLock();
+    };
+    map.on('mousemove', 'routes-hit', onMove);
+    map.on('mouseleave', 'routes-hit', onLeave);
+    map.on('click', onClick);
+    return () => {
+      map.off('mousemove', 'routes-hit', onMove);
+      map.off('mouseleave', 'routes-hit', onLeave);
+      map.off('click', onClick);
+    };
+  }, [map]);
+
+  // ---- Route data, widths, hover -------------------------------------------------------------
+  const routeInputs = useRef({ connections, facById });
+  routeInputs.current = { connections, facById };
+
+  const pushRoutes = useCallback(
+    (overrides?: Record<string, PercentPoint>) => {
+      const src = map?.getSource('routes') as GeoJSONSource | undefined;
+      if (!src) return;
+      const { connections: cs, facById: fb } = routeInputs.current;
+      src.setData(buildRouteFeatures(cs, fb, cal, toLngLat, overrides));
+    },
+    [map],
+  );
+
+  useEffect(() => {
+    if (!styleReady || draggingPinId) return;
+    pushRoutes();
+  }, [styleReady, connections, facById, draggingPinId, pushRoutes]);
+
+  useEffect(() => {
+    if (!map || !styleReady) return;
+    map.setPaintProperty('routes-base', 'line-width', hoverWidth(ROUTE_WIDTH.base, hoverRoute, ROUTE_WIDTH.baseHover));
+    map.setPaintProperty('routes-base', 'line-opacity', hoverRoute ? ['case', ['==', ['get', 'key'], hoverRoute], 1, 0.92] : 0.92);
+    map.setPaintProperty('routes-flow', 'line-width', hoverWidth(ROUTE_WIDTH.flow, hoverRoute, ROUTE_WIDTH.flowHover));
+    map.setPaintProperty('routes-hit', 'line-width', zoomScaled(zFit, ROUTE_HIT_FRACTION * viewMin));
+  }, [map, styleReady, zFit, viewMin, hoverRoute]);
+
+  // The old `scFlow` dash animation, paused while the camera moves (as before) and while there are no routes.
+  const hasRoutes = connections.length > 0;
+  useEffect(() => {
+    if (!map || !styleReady || !hasRoutes) return;
+    let raf = 0;
+    let last = -1;
+    const start = performance.now();
+    const frame = (now: number) => {
+      raf = requestAnimationFrame(frame);
+      if (gesturingRef.current) return;
+      const step = Math.floor((now - start) / FLOW_STEP_MS) % FLOW_STEPS;
+      if (step === last) return;
+      last = step;
+      map.setPaintProperty('routes-flow', 'line-dasharray', DASH_STEPS[step]);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [map, styleReady, hasRoutes]);
+
+  // ---- Pins: hover, press, drag --------------------------------------------------------------
+  const onPinHover = useCallback(
+    (id: string | null) => {
+      if (blockInteractionRef.current) return;
+      setHoverPin(id);
+    },
+    [setHoverPin],
+  );
+
+  const onPress = useRef<(e: MouseEvent | TouchEvent, id: string) => void>(() => {});
+  onPress.current = (e, id) => {
+    if (!map || !containerRef.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const container = containerRef.current;
+    const f = facById[id];
+    const p0 = pt(e);
+    const drag = { id, moved: false, pos: { x: f?.x ?? 50, y: f?.y ?? 50 } };
+    let raf = 0;
+    blockInteractionRef.current = true;
+    setDraggingPinId(id);
+    onPinDragStart();
+
+    const move = (ev: MouseEvent | TouchEvent) => {
+      if (ev.cancelable) ev.preventDefault();
+      const p = pt(ev);
+      if (Math.abs(p.x - p0.x) + Math.abs(p.y - p0.y) > 3) drag.moved = true;
+      const r = container.getBoundingClientRect();
+      const lngLat = map.unproject([p.x - r.left - container.clientLeft, p.y - r.top - container.clientTop]);
+      drag.pos = clampPinPercent(mercatorUnitToPercent(cal, fromLngLat(lngLat)));
+      markers.current.get(id)?.setLngLat(lngLatOfPercent(drag.pos));
+      if (!raf) {
+        raf = requestAnimationFrame(() => {
+          raf = 0;
+          pushRoutes({ [id]: drag.pos });
+        });
+      }
+    };
+
+    const finish = () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', finish);
+      window.removeEventListener('touchmove', move);
+      window.removeEventListener('touchend', finish);
+      window.removeEventListener('touchcancel', finish);
+      cancelAnimationFrame(raf);
+      blockInteractionRef.current = false;
+      setDraggingPinId(null);
+      if (drag.moved) latest.current.onPinMove(id, drag.pos.x, drag.pos.y);
+      else latest.current.onPinTap(id);
+    };
+
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', finish);
+    window.addEventListener('touchmove', move, { passive: false });
+    window.addEventListener('touchend', finish);
+    window.addEventListener('touchcancel', finish);
+  };
+
+  // ---- Zoom buttons --------------------------------------------------------------------------
+  const stepZoom = useCallback(
+    (delta: number) => {
+      if (!map) return;
+      const target = clampRel(relRef.current + delta);
+      map.easeTo({ zoom: relToZoom(target, zFitRef.current), duration: ZOOM_ANIM_MS, easing: easeOutCubic });
+    },
+    [map],
+  );
+  const resetCamera = useCallback(() => {
+    if (!map) return;
+    const c = defaultCamera(IMAGE_RECT);
+    map.easeTo({ center: toLngLat(c), zoom: relToZoom(1, zFitRef.current), duration: ZOOM_ANIM_MS, easing: easeOutCubic });
+  }, [map]);
+
+  return (
+    <>
+      <div
+        ref={containerRef}
+        data-map-canvas=""
+        data-testid="map-canvas"
+        style={{
+          position: 'absolute',
+          inset: 0,
+          borderRadius: 12,
+          overflow: 'hidden',
+          border: '1px solid #1C2027',
+          touchAction: 'none',
+        }}
+      />
+      {map &&
+        visible.map((f) => (
+          <PinMarker
+            key={f.id}
+            map={map}
+            factory={f}
+            hovered={hoverPin === f.id}
+            locked={lockedPinId === f.id}
+            dragging={draggingPinId === f.id}
+            markers={markers}
+            onPress={onPress}
+            onHover={onPinHover}
+            onOpen={onPinOpen}
+          />
+        ))}
+      <ZoomControls rel={rel} onStep={stepZoom} onReset={resetCamera} />
+      <button
+        onClick={openCreateFactory}
+        style={{
+          position: 'absolute',
+          right: 16,
+          bottom: 14,
+          background: '#F5882E',
+          color: '#120A03',
+          border: 'none',
+          borderRadius: 9,
+          padding: '10px 15px',
+          fontWeight: 600,
+          cursor: 'pointer',
+          boxShadow: '0 6px 18px rgba(245,136,46,.32)',
+        }}
+      >
+        ＋ Factory
+      </button>
+    </>
+  );
+}

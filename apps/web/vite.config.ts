@@ -70,9 +70,27 @@ export default defineConfig({
       workbox: {
         navigateFallback: '/index.html',
         // wasm so the snapshot store's SQLite works offline (sqlite3.wasm is ~835 KiB, under the 2 MiB default limit).
-        globPatterns: ['**/*.{js,css,html,ico,png,woff2,wasm}'],
+        // mjs: MapLibre's worker, shipped as an asset (src/map/maplibre.ts).
+        globPatterns: ['**/*.{js,mjs,css,html,ico,png,woff2,wasm}'],
         // sqlite-wasm's Worker1 API and OPFS async proxy: emitted by the bundler, never loaded (we use opfs-sahpool in our own worker).
         globIgnores: ['**/sqlite3-worker1-bundler-friendly*', '**/sqlite3-opfs-async-proxy*'],
+        // Phase 2.1: the map image (about 6 MB, public/assets/map.*) is too big to precache. It is cached on
+        // first use instead, so the map works offline after one online load. A new image gets a new file name
+        // (and a new calibration imageId), so CacheFirst never serves a stale one.
+        runtimeCaching: [
+          {
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/assets\/map\.[^/]+$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'map-image-v1',
+              expiration: { maxEntries: 4 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+        ],
+        // Take control on first install so that first visit's map image is cached (src/map/offline.ts). Updates
+        // still wait for the prompt: a waiting worker only activates (and claims) after the user picks Reload.
+        clientsClaim: true,
       },
     }),
   ],

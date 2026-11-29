@@ -1,5 +1,5 @@
 import { lazy, Suspense, useRef } from 'react';
-import type { MapCamera } from './components/screens/useMapCamera';
+import type { MapCamera } from './map/camera';
 import { DecisionsBanner } from './components/DecisionsBanner';
 import { Header } from './components/Header';
 import { NavRail } from './components/NavRail';
