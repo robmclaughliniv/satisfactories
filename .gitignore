@@ -137,3 +137,9 @@ dist
 # Playwright
 test-results/
 playwright-report/
+
+# Step 6 save fixtures: never commit whole saves (pnpm fixtures:fetch downloads them)
+fixtures/**/*.sav
+fixtures/**/*.part
+# Rob's own saves and their reports
+fixtures/local/
