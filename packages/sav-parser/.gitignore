@@ -1,0 +1,2 @@
+# Whole saves never get committed; only header excerpts in test-data/*.header.bin.
+*.sav
