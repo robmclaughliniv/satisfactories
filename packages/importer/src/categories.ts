@@ -16,6 +16,9 @@ const REFERENCE_CATEGORY: Record<ReferenceBuilding['category'], BuildableCategor
  * Class-prefix fallback (handoff §2), tested in order against the short class with its `Build_`
  * prefix removed (case-insensitive, so modded `build_Beltmk7_C` matches too).
  */
+/** Non-factory buildings whose names start like a logistics prefix; checked before `PREFIX_RULES`. */
+const OTHER_BEFORE_PREFIX = /^(ConveyorMonitor|PipelineFlowIndicator)/i;
+
 const PREFIX_RULES: [RegExp, BuildableCategory][] = [
   // stations before logistics so `TrainDockingStation` doesn't hit a broader rule
   [/^(TrainStation|TrainDockingStation|TrainPlatform|TruckStation|DroneStation)/i, 'station'],
@@ -56,6 +59,7 @@ export function categorize(
   const ref = getBuilding(classShort);
   if (ref) return { category: REFERENCE_CATEGORY[ref.category], source: 'reference' };
   const bare = classShort.replace(/^build_/i, '');
+  if (OTHER_BEFORE_PREFIX.test(bare)) return { category: 'other', source: 'known_other' };
   for (const [re, category] of PREFIX_RULES) if (re.test(bare)) return { category, source: 'prefix' };
   if (KNOWN_OTHER.test(bare)) return { category: 'other', source: 'known_other' };
   return { category: 'other', source: 'unresolved' };

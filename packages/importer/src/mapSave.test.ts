@@ -164,6 +164,8 @@ describe('buildable', () => {
       entity('/Game/FactoryGame/Buildable/Factory/MinerMK1/Build_MinerMk1.Build_MinerMk1_C', 'Build_MinerMk1_C_1'),
       entity('/Game/FactoryGame/Buildable/Building/Foundation/Build_Foundation_8x4_01.Build_Foundation_8x4_01_C', 'Build_Foundation_8x4_01_C_1'),
       entity('/Game/FactoryGame/Buildable/Factory/HubTerminal/Build_HubTerminal.Build_HubTerminal_C', 'Build_HubTerminal_C_1'),
+      entity('/Game/FactoryGame/Buildable/Factory/ConveyorMonitor/Build_ConveyorMonitor.Build_ConveyorMonitor_C', 'Build_ConveyorMonitor_C_1'),
+      entity('/Game/FactoryGame/Buildable/Factory/PipelineFlowIndicator/Build_PipelineFlowIndicator.Build_PipelineFlowIndicator_C', 'Build_PipelineFlowIndicator_C_1'),
       // modded, from 265.sav
       entity('/SS_Mod/Builders/WireFence/Build_WireFence_Wall_8x2.Build_WireFence_Wall_8x2_C', 'Build_WireFence_Wall_8x2_C_1'),
       entity('/SS_Mod/Builders/WireFence/Build_WireFence_Wall_8x2.Build_WireFence_Wall_8x2_C', 'Build_WireFence_Wall_8x2_C_2'),
@@ -182,6 +184,8 @@ describe('buildable', () => {
       Build_MinerMk1_C: 'extractor',
       Build_Foundation_8x4_01_C: 'other',
       Build_HubTerminal_C: 'other',
+      Build_ConveyorMonitor_C: 'other',
+      Build_PipelineFlowIndicator_C: 'other',
       Build_WireFence_Wall_8x2_C: 'other',
       build_Beltmk7_C: 'logistics',
       BP_Tractor_C: 'vehicle',
@@ -192,7 +196,7 @@ describe('buildable', () => {
       total: 2,
     });
     expect(tables.unknown_object!.map((u) => u.reason)).toEqual(['unknown_class', 'unknown_class']);
-    expect(report.categories).toMatchObject({ other: 4, vehicle: 1, storage: 1 });
+    expect(report.categories).toMatchObject({ other: 6, vehicle: 1, storage: 1 });
   });
 
   it('resolves aliased reference buildings (Build_GeneratorIntegratedBiomass_C)', () => {
