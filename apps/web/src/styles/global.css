@@ -262,3 +262,8 @@ select:focus {
 .resource-recipe { display: flex; justify-content: space-between; gap: 6px; margin-top: 7px; color: #9097A1; font-size: 10px; }
 .resource-recipe span { color: #5BCB86; white-space: nowrap; }
 .resource-unpin { background: #251D14; color: #F5A95B; border: 0; padding: 8px; cursor: pointer; font-size: 11px; }
+
+/* Phase 2.1 map: like the old map, no grab cursor until zoomed in (MapLibre always shows one). */
+[data-map-canvas][data-zoomed='false'] .maplibregl-canvas-container.maplibregl-interactive {
+  cursor: default;
+}

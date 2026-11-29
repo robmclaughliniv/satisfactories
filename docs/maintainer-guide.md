@@ -11,7 +11,7 @@ and save compatibility.
 | App and persistence | `apps/web/src/App.tsx` mounts screens and shared modals. `apps/web/src/state/store.tsx` handles navigation, active-world changes, and browser storage. |
 | Factory editor | `apps/web/src/components/screens/FactoryScreen.tsx` composes `LineEditor.tsx` and `ProductionLineConnections.tsx` under `apps/web/src/components/`. The claim dialog lives in `apps/web/src/components/modals/InputSupplyModal.tsx`. |
 | Production and rollups | Under `apps/web/src/state/`, `lineFeeds.ts` calculates effective line rates and deliveries, `inputSupply.ts` validates claims, and `derive.ts` computes aggregates and world rollups. |
-| Logistics and map | `packages/model` holds pure logistics helpers; `apps/web/src/model/shipments.ts` combines them with line feeds. `apps/web/src/state/flows.ts` and map connection builders in `@satisfactories/model` assemble sidebar and map data (shipments passed in). `apps/web/src/components/screens/MapScreen.tsx` and its sibling `useMapCamera.ts` handle map interactions. `apps/web/src/components/SplitLayout.tsx` and `apps/web/src/styles/global.css` handle shared layout. |
+| Logistics and map | `packages/model` holds pure logistics helpers; `apps/web/src/model/shipments.ts` combines them with line feeds. `apps/web/src/state/flows.ts` and map connection builders in `@satisfactories/model` assemble sidebar and map data (shipments passed in). `apps/web/src/components/screens/MapScreen.tsx` owns map filters, selection and the sidebar; the map itself is MapLibre GL in `apps/web/src/map/` (`MapCanvas.tsx`, lazy-loaded with MapLibre, plus pure `camera.ts` and `geojson.ts` with unit tests). Pins stay stored as percent of the image (D-P2a) and convert through `@satisfactories/geo` at render time; `map/calibration.ts` names the one calibration the app uses. `apps/web/src/components/SplitLayout.tsx` and `apps/web/src/styles/global.css` handle shared layout. |
 | Saves and sample worlds | `@satisfactories/model` defines persisted schemas, migrations, baselines, and backup envelopes. `apps/web/src/model/backup.ts` handles browser file I/O. Worlds initialize from templates in `apps/web/src/data/templates/`. |
 | Save fixtures | `fixtures/manifest.json` pins the upstream test saves that `pnpm fixtures:fetch` downloads; `fixtures/golden/` holds their committed count reports. `@satisfactories/fixtures` finds the files and runs the golden suite. See `fixtures/README.md`. |
 | Game reference | `apps/web/src/data/satisfactory-game-data.json` and `apps/web/src/data/gameData.ts` supply `apps/web/src/components/screens/ReferenceScreen.tsx`. Worlds persist recipe IDs. |
@@ -38,7 +38,10 @@ browser for interaction and layout checks.
    and the committed deliveries return. For save changes, reload the browser and
    round-trip a JSON backup in the disposable profile.
 4. For map and layout changes, check pin placement and route alignment after
-   pan and zoom, sidebar resizing, and mobile stacking. For game data changes,
+   pan and zoom, sidebar resizing, and mobile stacking (pinch zoom and pan, no
+   rotation). `pnpm test:e2e` checks pin positions, a dragged pin surviving a
+   reload, and the map loading offline. The map image is cached at runtime by
+   name (`/assets/map.*`, CacheFirst), so a new image needs a new file name. For game data changes,
    check alternate recipes and recipes with multiple outputs.
 
 For resource UI changes, open **Resources**, click an item to pin its sidebar,
