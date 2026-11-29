@@ -48,6 +48,11 @@ key; they are small and get finalized after spike round 2.
 A store that holds schema v1 files recreates them on open (`schemaReset`), as for any version
 mismatch.
 
+Schema v3 (Step 6, D-6d) adds `component.connection_state` (`connected` / `unconnected` /
+`partial` on belt and pipe ports, `NULL` otherwise). v2 stores recreate on open the same way.
+`SnapshotTables`, `SnapshotTableName` and `SnapshotInput` now live in `@satisfactories/model`
+and are re-exported from here unchanged.
+
 ## Lifecycle
 
 - `createSnapshotStore()` is free. The worker, the WASM module and the OPFS pool start on the

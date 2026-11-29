@@ -26,6 +26,22 @@ This package must **not** import from `apps/web`, React, browser APIs (`document
 - Export envelope `buildExport` / `parseExport` + gzip codec interface
 - Pure `v10ToDecisionsV1` (wired in app Step 5)
 
+### Step 6 import contracts (Track 0)
+
+Types and Zod schemas only, in [`src/import/`](src/import/). No implementation lives here.
+
+- `SaveHeader` (+ `SaveHeaderSchema`): the header `readHeader` returns
+- `SaveReader<TSave>`, `ParsedSave<TSave>`, `ParseWarnings`, `ParseProgress`: what `@satisfactories/sav-parser` implements. It does not import this package, so it matches the shape structurally; callers check it with `satisfies SaveReader<RawSave>`
+- `MapSave<TSave, TReference>`, `MapSaveOptions`, `MapSaveResult`: what `@satisfactories/importer` implements
+- `ImportReport`, `ImportProgress`, `ImportTimings`, `ImportError`, `ImportResult` (`imported` / `unchanged` / `failed`), `ImportSave`: what the snapshot-store worker returns and the UI renders
+- `SnapshotTables`, `SnapshotTableName`, `SnapshotInput`: moved here from `@satisfactories/snapshot-store` (which re-exports them) so the importer can build rows without depending on the store
+
+Only Track 0 changes these. A parallel track that needs a contract change asks for a follow-up.
+
+### Snapshot schema v3 (D-6d)
+
+`component.connection_state`: `connected` | `unconnected` | `partial` for `conveyor_port` and `pipe_port` rows, `NULL` for every other kind. Stores holding v2 files recreate on open.
+
 ## PROVISIONAL snapshot tables
 
 Finalize after parser spike round 2:

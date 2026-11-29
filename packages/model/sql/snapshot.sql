@@ -1,10 +1,13 @@
--- Snapshot schema v2. Zod row schemas in src/snapshot/tables.ts must match columns (parity test).
+-- Snapshot schema v3. Zod row schemas in src/snapshot/tables.ts must match columns (parity test).
 --
 -- v2 (Step 4c): buildable and component rows carry an integer `id` (the rowid), assigned by
 -- whoever builds the snapshot, unique within one snapshot. Every column that points at a
 -- buildable or a component stores that id instead of the object's path. Each row's own path
 -- stays in `key`: it is what stays stable from one save to the next, so decisions and diffs
 -- match on `key`, never on `id`.
+--
+-- v3 (Step 6, D-6d): component.connection_state says whether a conveyor or pipe port's
+-- `mConnectedComponent` resolved. NULL for components that are not belt or pipe ports.
 
 CREATE TABLE IF NOT EXISTS meta (
   key TEXT PRIMARY KEY NOT NULL,
@@ -96,7 +99,11 @@ CREATE TABLE IF NOT EXISTS component (
   kind TEXT NOT NULL CHECK (
     kind IN ('conveyor_port', 'pipe_port', 'inventory', 'potential', 'power', 'other')
   ),
-  port_name TEXT NOT NULL
+  port_name TEXT NOT NULL,
+  -- conveyor_port / pipe_port only; NULL for every other kind
+  connection_state TEXT CHECK (
+    connection_state IS NULL OR connection_state IN ('connected', 'unconnected', 'partial')
+  )
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_component_snapshot_key ON component (snapshot_id, key);

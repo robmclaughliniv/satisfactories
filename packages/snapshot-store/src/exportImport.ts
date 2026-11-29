@@ -1,4 +1,4 @@
-import type { SnapshotRow } from '@satisfactories/model';
+import { upgradeSnapshotTableRows, type SnapshotRow } from '@satisfactories/model';
 import type { SnapshotTables } from './types';
 
 /**
@@ -69,7 +69,9 @@ export async function importSnapshotTables(
   await store.deleteWorld(saveIdentifier);
   await store.open(saveIdentifier);
   try {
-    await store.writeSnapshot({ ...data.snapshot, status: 'current' }, data.tables as SnapshotTables, { validate: true });
+    // Exports from older snapshot schemas (e.g. v2 component rows with no connection_state) are upgraded first.
+    const tables = upgradeSnapshotTableRows(data.tables) as SnapshotTables;
+    await store.writeSnapshot({ ...data.snapshot, status: 'current' }, tables, { validate: true });
   } catch (err) {
     await store.deleteWorld(saveIdentifier);
     if (backup) {

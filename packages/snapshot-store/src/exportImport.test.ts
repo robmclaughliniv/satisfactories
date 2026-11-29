@@ -46,6 +46,18 @@ describe('exportSnapshotTables / importSnapshotTables', () => {
     expect(again?.tables).toEqual(exported?.tables);
   });
 
+  it('restores an export written before schema v3 (component rows without connection_state)', async () => {
+    const e = memoryEngine();
+    const s = generateSyntheticSnapshot({ saveIdentifier: 'old', preset: 'small' });
+    const v2Components = s.tables.component!.map(({ connection_state: _drop, ...row }) => row);
+    const v2Export = JSON.parse(JSON.stringify({ snapshot: s.snapshot, tables: { ...s.tables, component: v2Components } }));
+    await importSnapshotTables(e, 'old', v2Export);
+    await e.open('old');
+    const rows = await e.snapshotTableRows(s.snapshot.id);
+    expect(rows.component).toHaveLength(v2Components.length);
+    expect(rows.component.every((c) => (c as { connection_state: unknown }).connection_state === null)).toBe(true);
+  });
+
   it('import with null deletes the world snapshot DB', async () => {
     const e = memoryEngine();
     const s = generateSyntheticSnapshot({ saveIdentifier: 'gone', preset: 'small' });

@@ -149,6 +149,16 @@ export const ComponentKindSchema = z.enum([
   'other',
 ]);
 
+/**
+ * Whether a belt or pipe port is hooked up (D-6d, snapshot schema v3):
+ * - `connected`: its `mConnectedComponent` resolves to another component in the save.
+ * - `partial`: no resolved connection, and the component had trailing data, so the save may
+ *   hold a connection the parser could not read.
+ * - `unconnected`: no connection, and the component parsed cleanly.
+ */
+export const ConnectionStateSchema = z.enum(['connected', 'unconnected', 'partial']);
+export type ConnectionState = z.infer<typeof ConnectionStateSchema>;
+
 export const ComponentRowSchema = z.object({
   id: RowIdSchema,
   snapshot_id: z.string(),
@@ -158,6 +168,8 @@ export const ComponentRowSchema = z.object({
   class_short: z.string(),
   kind: ComponentKindSchema,
   port_name: z.string(),
+  /** Set for `conveyor_port` and `pipe_port`; null for every other kind. */
+  connection_state: ConnectionStateSchema.nullable(),
 });
 export type ComponentRow = z.infer<typeof ComponentRowSchema>;
 

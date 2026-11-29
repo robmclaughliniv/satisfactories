@@ -150,6 +150,8 @@ export function generateSyntheticSnapshot(opts: SyntheticOptions): SyntheticSnap
       class_short: kind === 'pipe_port' ? 'FGPipeConnectionComponent' : 'FGFactoryConnectionComponent',
       kind,
       port_name: kind === 'conveyor_port' ? `Output${i % 4}` : `Port${i % 4}`,
+      connection_state:
+        kind === 'conveyor_port' || kind === 'pipe_port' ? (i % 10 === 0 ? 'unconnected' : 'connected') : null,
     };
   }
 

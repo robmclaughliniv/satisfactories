@@ -27,6 +27,10 @@
 > `resource_node.extractor_id`, `station.buildable_id`. Each row keeps its path in `key`, which
 > is what decisions and diffs match on. `packages/model/sql/snapshot.sql` is the source of truth;
 > the column lists below are the v1 design. Since Step 4b each snapshot is its own SQLite file.
+>
+> **Revised 2026-11-28 (Step 6 Track 0, snapshot schema v3, D-6d):** `component` gains
+> `connection_state` (`connected` / `unconnected` / `partial`) on `conveyor_port` and
+> `pipe_port` rows; it is `NULL` for other kinds.
 
 Every table has `snapshot_id`. **Keep the current and previous snapshots** (for diffing on re-import) and delete anything older.
 
@@ -70,7 +74,14 @@ Every table has `snapshot_id`. **Keep the current and previous snapshots** (for 
 
 **`resource_node`**: `snapshot_id`, `key`, `resource_short`, `purity` (`impure`/`normal`/`pure`, game-mode overrides included), `x`, `y`, `z`, `extractor_key` null.
 
-### 1.3 Transport — ⚠️ PROVISIONAL (finalize after spike round 2)
+### 1.3 Transport — ⚠️ PROVISIONAL (finalize against a 1.2 save that has trains, trucks and drones)
+
+**Round 2 findings (2026-11-28):** the 1.2 sample had no transport. Paths confirmed on a **SaveVersion 52** save (they may shift in 1.2's vehicle rework):
+- Timetable: `BP_Train_C.properties.TimeTable` → `FGRailroadTimeTable.properties.mStops` (each stop carries a `DockingRuleSet`) → `timetable_stop` + `rules_json`
+- Platform mode: `properties.mIsInLoadMode` on the docking station → `platform.mode`
+- Drone destination: `FGDroneStationInfo.properties.mPairedStation` → `drone_route`
+- Trucks: `mDockingVehicleStatistics` on the truck station (route data is still unclear) → `vehicle_route_station` stays inferred
+- **Map markers: confirmed on 1.2:** `FGMapManager.properties.mMapMarkers` (name, icon, `Location`) → `map_marker` is now **firm**
 | Table | Columns |
 |---|---|
 | `station` | `snapshot_id`, `key`, `buildable_key`, `type` (`train`/`truck`/`drone`), `name` |
