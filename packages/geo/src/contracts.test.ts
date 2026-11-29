@@ -1,20 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_CALIBRATION as cal,
-  NotImplementedError,
   WIKI_WORLD_BOUNDS as b,
-  fitAffine,
   imageCornersMercatorUnit,
   imageToWorld,
   mercatorUnitToWorld,
-  parseCalibration,
   percentToWorld,
   worldToImage,
   worldToMercatorUnit,
   worldToPercent,
 } from './index';
 
-// Track 0 pins the conventions every track relies on. Track 1a owns the full test suite.
+// Track 0 pins the conventions every track relies on. The full suite is transform.test.ts (Track 1a).
 
 describe('Phase 2.1 geo contracts', () => {
   it('default calibration maps the wiki bounds onto the full image, +y down', () => {
@@ -47,10 +44,5 @@ describe('Phase 2.1 geo contracts', () => {
     const again = worldToMercatorUnit(cal, w);
     expect(again.u).toBeCloseTo(0.4, 12);
     expect(again.v).toBeCloseTo(0.6, 12);
-  });
-
-  it('leaves fitAffine and parseCalibration to Track 1a', () => {
-    expect(() => fitAffine([])).toThrow(NotImplementedError);
-    expect(() => parseCalibration({})).toThrow(NotImplementedError);
   });
 });
