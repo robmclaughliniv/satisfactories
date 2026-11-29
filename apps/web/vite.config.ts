@@ -8,12 +8,19 @@ import { VitePWA } from 'vite-plugin-pwa';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '../..');
 const appVersion = (JSON.parse(readFileSync(path.join(here, 'package.json'), 'utf8')) as { version: string }).version;
+// The Content-Security-Policy CloudFront sends in production (terraform/main.tf reads the same file).
+// `vite preview`, which the Playwright suite runs against, sends it too, so a change that the
+// production CSP would block fails the e2e tests instead of only failing on the live site.
+const productionCsp = readFileSync(path.join(repoRoot, 'terraform/content-security-policy.txt'), 'utf8').trim();
 
 export default defineConfig({
   // Written into `.satisfactories.json.gz` exports as `appVersion`.
   define: { __APP_VERSION__: JSON.stringify(appVersion) },
   server: {
     fs: { allow: [repoRoot] },
+  },
+  preview: {
+    headers: { 'Content-Security-Policy': productionCsp },
   },
   // sqlite-wasm resolves sqlite3.wasm with `new URL(..., import.meta.url)`; pre-bundling breaks that path.
   optimizeDeps: {

@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import { PwaUpdateToast } from './components/PwaUpdateToast';
 import { SnapshotBanner } from './components/SnapshotBanner';
+import './styles/fonts.css';
 import './styles/global.css';
 
 // Hidden snapshot-store debug panel: `?debug=snapshot`. Lazy, so the worker,

@@ -41,13 +41,12 @@ test.use({ viewport: VIEWPORT });
 test('sample world: six pins sit where the old percent math put them (±2 px), with no remote requests', async ({
   page,
 }) => {
-  // The map must fetch nothing remote (no tiles, style or glyphs). The app's Google Fonts link in
-  // index.html predates the map and is not part of this check.
-  const APP_FONTS = /^https:\/\/fonts\.(googleapis|gstatic)\.com\//;
+  // The map must fetch nothing remote (no tiles, style or glyphs), and neither must the app: its
+  // fonts are served from the site itself.
   const remote: string[] = [];
   page.on('request', (r) => {
     const url = r.url();
-    if (!url.startsWith('http://localhost:') && !url.startsWith('data:') && !url.startsWith('blob:') && !APP_FONTS.test(url))
+    if (!url.startsWith('http://localhost:') && !url.startsWith('data:') && !url.startsWith('blob:'))
       remote.push(url);
   });
 

@@ -60,6 +60,14 @@ module "site" {
   repo      = "robmclaughliniv/satisfactories"
   spa_mode  = true
 
+  # The shared CSP plus 'wasm-unsafe-eval' in script-src: the save parser and
+  # the SQLite snapshot store are WebAssembly, and browsers refuse to compile it
+  # under script-src 'self' alone. 'wasm-unsafe-eval' allows WebAssembly only,
+  # not eval() or new Function(). The file is also what `vite preview` sends, so
+  # the Playwright suite runs under the production CSP. Keep the rest in step
+  # with modules/cloudfront/main.tf in robmclaughl.in.
+  csp_override = trimspace(file("${path.module}/content-security-policy.txt"))
+
   # API add-on. Set both to false for a purely static site.
   enable_api      = false
   enable_dynamodb = false
