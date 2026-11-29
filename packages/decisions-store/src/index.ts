@@ -49,3 +49,19 @@ export {
 export { readStats, hasCommandsSinceExport, exportReminder, EXPORT_REMINDER_DAYS, type DecisionsStats } from './stats';
 export { createChangeNotifier, DECISIONS_CHANNEL, type ChangeNotifier, type ChangeMessage } from './broadcast';
 export { readAppMeta } from './tables';
+export {
+  worldForSave,
+  saveLinks,
+  linkableWorlds,
+  planNewWorldFromSave,
+  planLinkExistingWorld,
+  readSaveSource,
+  listSaveSources,
+  recordSaveSource,
+  SAVE_SOURCE_PREFIX,
+  type EnvelopeFn,
+  type LinkPlan,
+  type LinkPlanError,
+  type NewWorldFromSave,
+  type SaveSource,
+} from './saveLink';

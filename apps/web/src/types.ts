@@ -22,7 +22,7 @@ export type {
   PersistedStateV2,
 } from '@satisfactories/model';
 
-export type Screen = 'map' | 'factory' | 'factories' | 'rollup' | 'reference' | 'worlds';
+export type Screen = 'map' | 'factory' | 'factories' | 'rollup' | 'reference' | 'worlds' | 'snapshot';
 
 export interface RecipeIO {
   item: string;
