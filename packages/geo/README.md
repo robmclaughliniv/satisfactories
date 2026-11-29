@@ -16,7 +16,9 @@ It is the only place image-pixel ↔ world-cm conversion happens.
 
 Functions: `worldToImage`, `imageToWorld`, `percentToWorld`, `worldToPercent`, `worldToMercatorUnit`,
 `mercatorUnitToWorld`, `imageCornersMercatorUnit` (top-left, top-right, bottom-right, bottom-left, for the
-MapLibre `image` source), `affineFromBounds`, and the Track 1a stubs `fitAffine` and `parseCalibration`.
+MapLibre `image` source), `affineFromBounds`, `fitAffine` (least squares from ≥ 3 non-collinear control points,
+returns per-point residuals, RMS and max in image px) and `parseCalibration` (validates a committed or exported
+JSON file and throws a readable error naming the bad key).
 
 ### Conventions every track relies on
 
@@ -33,6 +35,41 @@ MapLibre `image` source), `affineFromBounds`, and the Track 1a stubs `fitAffine`
 `calibration/map-<imageId>.json`, exactly the `Calibration` keys. Rob produces them with the
 `?debug=calibration` tool (Track 1a); Track 2 loads the committed one in place of `DEFAULT_CALIBRATION`.
 Swapping the image means a new `imageId` and a re-calibration, never a data migration.
+
+## How to make the calibration (`?debug=calibration`)
+
+A hidden, full-screen tool. It draws the map image with snapshot objects on top, each at the position the
+current calibration gives it, and fits a new calibration from points you match by hand.
+
+1. **Open it.** Close other tabs of the app first (the snapshot store allows one tab), then open the app with
+   `?debug=calibration` on the end of the URL. Use the same site you imported your saves into, because each
+   origin has its own snapshot store: the deployed site, or `pnpm dev` at `localhost:5173`.
+2. **Pick a save** in the Snapshot dropdown (L33 Andarr or CeedaPak). The overlay toggles show map markers,
+   resource nodes and production buildings; extractors and generators are off by default.
+3. **Look before you click.** The start is the wiki-bounds calibration. If everything looks mirrored top to
+   bottom, tick "Wiki bounds with y flipped" to compare. This only changes the starting guess: once you have 3
+   points, the fit decides, and the "game +y" line says which way it found.
+4. **Add 6 to 10 control points spread over the whole map**, near the four corners and the middle, never in a
+   line. For each one:
+   - Press **Add control point**, zoom in (wheel) and click the exact spot on the image.
+   - Then give its true world position, whichever is easiest: click the matching dot (hover shows its name and
+     coordinates; dots sit where the *current* calibration puts them, so before the first fit they can be well
+     off), search markers and resource nodes by name, or type x and y in cm.
+   - Best sources: a map marker you placed in game on a landmark you can find on the image, or a resource node
+     whose spot is visible on the image. Esc cancels a half-made point.
+5. **Read the residuals.** One image px is about 3 m. Aim for RMS under about 2 px. A point in red (over 6 px) is
+   almost always a wrong match: remove it with × and redo it. Removing points refits straight away.
+6. **Sanity check.** Production dots should sit on land and cluster on the factories you know, and "% of shown
+   objects land outside the image" should be near 0. Flip Preview between fitted and wiki bounds to see what
+   changed.
+7. **Export.** Press **Export calibration JSON** (or Copy), save it as
+   `packages/geo/calibration/map-base-2400.json`, commit it, and report the RMS and max from the panel.
+
+Your points are kept in this browser (localStorage) until you press Clear all, so a reload doesn't lose them. To
+refine a committed file later, paste it into "Load a saved calibration to keep editing".
+
+On the deployed (production) build the tool reads the whole snapshot once to find markers and nodes, which can
+take a few seconds on a big save; `pnpm dev` uses lean queries instead.
 
 ## D-P2a: percent pins stay percent in storage
 

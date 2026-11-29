@@ -18,6 +18,12 @@ const DecisionsDebugPanel = showDecisionsDebug
   ? lazy(() => import('./components/debug/DecisionsDebugPanel'))
   : null;
 
+// Hidden map calibration tool: `?debug=calibration` (Phase 2.1 Track 1a).
+const showCalibrationDebug = new URLSearchParams(window.location.search).get('debug') === 'calibration';
+const CalibrationDebugPanel = showCalibrationDebug
+  ? lazy(() => import('./components/debug/calibration/CalibrationDebugPanel'))
+  : null;
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
@@ -31,6 +37,11 @@ createRoot(document.getElementById('root')!).render(
     {DecisionsDebugPanel && (
       <Suspense fallback={null}>
         <DecisionsDebugPanel />
+      </Suspense>
+    )}
+    {CalibrationDebugPanel && (
+      <Suspense fallback={null}>
+        <CalibrationDebugPanel />
       </Suspense>
     )}
   </StrictMode>,
