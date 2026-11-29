@@ -237,6 +237,25 @@ importers:
         specifier: ^3.2.4
         version: 3.2.7(@types/node@22.20.7)(terser@5.49.0)(tsx@4.23.15)
 
+  packages/fixtures:
+    dependencies:
+      '@satisfactories/model':
+        specifier: workspace:*
+        version: link:../model
+      zod:
+        specifier: ^4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.7
+      typescript:
+        specifier: ~5.6.3
+        version: 5.6.3
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.7(@types/node@22.20.7)(terser@5.49.0)(tsx@4.23.15)
+
   packages/importer:
     dependencies:
       '@satisfactories/model':
