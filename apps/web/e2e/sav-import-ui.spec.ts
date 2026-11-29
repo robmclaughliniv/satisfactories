@@ -68,3 +68,45 @@ test('failed and mods scenarios', async ({ page }) => {
   await expect(page.getByTestId('import-modal')).toHaveAttribute('data-status', 'imported');
   await expect(page.getByTestId('import-mods-warning')).toBeVisible();
 });
+
+test('unlink a world from its save, then link it again', async ({ page }) => {
+  await page.goto(MOCK);
+  const save = fakeSave(4);
+  await chooseSave(page, save);
+  const modal = page.getByTestId('import-modal');
+  await expect(modal).toHaveAttribute('data-status', 'imported');
+  await page.getByTestId('link-new').check();
+  await page.getByTestId('link-confirm').click();
+  await expect(page.getByTestId('import-linked')).toBeVisible();
+  await page.getByTestId('import-close').click();
+
+  await page.goto(MOCK);
+  await page.getByTitle('Worlds', { exact: true }).click();
+  await expect(page.getByTestId('world-save-line')).toHaveCount(1);
+  const worldCount = await page.getByText(/factories ·|Empty — no factories yet/).count();
+
+  // Cancel leaves the link alone.
+  await page.getByTestId('unlink-save').click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByTestId('world-save-line')).toHaveCount(1);
+
+  await page.getByTestId('unlink-save').click();
+  await page.getByTestId('confirm-unlink-save').click();
+  await expect(page.getByTestId('world-save-line')).toHaveCount(0);
+  await expect(page.getByTestId('unlink-save')).toHaveCount(0);
+
+  // The world itself stays, and the unlink survives a reload.
+  await page.goto(MOCK);
+  await page.getByTitle('Worlds', { exact: true }).click();
+  await expect(page.getByText(/factories ·|Empty — no factories yet/)).toHaveCount(worldCount);
+  await expect(page.getByTestId('world-save-line')).toHaveCount(0);
+
+  // Re-importing the same save offers the link choice again, and the old world can take it.
+  await chooseSave(page, save);
+  await expect(modal).toHaveAttribute('data-status', 'unchanged');
+  await page.getByTestId('link-existing').check();
+  await page.getByTestId('link-confirm').click();
+  await expect(page.getByTestId('import-linked')).toBeVisible();
+  await page.getByTestId('import-close').click();
+  await expect(page.getByTestId('world-save-line')).toHaveCount(1);
+});

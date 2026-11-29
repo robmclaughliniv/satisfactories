@@ -140,7 +140,7 @@ Shape only. The rules that compute these live in `packages/rules`.
 
 | Group | Commands |
 |---|---|
-| World | `createWorld`, `renameWorld`, `linkSave {save_identifier}`, `deleteWorld` |
+| World | `createWorld`, `renameWorld`, `linkSave {save_identifier}`, `unlinkSave {save_identifier}` (added after Step 6), `deleteWorld` |
 | Factory | `createFactory`, `updateFactoryMeta`, `drawFactoryShape {points}`, `editFactoryShape {points}`, `clearFactoryShape`, `setFloorSettings`, `deleteFactory` |
 | Membership | `includeMachine`, `excludeMachine`, `clearMachineOverride` |
 | Lines | `confirmLine {suggestion_fingerprint, name, member_keys, signature}`, `renameLine`, `splitLine {line_id, keys_a, keys_b}`, `mergeLines {line_ids}`, `assignMachineToLine`, `removeMachineFromLine`, `archiveLine` |

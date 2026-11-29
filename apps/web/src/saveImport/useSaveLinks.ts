@@ -1,11 +1,13 @@
-// React side of world linking (Step 6 §5): links for the current worlds, and the two commands an
-// import may lead to. Nothing else in decisions is touched here.
+// React side of world linking (Step 6 §5): links for the current worlds, the two commands an
+// import may lead to, and unlinking a world from its save. Nothing else in decisions is touched here.
 import { useCallback, useEffect } from 'react';
 import {
   planLinkExistingWorld,
   planNewWorldFromSave,
+  planUnlinkSave,
   type LinkPlan,
   type LinkPlanError,
+  type UnlinkPlanError,
 } from '@satisfactories/decisions-store';
 import { getDecisions } from '../decisions/runtime';
 import { useStore } from '../state/store';
@@ -32,6 +34,15 @@ function planMessage(error: LinkPlanError, worldName: (id: string) => string): s
       return `This save is already linked to ${worldName(error.worldId)}.`;
     case 'world_linked_elsewhere':
       return 'That world is linked to a different save.';
+    case 'world_not_found':
+      return 'That world no longer exists.';
+  }
+}
+
+function unlinkMessage(error: UnlinkPlanError): string {
+  switch (error.code) {
+    case 'world_not_linked':
+      return "That world isn't linked to a save.";
     case 'world_not_found':
       return 'That world no longer exists.';
   }
@@ -72,10 +83,24 @@ export function useLinkActions() {
     [commit, ready],
   );
 
+  /** Clear the world's save link. Its factories and plans stay, and so does the save's snapshot. */
+  const unlinkSave = useCallback(
+    async (worldId: string): Promise<LinkOutcome> => {
+      if (!ready) return { ok: false, message: 'Your worlds are read-only right now.' };
+      const { repo, dispatcher } = getDecisions();
+      const plan = planUnlinkSave(repo.current(), dispatcher.envelope, worldId);
+      if (!plan.ok) return { ok: false, message: unlinkMessage(plan.error) };
+      const ok = await runCommands(() => plan.commands);
+      notifyLinksChanged();
+      return ok ? { ok: true, worldId } : { ok: false, message: "Couldn't unlink the save. Nothing was changed." };
+    },
+    [runCommands, ready],
+  );
+
   const openWorld = useCallback(
     (worldId: string, screen: Screen = 'snapshot') => up({ worldId, screen, selFactory: null, mapLock: null }),
     [up],
   );
 
-  return { createWorldFromSave, linkExistingWorld, openWorld };
+  return { createWorldFromSave, linkExistingWorld, unlinkSave, openWorld };
 }
