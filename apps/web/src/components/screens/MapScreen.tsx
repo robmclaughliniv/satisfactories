@@ -16,6 +16,12 @@ import {
 } from '../../map/layers/machineCategories';
 import { startMachineSource, type MachineSourceInfo } from '../../map/machineSource';
 import { useSaveLinks } from '../../saveImport/useSaveLinks';
+import { useFactoryShapes, type WorldShapes } from '../../decisions/useFactoryShapes';
+import { useFactorySave, useLivePreview, useResolved, useUnassigned, type FactorySaveView } from '../../fromSave/useMembership';
+import { ShapeToolbar, type ShapeIntent } from '../../fromSave/ShapeToolbar';
+import { shapeProblem, type ShapeTool } from '../../map/shapes';
+import type { MachineEmphasis, PopupExtras } from '../../map/layers/machines';
+import type { WorldPointCm } from '@satisfactories/snapshot-store';
 
 function chipStyle(active: boolean): CSSProperties {
   return {
@@ -85,6 +91,55 @@ function useDebouncedMapFocus() {
 
 // Phase 2.1: the MapLibre map. Lazy, so MapLibre (about 1 MB) loads with the map, not at startup.
 const MapCanvas = lazy(() => import('../../map/MapCanvas'));
+// Phase 2.2: the factory's "From save" section (pulls the reference data for display names).
+const FromSavePanel = lazy(() => import('../../fromSave/FromSavePanel'));
+
+/** The shape tool, with what a finished outline is for. */
+type ToolState =
+  | { kind: 'idle' }
+  | { kind: 'draw'; intent: ShapeIntent; token: number }
+  | { kind: 'edit'; intent: ShapeIntent; polygon: WorldPointCm[]; token: number };
+
+let toolTokens = 0;
+
+/** Popup buttons: add / exclude / clear override for the selected factory. */
+function membershipButtons(
+  key: string,
+  factory: { id: string; name: string },
+  shapes: WorldShapes,
+  members: ReadonlySet<string> | null,
+  act: { include: (k: string) => void; exclude: (k: string) => void; clear: (k: string) => void },
+  close: () => void,
+): HTMLElement {
+  const root = document.createElement('div');
+  root.className = 'machine-popup-actions';
+  root.dataset.testid = 'machine-popup-actions';
+  const s = shapes.byId[factory.id];
+  const included = !!s?.include.includes(key);
+  const excluded = !!s?.exclude.includes(key);
+  const button = (label: string, testid: string, fn: () => void) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.dataset.testid = testid;
+    b.addEventListener('click', () => {
+      fn();
+      close();
+    });
+    root.append(b);
+  };
+  if (included || excluded) {
+    const note = document.createElement('span');
+    note.textContent = included ? `Added to ${factory.name} by hand` : `Excluded from ${factory.name}`;
+    root.append(note);
+    button('Clear override', 'popup-clear-override', () => act.clear(key));
+  } else if (members?.has(key)) {
+    button(`Exclude from ${factory.name}`, 'popup-exclude', () => act.exclude(key));
+  } else {
+    button(`Add to ${factory.name}`, 'popup-include', () => act.include(key));
+  }
+  return root;
+}
 
 function MapCanvasFallback() {
   return (
@@ -127,8 +182,23 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
       return next;
     });
   }, []);
-  const { openCreateFactory, movePin } = useActions();
+  const actions = useActions();
+  const { openCreateFactory, movePin } = actions;
   const { hoverPin, hoverRoute, setHoverPin, setHoverRoute } = useDebouncedMapFocus();
+
+  // ---- Phase 2.2: shapes, membership, floors --------------------------------------------------
+  const shapes = useFactoryShapes(world.id);
+  const snapshot = useResolved(machineSource?.snapshot);
+  const [tool, setTool] = useState<ToolState>({ kind: 'idle' });
+  const toolRef = useRef(tool);
+  toolRef.current = tool;
+  const [draft, setDraft] = useState<WorldPointCm[] | null>(null);
+  const [finishSignal, setFinishSignal] = useState(0);
+  const [finishProblem, setFinishProblem] = useState<string | null>(null);
+  const preview = useLivePreview(snapshot, tool.kind === 'idle' ? null : draft);
+  const [showUnassigned, setShowUnassigned] = useState(false);
+  const unassigned = useUnassigned(snapshot, shapes);
+  const unassignedKeys = useMemo(() => (showUnassigned && unassigned ? new Set(unassigned.keys) : null), [showUnassigned, unassigned]);
 
   const mapLockRef = useRef(st.mapLock);
   mapLockRef.current = st.mapLock;
@@ -156,16 +226,117 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
     [openFactory],
   );
 
+  const lockedFactory = lockedPinId ? world.factories.find((f) => f.id === lockedPinId) ?? null : null;
+  const lockedShape = lockedPinId ? shapes.byId[lockedPinId] ?? null : null;
+  const { view: lockedView, error: lockedError } = useFactorySave(snapshot, lockedFactory ? lockedFactory.id : null, shapes);
+  const [floorFilter, setFloorFilter] = useState<number | null>(null);
+  useEffect(() => setFloorFilter(null), [lockedPinId]);
+
+  const startTool = useCallback((next: { kind: 'draw'; intent: ShapeIntent } | { kind: 'edit'; intent: ShapeIntent; polygon: WorldPointCm[] }) => {
+    setDraft(next.kind === 'edit' ? next.polygon : null);
+    setFinishProblem(null);
+    setTool({ ...next, token: ++toolTokens });
+  }, []);
+  const stopTool = useCallback(() => {
+    setTool({ kind: 'idle' });
+    setDraft(null);
+    setFinishProblem(null);
+  }, []);
+
+  /** One command per finished draw or saved edit. */
+  const commitShape = useCallback(
+    (intent: ShapeIntent, polygon: WorldPointCm[]) => {
+      stopTool();
+      if (intent.kind === 'new') actions.openCreateFactoryWithShape(polygon);
+      else if (intent.kind === 'attach') void actions.drawShape(intent.factoryId, polygon);
+      else void actions.editShape(intent.factoryId, polygon);
+    },
+    [actions, stopTool],
+  );
+
+  const onShapeFinished = useCallback(
+    (polygon: WorldPointCm[]) => {
+      const t = toolRef.current;
+      if (t.kind !== 'draw') return;
+      const problem = shapeProblem(polygon);
+      if (problem) {
+        // Nothing is saved; keep the outline so it can be fixed, with the reason on the toolbar.
+        if (polygon.length >= 3) {
+          startTool({ kind: 'edit', intent: t.intent, polygon });
+          setFinishProblem(problem);
+        } else setFinishProblem(problem);
+        return;
+      }
+      commitShape(t.intent, polygon);
+    },
+    [commitShape, startTool],
+  );
+
+  const editProblem = tool.kind === 'edit' && draft ? shapeProblem(draft) : null;
+  const toolProblem = tool.kind === 'edit' ? editProblem : finishProblem;
+  const canSave = tool.kind === 'edit' && !!draft && !editProblem;
+  const saveEdit = useCallback(() => {
+    const t = toolRef.current;
+    if (t.kind !== 'edit' || !draft || shapeProblem(draft)) return;
+    commitShape(t.intent, draft);
+  }, [commitShape, draft]);
+
+  const shapeTool: ShapeTool = useMemo(() => {
+    if (tool.kind === 'idle') return { kind: 'idle' };
+    const fid = tool.intent.kind === 'new' ? null : tool.intent.factoryId;
+    const color = (fid && world.factories.find((f) => f.id === fid)?.color) || '#F5882E';
+    if (tool.kind === 'draw') return { kind: 'draw', color, token: tool.token };
+    return { kind: 'edit', color, polygon: tool.polygon, hideFactoryId: tool.intent.kind === 'edit' ? tool.intent.factoryId : null, token: tool.token };
+  }, [tool, world.factories]);
+
+  // The selected factory's members bright, the rest dimmed; the floor filter dims the other floors.
+  const machineEmphasis: MachineEmphasis | null = useMemo(() => {
+    if (tool.kind !== 'idle' || !lockedView) return null;
+    const members = new Set(lockedView.membership.members);
+    const offFloor = new Set<string>();
+    if (floorFilter !== null) for (const k of members) if (lockedView.floors.floorByKey[k] !== floorFilter) offFloor.add(k);
+    return { members, offFloor };
+  }, [tool.kind, lockedView, floorFilter]);
+
+  const lockedMembers = machineEmphasis?.members ?? null;
+  const popupExtras: PopupExtras | null = useMemo(() => {
+    if (!lockedFactory) return null;
+    const fac = { id: lockedFactory.id, name: lockedFactory.name };
+    const act = {
+      include: (k: string) => void actions.includeMachine(fac.id, k),
+      exclude: (k: string) => void actions.excludeMachine(fac.id, k),
+      clear: (k: string) => void actions.clearMachineOverride(fac.id, k),
+    };
+    return (p, close) => membershipButtons(p.key, fac, shapes, lockedMembers, act, close);
+  }, [lockedFactory, shapes, lockedMembers, actions]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') clearLock();
+      if (e.key === 'Escape') {
+        if (toolRef.current.kind !== 'idle') stopTool();
+        else clearLock();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       clearTimeout(pinOpenTimerRef.current);
     };
-  }, [clearLock]);
+  }, [clearLock, stopTool]);
+
+  // Enter saves an edit (finishing a drawing is the map's: Terra Draw hears Enter there).
+  useEffect(() => {
+    if (tool.kind !== 'edit') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter') return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest?.('input, textarea, select, button')) return;
+      e.preventDefault();
+      saveEdit();
+    };
+    window.addEventListener('keyup', onKey);
+    return () => window.removeEventListener('keyup', onKey);
+  }, [tool.kind, saveEdit]);
 
   const facs = world.factories;
 
@@ -177,6 +348,9 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
     },
     [scheduleOpenPinDetail, up],
   );
+
+  // A click inside a factory's outline selects it (never opens it: the outline is big).
+  const onShapeTap = useCallback((id: string) => up({ mapLock: { type: 'factory', id }, mapFocus: { type: 'factory', id } }), [up]);
 
   // D-P2a: the map hands back stored percent (clamped 2.5–97.5); `movePin` rounds and writes it (a legacyMutation).
   const onPinMove = useCallback((id: string, x: number, y: number) => movePin(id, x, y), [movePin]);
@@ -216,6 +390,12 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
     facs.forEach((f) => (m[f.id] = f));
     return m;
   }, [facs]);
+
+  // Outlines follow the status and tag filters, like the pins.
+  const visibleShapes = useMemo(
+    () => visible.map((f) => ({ id: f.id, color: f.color, polygon: shapes.byId[f.id]?.polygon ?? null })),
+    [visible, shapes],
+  );
 
   const { connMap, connections } = useMemo(() => {
     const visibleIds = visible.map((f) => f.id);
@@ -279,6 +459,20 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
                 </button>
               );
             })}
+            {unassigned && (
+              <button
+                data-testid="unassigned-chip"
+                aria-pressed={showUnassigned}
+                title={`${showUnassigned ? 'Hide' : 'Show'} machines that are in no factory`}
+                onClick={() => setShowUnassigned((v) => !v)}
+                style={chipStyle(showUnassigned)}
+              >
+                <span style={{ width: 7, height: 7, borderRadius: '50%', border: '1.5px solid #FF5DA2', background: 'transparent' }}></span>
+                <span data-testid="unassigned-count" data-count={unassigned.keys.length}>
+                  {unassigned.keys.length.toLocaleString('en-US')} unassigned {unassigned.keys.length === 1 ? 'machine' : 'machines'}
+                </span>
+              </button>
+            )}
           </>
         )}
         <div style={{ flex: 1 }}></div>
@@ -334,12 +528,63 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
                     openCreateFactory={openCreateFactory}
                     machineSource={machineSource}
                     machineCategories={machineCategories}
+                    shapes={visibleShapes}
+                    shapeTool={shapeTool}
+                    onShapeDraft={setDraft}
+                    onShapeFinished={onShapeFinished}
+                    finishSignal={finishSignal}
+                    onShapeTap={onShapeTap}
+                    machineEmphasis={machineEmphasis}
+                    unassignedKeys={unassignedKeys}
+                    popupExtras={popupExtras}
                   />
                 </Suspense>
               )}
+              {(facs.length > 0 || save) && (
+                <ShapeToolbar
+                  mode={tool.kind}
+                  intent={tool.kind === 'idle' ? null : tool.intent}
+                  selected={
+                    lockedFactory
+                      ? { id: lockedFactory.id, name: lockedFactory.name, color: lockedFactory.color, hasShape: !!lockedShape?.polygon }
+                      : null
+                  }
+                  hasSave={!!snapshot}
+                  preview={preview}
+                  problem={toolProblem}
+                  canSave={canSave}
+                  onDrawNew={() => startTool({ kind: 'draw', intent: { kind: 'new' } })}
+                  onDrawShape={() => lockedFactory && startTool({ kind: 'draw', intent: { kind: 'attach', factoryId: lockedFactory.id } })}
+                  onEditShape={() =>
+                    lockedFactory && lockedShape?.polygon && startTool({ kind: 'edit', intent: { kind: 'edit', factoryId: lockedFactory.id }, polygon: lockedShape.polygon })
+                  }
+                  onClearShape={() => lockedFactory && void actions.clearShape(lockedFactory.id)}
+                  onPinToCenter={() => lockedFactory && lockedShape?.polygon && actions.movePinToShapeCenter(lockedFactory.id, lockedShape.polygon)}
+                  onFinish={() => setFinishSignal((n) => n + 1)}
+                  onSave={saveEdit}
+                  onCancel={stopTool}
+                />
+              )}
             </div>
           ),
-          right: <MapSidebar connMap={connMap} facById={facById} />,
+          right: (
+            <MapSidebar
+              connMap={connMap}
+              facById={facById}
+              fromSave={
+                lockedFactory && snapshot && (lockedShape?.polygon || lockedShape?.include.length || lockedShape?.exclude.length)
+                  ? {
+                      factoryId: lockedFactory.id,
+                      view: lockedView,
+                      error: lockedError,
+                      shapes,
+                      floorFilter,
+                      onFloorFilter: setFloorFilter,
+                    }
+                  : null
+              }
+            />
+          ),
         }}
       />
     </div>
@@ -440,9 +685,27 @@ function NetItemRow({
   );
 }
 
-function MapSidebar({ connMap, facById }: { connMap: Record<string, Conn>; facById: Record<string, Factory> }) {
+type SidebarFromSave = {
+  factoryId: string;
+  view: FactorySaveView | null;
+  error: string | null;
+  shapes: WorldShapes;
+  floorFilter: number | null;
+  onFloorFilter: (i: number | null) => void;
+};
+
+function MapSidebar({
+  connMap,
+  facById,
+  fromSave,
+}: {
+  connMap: Record<string, Conn>;
+  facById: Record<string, Factory>;
+  fromSave?: SidebarFromSave | null;
+}) {
   const { st, up, openFactory } = useStore();
-  const { openLocalInput, openRoute, removeLocalInput, removeRoute, reorderFlows } = useActions();
+  const { openLocalInput, openRoute, removeLocalInput, removeRoute, reorderFlows, includeMachine, excludeMachine, clearMachineOverride, setFloorSettings } =
+    useActions();
   const world = useWorld();
   const facs = world.factories;
   const mfoc = st.mapLock ?? st.mapFocus;
@@ -493,6 +756,30 @@ function MapSidebar({ connMap, facById }: { connMap: Record<string, Conn>; facBy
           </div>
         </div>
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '12px 14px' }}>
+          {fromSave && fromSave.factoryId === f.id && (
+            <div style={{ border: '1px solid #1C2130', background: '#0D0F14', borderRadius: 9, padding: '10px 11px', marginBottom: 16 }}>
+              <SectionLabel color="#F5D25B" mb={8}>
+                From save
+              </SectionLabel>
+              <Suspense fallback={<div style={{ fontSize: 11, color: '#5E646E', fontStyle: 'italic' }}>Reading the save…</div>}>
+                <FromSavePanel
+                  factoryId={f.id}
+                  factoryName={f.name}
+                  view={fromSave.view}
+                  error={fromSave.error}
+                  hasShape={!!fromSave.shapes.byId[f.id]?.polygon}
+                  floorSettings={fromSave.shapes.byId[f.id]?.floorSettings ?? { mode: 'auto' }}
+                  factoryNames={Object.fromEntries(facs.map((x) => [x.id, x.name]))}
+                  floorFilter={fromSave.floorFilter}
+                  onFloorFilter={fromSave.onFloorFilter}
+                  onSetFloorSettings={(s) => void setFloorSettings(f.id, s)}
+                  onInclude={(k) => void includeMachine(f.id, k)}
+                  onExclude={(k) => void excludeMachine(f.id, k)}
+                  onClearOverride={(k) => void clearMachineOverride(f.id, k)}
+                />
+              </Suspense>
+            </div>
+          )}
           <SectionLabel color="#5BCB86" mb={8}>
             Produced here <span style={{ color: '#5E646E' }}>{produced.length}</span>
           </SectionLabel>

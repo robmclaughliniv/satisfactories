@@ -1,4 +1,5 @@
 import { ProductionLineConnections } from '../ProductionLineConnections';
+import { FactoryFromSave } from '../../fromSave/FactoryFromSave';
 import { ResourceBalanceModal, efficiencyLabel } from '../modals/ResourceBalanceModal';
 import { LineEditor } from '../LineEditor';
 import { useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -136,6 +137,12 @@ function IdentityPanel({
           ))}
           {linked.length === 0 && <div style={{ fontSize: 11.5, color: '#5E646E', fontStyle: 'italic' }}>No routes connected yet.</div>}
         </div>
+        <FactoryFromSave
+          worldId={world.id}
+          factoryId={f.id}
+          factoryName={f.name}
+          factoryNames={Object.fromEntries(world.factories.map((x) => [x.id, x.name]))}
+        />
       </div>
     </aside>
   );

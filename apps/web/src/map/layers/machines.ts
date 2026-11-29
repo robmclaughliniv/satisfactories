@@ -20,6 +20,9 @@ export * from './machinesData';
 
 export const MACHINE_SOURCE_ID = 'machines';
 export const MACHINE_CIRCLE_LAYER_ID = 'machines-circle';
+/** Phase 2.2: rings on machines no factory owns (own small source, so the main layer isn't redrawn). */
+export const UNASSIGNED_SOURCE_ID = 'machines-unassigned';
+export const UNASSIGNED_LAYER_ID = 'machines-unassigned-ring';
 export const machineHeatLayerId = (c: MachineCategory) => `machines-heat-${c}`;
 
 /** MapLibre's own mercator → lngLat (the handoff's projection trick). */
@@ -57,6 +60,19 @@ export type MachineLayerOptions = {
   toLngLat?: ToLngLat;
 };
 
+/**
+ * Phase 2.2: which machines to draw attention to. Members of the selected factory stay bright, every
+ * other dot dims; members not on the chosen floor dim too (less than the non-members).
+ */
+export type MachineEmphasis = {
+  members: ReadonlySet<string>;
+  /** Members to dim because they are not on the floor the filter picked. */
+  offFloor: ReadonlySet<string>;
+};
+
+/** Extra popup content (the factory membership buttons). `close` closes the popup. */
+export type PopupExtras = (point: BuildablePoint, close: () => void) => HTMLElement | null;
+
 export type MachineLayer = {
   /** Resolves once the initial categories are on the map. */
   ready: Promise<MachineLayerStats>;
@@ -66,8 +82,19 @@ export type MachineLayer = {
   stats(): MachineLayerStats;
   /** Opens the popup for a point (also what a click does). */
   openPopup(point: BuildablePoint): void;
+  /** Phase 2.2: highlight a factory's members and dim the rest; null shows every dot as normal. */
+  setEmphasis(emphasis: MachineEmphasis | null): void;
+  /** Phase 2.2: ring these machines (unassigned); null hides the rings. */
+  setUnassigned(keys: ReadonlySet<string> | null): void;
+  /** Phase 2.2: what the popup shows under the machine details. */
+  setPopupExtras(fn: PopupExtras | null): void;
+  /** Phase 2.2: while a shape is being drawn, clicks on dots must not open popups. */
+  setInteractive(on: boolean): void;
   remove(): void;
 };
+
+/** Opacity factor for a dot under emphasis: members, members off the chosen floor, the rest. */
+const EMPHASIS = { member: 1, offFloor: 0.28, other: 0.14 };
 
 const rgba = (hex: string, a: number) => {
   const n = parseInt(hex.slice(1), 16);
@@ -90,6 +117,11 @@ export function addMachineLayer(map: MapLibreMap, opts: MachineLayerOptions): Ma
   const stats: MachineLayerStats = { points: 0, queryMs: 0, buildMs: 0 };
   let popup: Popup | null = null;
   let removed = false;
+  const keyIndex = new Map<string, number>();
+  let emphasis: MachineEmphasis | null = null;
+  let unassigned: ReadonlySet<string> | null = null;
+  let popupExtras: PopupExtras | null = null;
+  let interactive = true;
   // Toggles run one at a time, in order, so a slow load can't land after a later toggle.
   let queue: Promise<unknown>;
 
@@ -144,14 +176,75 @@ export function addMachineLayer(map: MapLibreMap, opts: MachineLayerOptions): Ma
         paint: {
           'circle-color': colorMatch as never,
           'circle-radius': ['interpolate', ['linear'], ['zoom'], base + 1, 2, base + 3, 4.5, base + 5, 8],
-          'circle-opacity': ['interpolate', ['linear'], ['zoom'], base + 0.75, 0, base + 1.25, 0.92],
-          'circle-stroke-color': '#0B0C0F',
-          'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], base + 1, 0, base + 3, 0.75],
-          'circle-stroke-opacity': ['interpolate', ['linear'], ['zoom'], base + 0.75, 0, base + 1.25, 0.8],
+          ...circleEmphasisPaint(base, false),
         },
       },
       opts.beforeId,
     );
+    map.addSource(UNASSIGNED_SOURCE_ID, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addLayer(
+      {
+        id: UNASSIGNED_LAYER_ID,
+        type: 'circle',
+        source: UNASSIGNED_SOURCE_ID,
+        paint: {
+          'circle-color': '#FF5DA2',
+          'circle-opacity': ['interpolate', ['linear'], ['zoom'], base, 0.55, base + 1, 0],
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], base, 1.6, base + 1, 3.5, base + 3, 7, base + 5, 11],
+          'circle-stroke-color': '#FF5DA2',
+          'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], base, 0, base + 1, 1.4, base + 3, 1.8],
+          'circle-stroke-opacity': 0.95,
+        },
+      },
+      opts.beforeId,
+    );
+  }
+
+  /** Circle opacity and stroke, with the emphasis factors when `active`. */
+  function circleEmphasisPaint(base: number, active: boolean) {
+    const isMember = ['boolean', ['feature-state', 'member'], false];
+    const isOff = ['boolean', ['feature-state', 'off'], false];
+    const factor = active
+      ? ['case', isOff, EMPHASIS.offFloor, isMember, EMPHASIS.member, EMPHASIS.other]
+      : 1;
+    const op = (v: number) => (active ? ['*', v, factor] : v);
+    return {
+      'circle-opacity': ['interpolate', ['linear'], ['zoom'], base + 0.75, 0, base + 1.25, op(0.92)] as never,
+      'circle-stroke-color': (active ? ['case', ['all', isMember, ['!', isOff]], '#FFFFFF', '#0B0C0F'] : '#0B0C0F') as never,
+      'circle-stroke-width': (active
+        ? ['interpolate', ['linear'], ['zoom'], base + 1, ['case', ['all', isMember, ['!', isOff]], 0.6, 0], base + 3, ['case', ['all', isMember, ['!', isOff]], 1.4, 0.75]]
+        : ['interpolate', ['linear'], ['zoom'], base + 1, 0, base + 3, 0.75]) as never,
+      'circle-stroke-opacity': ['interpolate', ['linear'], ['zoom'], base + 0.75, 0, base + 1.25, op(0.8)] as never,
+    };
+  }
+
+  function applyEmphasis() {
+    if (removed || !map.getLayer(MACHINE_CIRCLE_LAYER_ID)) return;
+    map.removeFeatureState({ source: MACHINE_SOURCE_ID });
+    const paint = circleEmphasisPaint(z0(), !!emphasis);
+    for (const [k, v] of Object.entries(paint)) map.setPaintProperty(MACHINE_CIRCLE_LAYER_ID, k as never, v);
+    if (!emphasis) return;
+    for (const key of emphasis.members) {
+      const id = keyIndex.get(key);
+      if (id === undefined) continue;
+      map.setFeatureState({ source: MACHINE_SOURCE_ID, id }, emphasis.offFloor.has(key) ? { member: true, off: true } : { member: true });
+    }
+  }
+
+  function applyUnassigned() {
+    if (removed) return;
+    const src = map.getSource(UNASSIGNED_SOURCE_ID) as GeoJSONSource | undefined;
+    if (!src) return;
+    const features: { type: 'Feature'; geometry: { type: 'Point'; coordinates: [number, number] }; properties: { i: number } }[] = [];
+    if (unassigned) {
+      for (const key of unassigned) {
+        const i = keyIndex.get(key);
+        const p = i === undefined ? undefined : points[i];
+        if (!p || !visible.includes(p.category as MachineCategory)) continue;
+        features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: machineLngLat(p, opts.calibration, toLngLat) }, properties: { i: i! } });
+      }
+    }
+    src.setData({ type: 'FeatureCollection', features } as never);
   }
 
   function categoryFilter() {
@@ -173,7 +266,9 @@ export function addMachineLayer(map: MapLibreMap, opts: MachineLayerOptions): Ma
     stats.queryMs += performance.now() - t0;
     if (removed) return;
     for (const c of missing) loaded.add(c);
+    const start = points.length;
     points = points.concat(more);
+    for (let i = start; i < points.length; i++) keyIndex.set(points[i].key, i);
     const t1 = performance.now();
     const data = buildMachinesGeoJSON(points, opts.calibration, toLngLat);
     (map.getSource(MACHINE_SOURCE_ID) as GeoJSONSource).setData(data as never);
@@ -188,6 +283,8 @@ export function addMachineLayer(map: MapLibreMap, opts: MachineLayerOptions): Ma
       if (removed) return { ...stats };
       visible = [...cats];
       applyVisibility();
+      applyEmphasis();
+      applyUnassigned();
       return { ...stats };
     });
     queue = next.catch(() => undefined);
@@ -196,21 +293,30 @@ export function addMachineLayer(map: MapLibreMap, opts: MachineLayerOptions): Ma
 
   function openPopup(p: BuildablePoint) {
     popup?.remove();
-    popup = new Popup({ className: 'machine-popup', maxWidth: '300px', closeButton: true, focusAfterOpen: false })
+    const body = machinePopupElement(machinePopupModel(p));
+    const thisPopup = new Popup({ className: 'machine-popup', maxWidth: '300px', closeButton: true, focusAfterOpen: false });
+    const extra = popupExtras?.(p, () => thisPopup.remove());
+    if (extra) body.append(extra);
+    popup = thisPopup
       // Same transform as the dots, so the popup's tip sits on the dot.
       .setLngLat(machineLngLat(p, opts.calibration, toLngLat))
-      .setDOMContent(machinePopupElement(machinePopupModel(p)))
+      .setDOMContent(body)
       .addTo(map);
   }
 
   const onClick = (e: MapLayerMouseEvent) => {
+    if (!interactive) return;
     const f = e.features?.[0];
     const i = Number(f?.properties?.i);
     const p = Number.isInteger(i) ? points[i] : undefined;
     if (p) openPopup(p);
   };
-  const onEnter = () => (map.getCanvas().style.cursor = 'pointer');
-  const onLeave = () => (map.getCanvas().style.cursor = '');
+  const onEnter = () => {
+    if (interactive) map.getCanvas().style.cursor = 'pointer';
+  };
+  const onLeave = () => {
+    if (interactive) map.getCanvas().style.cursor = '';
+  };
 
   // Layers first; every setCategories (the initial one included) queues behind this.
   queue = whenStyleLoaded(map).then(() => {
@@ -228,6 +334,24 @@ export function addMachineLayer(map: MapLibreMap, opts: MachineLayerOptions): Ma
     categories: () => [...visible],
     stats: () => ({ ...stats }),
     openPopup,
+    setEmphasis(e) {
+      emphasis = e;
+      void queue.then(applyEmphasis);
+    },
+    setUnassigned(keys) {
+      unassigned = keys;
+      void queue.then(applyUnassigned);
+    },
+    setPopupExtras(fn) {
+      popupExtras = fn;
+    },
+    setInteractive(on) {
+      interactive = on;
+      if (!on) {
+        popup?.remove();
+        popup = null;
+      }
+    },
     remove() {
       if (removed) return;
       removed = true;
@@ -237,6 +361,8 @@ export function addMachineLayer(map: MapLibreMap, opts: MachineLayerOptions): Ma
       map.off('mouseenter', MACHINE_CIRCLE_LAYER_ID, onEnter);
       map.off('mouseleave', MACHINE_CIRCLE_LAYER_ID, onLeave);
       if (!map.getStyle()) return;
+      if (map.getLayer(UNASSIGNED_LAYER_ID)) map.removeLayer(UNASSIGNED_LAYER_ID);
+      if (map.getSource(UNASSIGNED_SOURCE_ID)) map.removeSource(UNASSIGNED_SOURCE_ID);
       if (map.getLayer(MACHINE_CIRCLE_LAYER_ID)) map.removeLayer(MACHINE_CIRCLE_LAYER_ID);
       for (const c of MACHINE_CATEGORIES) if (map.getLayer(machineHeatLayerId(c))) map.removeLayer(machineHeatLayerId(c));
       if (map.getSource(MACHINE_SOURCE_ID)) map.removeSource(MACHINE_SOURCE_ID);

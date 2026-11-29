@@ -55,6 +55,11 @@ export interface PickerState {
 
 export interface FactoryModalState {
   factoryId?: string;
+  /**
+   * Phase 2.2: a new factory started from a drawn outline (world cm). Saving creates the factory
+   * with its pin at the outline's centre, then saves the outline (`drawFactoryShape`).
+   */
+  shape?: { polygon: { x: number; y: number }[] };
   name: string;
   color: string;
   status: Status;

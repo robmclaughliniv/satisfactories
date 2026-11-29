@@ -35,8 +35,18 @@ import {
 } from './geojson';
 import { fromLngLat, toLngLat } from './maplibre';
 import { warmMapImageCache } from './offline';
-import { addMachineLayer, type MachineCategory, type MachineLayer } from './layers/machines';
+import {
+  MACHINE_CIRCLE_LAYER_ID,
+  addMachineLayer,
+  type MachineCategory,
+  type MachineEmphasis,
+  type MachineLayer,
+  type PopupExtras,
+} from './layers/machines';
 import type { MachineSource } from './machineSource';
+import type { WorldPointCm } from '@satisfactories/snapshot-store';
+import { createShapeDrawer, type ShapeDrawer } from './draw';
+import { ringToWorld, shapesGeoJSON, worldToRing, type ShapeTool } from './shapes';
 
 /**
  * Phase 2.1 Track 1b: the MapLibre map shell. Same behaviour as the old DOM/SVG map (pins, routes,
@@ -62,6 +72,10 @@ const IMAGE_RECT = imageUnitRect(cal);
 const lngLatOfPercent = (p: PercentPoint) => percentToLngLat(cal, p, toLngLat);
 
 const EMPTY_ROUTES = { type: 'FeatureCollection' as const, features: [] };
+const SHAPES_SOURCE = 'factory-shapes';
+const SHAPES_FILL = 'factory-shapes-fill';
+const SHAPES_LINE = 'factory-shapes-line';
+const IDLE_TOOL: ShapeTool = { kind: 'idle' };
 
 /**
  * Route widths in screen px. The old SVG used `vector-effect: non-scaling-stroke` (0.5 / 0.78 px,
@@ -105,6 +119,24 @@ export interface MapCanvasProps {
   machineSource?: MachineSource | null;
   /** Machine categories to show (the filter chips). */
   machineCategories?: readonly MachineCategory[];
+  /** Phase 2.2: saved factory outlines (world cm), for the factories the filters show. */
+  shapes?: readonly { id: string; color: string; polygon: readonly WorldPointCm[] | null }[];
+  /** Phase 2.2: drawing or editing an outline. */
+  shapeTool?: ShapeTool;
+  /** The outline being drawn or edited changed (world cm), or null when there is none yet. */
+  onShapeDraft?: (polygon: WorldPointCm[] | null) => void;
+  /** The polygon tool closed an outline (world cm). */
+  onShapeFinished?: (polygon: WorldPointCm[]) => void;
+  /** Bumped by the toolbar's Finish button: finish the outline being drawn, as Enter does. */
+  finishSignal?: number;
+  /** A click on a factory's outline (not on a machine or pin). */
+  onShapeTap?: (factoryId: string) => void;
+  /** Phase 2.2: the selected factory's members highlighted, the rest dimmed. */
+  machineEmphasis?: MachineEmphasis | null;
+  /** Phase 2.2: machines no factory owns, ringed. */
+  unassignedKeys?: ReadonlySet<string> | null;
+  /** Phase 2.2: membership buttons in the machine popup. */
+  popupExtras?: PopupExtras | null;
 }
 
 function pt(e: MouseEvent | TouchEvent) {
@@ -161,6 +193,24 @@ function buildStyle(zFit: number, viewMin: number): StyleSpecification {
       paint: { 'raster-saturation': -0.22, 'raster-brightness-max': 0.62, 'raster-contrast': 0.04, 'raster-fade-duration': 0 },
     },
     { id: 'map-vignette', type: 'raster', source: 'map-vignette', paint: { 'raster-fade-duration': 0 } },
+    // Phase 2.2: factory outlines, under the machine dots (which go in before the routes).
+    {
+      id: SHAPES_FILL,
+      type: 'fill',
+      source: SHAPES_SOURCE,
+      paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['case', ['get', 'selected'], 0.2, 0.13] },
+    },
+    {
+      id: SHAPES_LINE,
+      type: 'line',
+      source: SHAPES_SOURCE,
+      layout: { 'line-join': 'round' },
+      paint: {
+        'line-color': ['get', 'color'],
+        'line-width': ['case', ['get', 'selected'], 2.6, 1.3],
+        'line-opacity': ['case', ['get', 'selected'], 1, 0.75],
+      },
+    },
     {
       id: 'routes-base',
       type: 'line',
@@ -194,6 +244,7 @@ function buildStyle(zFit: number, viewMin: number): StyleSpecification {
       'map-image': { type: 'image', url: new URL(MAP_IMAGE_URL, window.location.href).href, coordinates },
       'map-vignette': { type: 'image', url: vignetteDataUrl(), coordinates },
       routes: { type: 'geojson', data: EMPTY_ROUTES },
+      [SHAPES_SOURCE]: { type: 'geojson', data: EMPTY_ROUTES },
     },
     layers,
   };
@@ -269,6 +320,8 @@ interface PinMarkerProps {
   hovered: boolean;
   locked: boolean;
   dragging: boolean;
+  /** A shape is being drawn: clicks go through the pin to the map. */
+  passThrough: boolean;
   markers: MutableRefObject<Map<string, Marker>>;
   onPress: MutableRefObject<(e: MouseEvent | TouchEvent, id: string) => void>;
   onHover: (id: string | null) => void;
@@ -276,7 +329,7 @@ interface PinMarkerProps {
 }
 
 /** One factory pin: a MapLibre DOM marker whose content is rendered by React through a portal. */
-const PinMarker = memo(function PinMarker({ map, factory: f, hovered, locked, dragging, markers, onPress, onHover, onOpen }: PinMarkerProps) {
+const PinMarker = memo(function PinMarker({ map, factory: f, hovered, locked, dragging, passThrough, markers, onPress, onHover, onOpen }: PinMarkerProps) {
   const [el] = useState(() => {
     const d = document.createElement('div');
     d.setAttribute('data-map-pin', '');
@@ -308,6 +361,8 @@ const PinMarker = memo(function PinMarker({ map, factory: f, hovered, locked, dr
 
   const active = hovered || locked;
   el.style.zIndex = active || dragging ? '30' : '22';
+  el.style.pointerEvents = passThrough ? 'none' : '';
+  el.style.opacity = passThrough ? '0.55' : '';
 
   return createPortal(
     <PinBody factory={f} hovered={hovered} locked={locked} dragging={dragging} onHover={onHover} onOpen={onOpen} />,
@@ -398,7 +453,15 @@ export default function MapCanvas(props: MapCanvasProps) {
     openCreateFactory,
     machineSource = null,
     machineCategories,
+    shapes,
+    shapeTool = IDLE_TOOL,
+    machineEmphasis = null,
+    unassignedKeys = null,
+    popupExtras = null,
   } = props;
+  const toolActive = shapeTool.kind !== 'idle';
+  const toolActiveRef = useRef(toolActive);
+  toolActiveRef.current = toolActive;
 
   const containerRef = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<MapLibreMap | null>(null);
@@ -561,6 +624,83 @@ export default function MapCanvas(props: MapCanvasProps) {
     if (machineCategories) void machineLayerRef.current?.setCategories(machineCategories).catch(() => undefined);
   }, [machineCategories]);
 
+  // Phase 2.2: membership emphasis, unassigned rings, popup buttons. `machineLayerKey` re-runs these
+  // when the layer is (re)created.
+  const machineLayerKey = machineSource ? `${styleReady}:${machineSource.saveIdentifier}` : '';
+  useEffect(() => {
+    machineLayerRef.current?.setEmphasis(machineEmphasis);
+  }, [machineEmphasis, machineLayerKey, map]);
+  useEffect(() => {
+    machineLayerRef.current?.setUnassigned(unassignedKeys);
+  }, [unassignedKeys, machineLayerKey, map]);
+  useEffect(() => {
+    machineLayerRef.current?.setPopupExtras(popupExtras);
+  }, [popupExtras, machineLayerKey, map]);
+  useEffect(() => {
+    machineLayerRef.current?.setInteractive(!toolActive);
+  }, [toolActive, machineLayerKey, map]);
+
+  // ---- Factory shapes (Phase 2.2) ------------------------------------------------------------
+  const hiddenShapeId = shapeTool.kind === 'edit' ? shapeTool.hideFactoryId : null;
+  useEffect(() => {
+    if (!map || !styleReady) return;
+    const src = map.getSource(SHAPES_SOURCE) as GeoJSONSource | undefined;
+    const fc = shapesGeoJSON(shapes ?? [], cal, toLngLat, lockedPinId, hiddenShapeId);
+    src?.setData(fc as never);
+    if (containerRef.current) containerRef.current.dataset.shapes = String(fc.features.length);
+  }, [map, styleReady, shapes, lockedPinId, hiddenShapeId]);
+
+  const drawerRef = useRef<ShapeDrawer | null>(null);
+  useEffect(() => {
+    if (!map || !styleReady) return;
+    const drawer = createShapeDrawer(map, {
+      onChange: (ring) => latest.current.onShapeDraft?.(ring ? ringToWorld(cal, ring, fromLngLat) : null),
+      onFinish: (ring) => latest.current.onShapeFinished?.(ringToWorld(cal, ring, fromLngLat)),
+    });
+    drawerRef.current = drawer;
+    return () => {
+      drawer.destroy();
+      if (drawerRef.current === drawer) drawerRef.current = null;
+    };
+  }, [map, styleReady]);
+
+  const toolToken = shapeTool.kind === 'idle' ? -1 : shapeTool.token;
+  useEffect(() => {
+    const drawer = drawerRef.current;
+    const container = containerRef.current;
+    if (!drawer || !map) return;
+    const tool = latest.current.shapeTool ?? IDLE_TOOL;
+    if (container) container.dataset.shapeTool = tool.kind;
+    if (tool.kind === 'draw') drawer.draw(tool.color);
+    else if (tool.kind === 'edit') {
+      try {
+        drawer.edit(worldToRing(cal, tool.polygon, toLngLat), tool.color);
+      } catch (err) {
+        console.error('[shapes] could not load the outline for editing', err);
+      }
+    } else drawer.stop();
+    if (tool.kind !== 'idle') map.getCanvas().focus();
+  }, [map, styleReady, shapeTool.kind, toolToken]);
+
+  const finishSignal = props.finishSignal ?? 0;
+  useEffect(() => {
+    if (finishSignal > 0) drawerRef.current?.finish();
+  }, [finishSignal]);
+
+  // Enter finishes a drawing from anywhere on the page (Terra Draw only hears the map canvas).
+  useEffect(() => {
+    if (shapeTool.kind !== 'draw' || !map) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.target === map.getCanvas()) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest?.('input, textarea, select, button')) return;
+      e.preventDefault();
+      drawerRef.current?.finish();
+    };
+    window.addEventListener('keyup', onKey);
+    return () => window.removeEventListener('keyup', onKey);
+  }, [map, shapeTool.kind]);
+
   // ---- Route hover and background click ------------------------------------------------------
   useEffect(() => {
     if (!map) return;
@@ -577,9 +717,19 @@ export default function MapCanvas(props: MapCanvasProps) {
     };
     const onLeave = () => setRoute(null);
     const onClick = (e: { originalEvent: MouseEvent; point: { x: number; y: number } }) => {
+      if (toolActiveRef.current) return;
       const t = e.originalEvent.target as HTMLElement | null;
       if (t?.closest?.('[data-map-pin]')) return;
-      if (map.getLayer('routes-hit') && map.queryRenderedFeatures([e.point.x, e.point.y], { layers: ['routes-hit'] }).length) return;
+      const at: [number, number] = [e.point.x, e.point.y];
+      if (map.getLayer('routes-hit') && map.queryRenderedFeatures(at, { layers: ['routes-hit'] }).length) return;
+      // A machine click opens its popup and keeps the selection (the popup acts on it).
+      if (map.getLayer(MACHINE_CIRCLE_LAYER_ID) && map.queryRenderedFeatures(at, { layers: [MACHINE_CIRCLE_LAYER_ID] }).length) return;
+      const shape = map.getLayer(SHAPES_FILL) ? map.queryRenderedFeatures(at, { layers: [SHAPES_FILL] })[0] : undefined;
+      const shapeId = shape?.properties?.id;
+      if (typeof shapeId === 'string' && latest.current.onShapeTap) {
+        latest.current.onShapeTap(shapeId);
+        return;
+      }
       latest.current.onClearLock();
     };
     map.on('mousemove', 'routes-hit', onMove);
@@ -736,6 +886,7 @@ export default function MapCanvas(props: MapCanvasProps) {
             hovered={hoverPin === f.id}
             locked={lockedPinId === f.id}
             dragging={draggingPinId === f.id}
+            passThrough={toolActive}
             markers={markers}
             onPress={onPress}
             onHover={onPinHover}
