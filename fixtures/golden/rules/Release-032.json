@@ -1,0 +1,29 @@
+{
+  "goldenVersion": 1,
+  "fixture": "Release-032",
+  "sha256": "2e76a89a3f6e6a5fe6f924c7a5730c3a93ef0d2a9c68b7d9fdd7d984675d0d4a",
+  "summary": {
+    "productionMachines": 28,
+    "idleMachines": 6,
+    "manifolds": 38,
+    "lines": 7,
+    "unwiredMachines": 0,
+    "links": 2,
+    "flags": {
+      "bus_multi_recipe": 0,
+      "same_recipe_split_candidate": 0,
+      "storage_in_path": 4,
+      "unwired": 0,
+      "direction_inferred": 2,
+      "partial_ports": 0
+    },
+    "edges": {
+      "belt": 323,
+      "pipe": 29,
+      "inferred": 4,
+      "undirected": 23
+    },
+    "productionPowerMW": 2539,
+    "totalPowerMW": 2744
+  }
+}

@@ -1,0 +1,47 @@
+/**
+ * `@satisfactories/rules` v1 (Phase 2.3): pure, deterministic functions from snapshot rows +
+ * reference data to derived-view pieces. Suggestions only: nothing here writes decisions.
+ * No imports from apps/web, snapshot-store or the DOM.
+ */
+export { snapshotViewFromRows, type SnapshotView } from './view';
+export {
+  buildGraph,
+  classifyBuildable,
+  portRoleFromName,
+  type BuildGraphOptions,
+  type EndpointKind,
+  type FlowMedium,
+  type Graph,
+  type GraphEdge,
+  type GraphNode,
+  type NodeKind,
+} from './graph';
+export { findManifolds, type EndpointPorts, type Manifold, type ManifoldMedium, type ManifoldSet } from './manifolds';
+export { suggestLines, idleMachines, LINE_FLAGS, type LineFlag, type LineSuggestion } from './lines';
+export { suggestLineLinks, type LinkSuggestion } from './links';
+export { machineRates, lineRates, POWER_CLOCK_EXPONENT, type LineRates, type MachineRates, type RateNote } from './rates';
+export {
+  detectFloors,
+  floorOf,
+  nearestFloor,
+  TILE_CM,
+  Z_BUCKET_CM,
+  type DetectFloorsOptions,
+  type Floor,
+  type ManualFloorSettings,
+} from './floors';
+export {
+  pointInPolygon,
+  membersOfPolygon,
+  bboxOf,
+  gridIndex,
+  queryBbox,
+  MEMBER_CATEGORIES,
+  type Bbox,
+  type GridIndex,
+  type MembershipOverrides,
+  type Point,
+} from './polygon';
+export { derive, deriveFromView, summarize, type Derived, type DerivedSummary } from './derive';
+export { stableHash, hashParts } from './hash';
+export { formatReport } from './report';
