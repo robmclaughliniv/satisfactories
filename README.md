@@ -32,7 +32,11 @@ pnpm install
 pnpm dev         # dev server at http://localhost:5173
 pnpm build       # type-check + production build to apps/web/dist/
 pnpm test        # production, logistics, and persistence regression checks
+pnpm fixtures:fetch  # optional: download the test saves for the full-save tests
 ```
+
+Full-save tests skip until the saves are downloaded. See
+[fixtures/README.md](fixtures/README.md), including where to put your own saves.
 
 Built with React 18, Vite, and TypeScript. Use Node 24 to match CI.
 
