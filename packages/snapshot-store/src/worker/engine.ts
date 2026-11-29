@@ -29,6 +29,7 @@ import {
   type LoadOptions,
 } from './db';
 import { splitDdl } from './ddl';
+import { POINT_INDEX } from './queries';
 import { POOL_HEADROOM, memoryFileStore, poolFileStore, type FileStore } from './files';
 import { runImport, type ImporterDeps, type StoreImportOptions } from './importSave';
 import * as q from './queries';
@@ -145,6 +146,9 @@ async function noImporter(): Promise<ImporterDeps> {
 export function createEngine(deps: EngineDeps) {
   const version = deps.schemaVersion ?? SNAPSHOT_SCHEMA_VERSION;
   const split = splitDdl(deps.ddl, { deferPrimaryKeys: deps.deferPrimaryKeys });
+  // Snapshot files written before the map's covering index existed get it the first time they are
+  // opened, once (a few hundred ms on a large save), so nobody has to re-import for it.
+  const pointIndexSql = split.snapIndexes.find((s) => s.includes(POINT_INDEX));
   let sqlite3: Sqlite3 | null = null;
   let files: FileStore | null = null;
   let pool: SahPoolUtil | null = null;
@@ -223,6 +227,13 @@ export function createEngine(deps: EngineDeps) {
     if (!db) {
       db = store().open(path);
       configureConnection(db);
+      if (pointIndexSql) {
+        try {
+          db.exec(pointIndexSql); // IF NOT EXISTS: a no-op on files that have it
+        } catch {
+          // Storage full or read-only: the queries still work, just slower.
+        }
+      }
       o.conns.set(path, db);
     }
     return db;

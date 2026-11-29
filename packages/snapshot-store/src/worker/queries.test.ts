@@ -12,6 +12,7 @@ import {
   countByCategory,
   edgesTouching,
   foundationTilesInBBox,
+  POINT_INDEX,
 } from './queries';
 
 const inBox = (b: BBox) => (r: { x: number; y: number }) =>
@@ -148,13 +149,16 @@ describe('read queries', () => {
     d.close();
   });
 
-  it('a single-category buildablePoints query can use the (snapshot_id, category) index', () => {
-    const plan = db
-      .selectObjects(
-        `EXPLAIN QUERY PLAN SELECT key, x, y FROM buildable WHERE snapshot_id = 'x' AND category IN ('production', 'station')`,
-      )
-      .map((r) => String(r.detail));
-    expect(plan.join(' ')).toMatch(/idx_buildable_snapshot_category/);
+  it('buildablePoints reads only the covering index, for one category or several', () => {
+    for (const cats of [['production'], ['production', 'extractor', 'generator', 'station']]) {
+      const plan = db
+        .selectObjects(
+          `EXPLAIN QUERY PLAN SELECT json_group_array(json_array(key, class_short, category, x, y, z, recipe_short, clock, production_boost))
+             FROM buildable WHERE snapshot_id = 'x' AND category IN (${cats.map((c) => `'${c}'`).join(', ')})`,
+        )
+        .map((r) => String(r.detail));
+      expect(plan.join(' '), cats.join(',')).toMatch(new RegExp(`USING COVERING INDEX ${POINT_INDEX}`));
+    }
   });
 
   it('edgesTouching returns each edge once, from or to the set', () => {
