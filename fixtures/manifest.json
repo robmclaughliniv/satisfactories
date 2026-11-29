@@ -1,0 +1,36 @@
+{
+  "manifestVersion": 1,
+  "source": {
+    "repo": "etothepii4/satisfactory-file-parser",
+    "license": "MIT",
+    "ref": "v4.1.2",
+    "commit": "9574911981d0cda60a554900d487738c38c9cf11",
+    "path": "src/test"
+  },
+  "fixtures": [
+    {
+      "name": "Another-1-2",
+      "file": "Another-1-2.sav",
+      "bytes": 139551,
+      "sha256": "3defce5b2093aef5035811f6d8fed1ba4ab581dcbe85c926f560ba84b479d5f5",
+      "game": "1.2 fresh start",
+      "notes": "Spike round 1: header 14 / save 58 / build 481836, 1066 objects, 115 trailingData. Playwright e2e fixture."
+    },
+    {
+      "name": "Ported-11-to-12-Exp",
+      "file": "Ported-11-to-12-Exp.sav",
+      "bytes": 251210,
+      "sha256": "a7f20f59a7278df2e5f3e5e6c5682b88ac3ee8d53ffe37d9edc4e217d156519d",
+      "game": "1.1 save ported to 1.2 (experimental)",
+      "notes": "Spike round 1: 2784 objects, 384 trailingData."
+    },
+    {
+      "name": "Release-032",
+      "file": "Release-032.sav",
+      "bytes": 530536,
+      "sha256": "2e76a89a3f6e6a5fe6f924c7a5730c3a93ef0d2a9c68b7d9fdd7d984675d0d4a",
+      "game": "1.0",
+      "notes": "Spike round 1: 6853 objects, 2172 trailingData."
+    }
+  ]
+}
