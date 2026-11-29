@@ -58,6 +58,17 @@ describe('exportSnapshotTables / importSnapshotTables', () => {
     expect(rows.component.every((c) => (c as { connection_state: unknown }).connection_state === null)).toBe(true);
   });
 
+  it('snapshotTableRows can read just the tables asked for, ignoring unknown names', async () => {
+    const e = memoryEngine();
+    const s = generateSyntheticSnapshot({ saveIdentifier: 'some', preset: 'small' });
+    await e.open('some');
+    await e.writeSnapshot(s.snapshot, s.tables, { validate: true });
+    const rows = await e.snapshotTableRows(s.snapshot.id, ['resource_node', 'map_marker', 'not_a_table; DROP TABLE buildable']);
+    expect(Object.keys(rows)).toEqual(['resource_node']);
+    expect(rows.resource_node).toHaveLength(s.tables.resource_node!.length);
+    expect((await e.tableCounts(s.snapshot.id)).buildable).toBe(s.tables.buildable!.length);
+  });
+
   it('import with null deletes the world snapshot DB', async () => {
     const e = memoryEngine();
     const s = generateSyntheticSnapshot({ saveIdentifier: 'gone', preset: 'small' });

@@ -456,9 +456,14 @@ export function createEngine(deps: EngineDeps) {
       return Object.fromEntries(SNAPSHOT_DATA_TABLES.map((t) => [t, 0]));
     },
 
-    async snapshotTableRows(snapshotId: string) {
+    /**
+     * Every row of the snapshot's data tables, or only of `tables` when given (unknown names are
+     * ignored). The calibration tool asks for just `resource_node` and `map_marker`.
+     */
+    async snapshotTableRows(snapshotId: string, tables?: string[]) {
       const db = dbFor(snapshotId);
-      return db ? q.snapshotTableRows(db, snapshotId, SNAPSHOT_DATA_TABLES) : {};
+      const wanted = tables ? SNAPSHOT_DATA_TABLES.filter((t) => tables.includes(t)) : SNAPSHOT_DATA_TABLES;
+      return db ? q.snapshotTableRows(db, snapshotId, wanted) : {};
     },
 
     async buildablesInBBox(snapshotId: string, bbox: BBox, categories?: BuildableCategory[]) {
