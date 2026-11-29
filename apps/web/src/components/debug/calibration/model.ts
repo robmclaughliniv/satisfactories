@@ -70,10 +70,14 @@ export function toObjects(tables: { resource_node?: RawRow[]; map_marker?: RawRo
   return out;
 }
 
+/** Every buildable's (x, y) is inside this box; `buildablesInBBox` needs one. */
+const EVERYWHERE = { minX: -1e9, maxX: 1e9, minY: -1e9, maxY: 1e9 };
+
 /**
- * Markers, resource nodes and production / extractor / generator buildings of a snapshot. Dev
- * builds use lean `debugQuery` selects; production builds have no `debugQuery`, so they read the
- * snapshot's rows once with `snapshotTableRows` (slower on big saves, but it is a one-off).
+ * Markers, resource nodes and production / extractor / generator buildings of a snapshot, without
+ * pulling the big tables (edges, components) across the worker boundary. Dev builds use lean
+ * `debugQuery` selects; production builds have no `debugQuery`, so they read just the two small
+ * tables with `snapshotTableRows` and the buildings with the R*Tree `buildablesInBBox`.
  */
 export async function loadObjects(store: SnapshotStore, snapshotId: string): Promise<CalObject[]> {
   if (import.meta.env.DEV) {
@@ -87,8 +91,20 @@ export async function loadObjects(store: SnapshotStore, snapshotId: string): Pro
     ]);
     return toObjects({ map_marker: markers, resource_node: nodes, buildable: buildings });
   }
-  const tables = (await store.snapshotTableRows(snapshotId)) as Record<string, RawRow[]>;
-  return toObjects(tables);
+  const [small, buildings] = await Promise.all([
+    store.snapshotTableRows(snapshotId, ['resource_node', 'map_marker']) as Promise<Record<string, RawRow[]>>,
+    store.buildablesInBBox(snapshotId, EVERYWHERE, ['production', 'extractor', 'generator']),
+  ]);
+  return toObjects({
+    resource_node: small.resource_node,
+    map_marker: small.map_marker,
+    buildable: buildings as unknown as RawRow[],
+  });
+}
+
+/** True when an image point lies on the image (control points must). */
+export function onImage(cal: Pick<Calibration, 'imageWidth' | 'imageHeight'>, p: ImagePoint): boolean {
+  return p.px >= 0 && p.py >= 0 && p.px <= cal.imageWidth && p.py <= cal.imageHeight;
 }
 
 // ---------------------------------------------------------------------------------------------

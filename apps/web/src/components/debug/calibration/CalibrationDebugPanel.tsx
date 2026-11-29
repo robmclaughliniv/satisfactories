@@ -22,6 +22,7 @@ import {
   imageToScreen,
   loadObjects,
   loadSession,
+  onImage,
   outsideShare,
   pickNearest,
   saveSession,
@@ -45,6 +46,7 @@ type Loaded =
   | { state: 'error'; message: string };
 
 const PICK_RADIUS = 10;
+const BASE_MAP_IMAGE_SIZE = { imageWidth: BASE_MAP_IMAGE.width, imageHeight: BASE_MAP_IMAGE.height };
 const KIND_COLOR = Object.fromEntries(OBJECT_KINDS.map((k) => [k.kind, k.color])) as Record<ObjectKind, string>;
 
 const fmt = (v: number, dp = 0) => v.toLocaleString('en-US', { maximumFractionDigits: dp, minimumFractionDigits: dp });
@@ -204,6 +206,11 @@ export default function CalibrationDebugPanel() {
     if (!view) return;
     if (mode === 'image') {
       const p = screenToImage(view, x, y);
+      if (!onImage(BASE_MAP_IMAGE_SIZE, p)) {
+        setMessage({ tone: 'err', text: 'That click is off the map image. Click on the image itself.' });
+        return;
+      }
+      setMessage(null);
       setPendingImage({ px: p.px, py: p.py });
       setMode('world');
       return;
