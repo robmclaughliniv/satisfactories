@@ -28,6 +28,7 @@ import {
   saveSession,
   screenToImage,
   solve,
+  hasReadableName,
   worldLabel,
   zoomAt,
   type CalObject,
@@ -112,6 +113,8 @@ export default function CalibrationDebugPanel() {
         // Read each world's session name before loading one, so the opens don't interleave.
         const names: Record<string, string> = {};
         for (const w of ws) {
+          // Opening a Step 4 single-file world deletes it, so only read names of current-layout worlds.
+          if (!hasReadableName(w.path)) continue;
           try {
             await store.open(w.saveIdentifier);
             const name = (await store.getCurrentSnapshot())?.session_name;

@@ -266,3 +266,11 @@ export function worldLabel(saveIdentifier: string, names: Record<string, string>
   const shared = Object.entries(names).some(([id, n]) => n === name && id !== saveIdentifier);
   return shared ? `${name} · ${saveIdentifier.slice(0, 6)}` : name;
 }
+
+/**
+ * Whether a world can be opened just to read its name. A Step 4 single-file world
+ * (`/worlds/<id>.sqlite3`) is deleted by `open()`, so only current-layout manifests qualify.
+ */
+export function hasReadableName(path: string): boolean {
+  return path.endsWith('/manifest.sqlite3');
+}
