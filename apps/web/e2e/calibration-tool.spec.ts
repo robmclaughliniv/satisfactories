@@ -30,6 +30,8 @@ test('loads a snapshot, fits from control points, exports valid JSON, and keeps 
   await page.goto('/?debug=calibration');
   await expect(page.getByTestId('calibration-tool')).toBeVisible();
   await expect(page.getByTestId('calibration-snapshot')).toContainText('objects in', { timeout: 30_000 });
+  // The dropdown names the world by its session name, not its save identifier.
+  await expect(page.getByLabel('World').locator('option:checked')).toHaveText('Synthetic');
   // The synthetic generator scatters points over the wiki bounds, so nothing lands off the image.
   await expect(page.getByTestId('calibration-outside')).toContainText('0.0%');
   await expect(page.getByTestId('calibration-state')).toContainText('wiki bounds');

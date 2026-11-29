@@ -258,3 +258,11 @@ export function saveSession(s: Session): void {
     // private mode / quota: the session just won't survive a reload
   }
 }
+
+/** A world's session name, with the start of its id when two worlds share a name; the id alone when it has none. */
+export function worldLabel(saveIdentifier: string, names: Record<string, string>): string {
+  const name = names[saveIdentifier];
+  if (!name) return saveIdentifier;
+  const shared = Object.entries(names).some(([id, n]) => n === name && id !== saveIdentifier);
+  return shared ? `${name} · ${saveIdentifier.slice(0, 6)}` : name;
+}

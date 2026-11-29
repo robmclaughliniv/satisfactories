@@ -28,6 +28,7 @@ import {
   saveSession,
   screenToImage,
   solve,
+  worldLabel,
   zoomAt,
   type CalObject,
   type ObjectKind,
@@ -58,6 +59,8 @@ export default function CalibrationDebugPanel() {
 
   const [open, setOpen] = useState(true);
   const [worlds, setWorlds] = useState<WorldInfo[]>([]);
+  // Session name of each world's current snapshot, for the dropdown (the save identifier is an opaque id).
+  const [worldNames, setWorldNames] = useState<Record<string, string>>({});
   const [world, setWorld] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<Loaded>({ state: 'idle' });
   const [visible, setVisible] = useState<Set<ObjectKind>>(() => new Set(OBJECT_KINDS.filter((k) => k.on).map((k) => k.kind)));
@@ -104,8 +107,21 @@ export default function CalibrationDebugPanel() {
     let alive = true;
     store
       .listWorlds()
-      .then((ws) => {
+      .then(async (ws) => {
         if (!alive) return;
+        // Read each world's session name before loading one, so the opens don't interleave.
+        const names: Record<string, string> = {};
+        for (const w of ws) {
+          try {
+            await store.open(w.saveIdentifier);
+            const name = (await store.getCurrentSnapshot())?.session_name;
+            if (name) names[w.saveIdentifier] = name;
+          } catch {
+            // Locked or unreadable: the dropdown falls back to the id, and loadWorld reports the error.
+          }
+        }
+        if (!alive) return;
+        setWorldNames(names);
         setWorlds(ws);
         const first = ws.find((w) => !w.saveIdentifier.startsWith('debug-')) ?? ws[0];
         if (first) {
@@ -382,7 +398,7 @@ export default function CalibrationDebugPanel() {
               {worlds.length === 0 && <option value="">No imported saves</option>}
               {worlds.map((w) => (
                 <option key={w.saveIdentifier} value={w.saveIdentifier}>
-                  {w.saveIdentifier}
+                  {worldLabel(w.saveIdentifier, worldNames)}
                 </option>
               ))}
             </select>
