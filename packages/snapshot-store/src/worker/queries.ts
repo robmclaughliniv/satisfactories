@@ -1,3 +1,4 @@
+import { MEMBER_CATEGORIES } from '@satisfactories/rules';
 import {
   TABLE_BUILDABLE,
   TABLE_EDGE,
@@ -258,18 +259,23 @@ const MEMBER_COLUMNS = (p: string) =>
   `json_group_array(json_array(${p}key, ${p}class_short, ${p}category, ${p}recipe_short, ${exactReal(`${p}x`)}, ${exactReal(`${p}y`)}, ${exactReal(`${p}z`)}))`;
 
 /**
- * Phase 2.2 §2: the lean rows membership needs, for every R*Tree buildable whose (x, y) is in
- * `bbox`. The R*Tree is the prefilter (it holds production, extractor, generator, station and
- * storage, exactly the member categories); exact coordinates are rechecked on the row.
+ * Phase 2.2 §2: the lean rows membership needs, for every member-category buildable whose (x, y)
+ * is in `bbox`.
+ *
+ * Reads only the map's covering index (`POINT_INDEX`), which holds every column here with each
+ * category's rows together. The R*Tree join it replaced looked up one table row per hit: fine in
+ * memory (Node tests), but in the browser each lookup is an OPFS page read, and a large outline
+ * on a 150k-buildable save took over 5 s. Scanning the member categories' index pages is
+ * sequential and a few times cheaper than that even for the whole map.
  */
 export function memberRowsInBBox(db: Db, snapshotId: string, bbox: BBox): MemberRow[] {
   const b = normBox(bbox);
+  const cats = [...MEMBER_CATEGORIES];
   const json = db.selectValue(
-    `SELECT ${MEMBER_COLUMNS('b.')} FROM buildable_rtree r CROSS JOIN ${TABLE_BUILDABLE} b ON b.id = r.id
-      WHERE r.min_x <= ? AND r.max_x >= ? AND r.min_y <= ? AND r.max_y >= ?
-        AND b.snapshot_id = ?
-        AND b.x BETWEEN ? AND ? AND b.y BETWEEN ? AND ?`,
-    [b.maxX, b.minX, b.maxY, b.minY, snapshotId, b.minX, b.maxX, b.minY, b.maxY] as never,
+    `SELECT ${MEMBER_COLUMNS('')} FROM ${TABLE_BUILDABLE} INDEXED BY ${POINT_INDEX}
+      WHERE snapshot_id = ? AND category IN (${placeholders(cats.length)})
+        AND x BETWEEN ? AND ? AND y BETWEEN ? AND ?`,
+    [snapshotId, ...cats, b.minX, b.maxX, b.minY, b.maxY] as never,
   ) as string;
   return memberRows(json);
 }
