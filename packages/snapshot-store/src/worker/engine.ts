@@ -15,6 +15,13 @@ import type {
   WorldInfo,
   WriteOptions,
   WriteTimings,
+  FactoryFloors,
+  FactoryMembership,
+  FactoryShapeInput,
+  FloorSettingsInput,
+  MembershipPreview,
+  UnassignedMachines,
+  WorldPointCm,
 } from '../types';
 import {
   applyManifestSchema,
@@ -33,6 +40,17 @@ import { POINT_INDEX, REPLACED_CATEGORY_INDEX } from './queries';
 import { POOL_HEADROOM, memoryFileStore, poolFileStore, type FileStore } from './files';
 import { runImport, type ImporterDeps, type StoreImportOptions } from './importSave';
 import * as q from './queries';
+import { bboxOf } from '@satisfactories/rules';
+import {
+  emptyTally,
+  floorsFromRows,
+  membershipFromRows,
+  previewFromRows,
+  unassignedFromRows,
+  usablePolygon,
+  UNASSIGNED_CATEGORIES,
+  type MemberRow,
+} from '../membership';
 
 export const WORLD_DIR = '/worlds/';
 export const MANIFEST_FILE = 'manifest.sqlite3';
@@ -157,6 +175,8 @@ export function createEngine(deps: EngineDeps) {
   let ready: Promise<void> | null = null;
   let current: Open | null = null;
   let importer: Promise<ImporterDeps> | null = null;
+  /** Phase 2.2: production/extractor/generator points of the last snapshot asked about (snapshots never change). */
+  let unassignedCache: { snapshotId: string; rows: MemberRow[] } | null = null;
 
   function init(): Promise<void> {
     ready ??= (async () => {
@@ -502,6 +522,63 @@ export function createEngine(deps: EngineDeps) {
     async edgesTouching(snapshotId: string, buildableIds: number[]) {
       const db = dbFor(snapshotId);
       return db ? q.edgesTouching(db, snapshotId, buildableIds) : [];
+    },
+
+    // ---- Phase 2.2 §2: factory shapes ---------------------------------------------------------
+
+    /** Polygon containment only, for the live count while drawing. Empty polygon → zero. */
+    async previewMembership(snapshotId: string, polygon: WorldPointCm[]): Promise<MembershipPreview> {
+      const t0 = now();
+      const db = dbFor(snapshotId);
+      if (!db || !usablePolygon(polygon)) return { ...emptyTally(), ms: now() - t0 };
+      const rows = q.memberRowsInBBox(db, snapshotId, bboxOf(polygon));
+      return { ...previewFromRows(rows, polygon), ms: now() - t0 };
+    },
+
+    /**
+     * Members of `factoryId` after precedence across every factory in `factories` (which must
+     * include it): R*Tree bbox prefilter, then point-in-polygon, plus its override targets.
+     */
+    async factoryMembership(snapshotId: string, factoryId: string, factories: FactoryShapeInput[]): Promise<FactoryMembership> {
+      const t0 = now();
+      const self = factories.find((f) => f.id === factoryId);
+      if (!self) throw new Error(`factory ${factoryId} is not in the factories passed`);
+      const db = dbFor(snapshotId);
+      const candidates: MemberRow[] = [];
+      if (db) {
+        if (usablePolygon(self.polygon)) candidates.push(...q.memberRowsInBBox(db, snapshotId, bboxOf(self.polygon)));
+        const extra = [...self.include, ...self.exclude];
+        if (extra.length > 0) candidates.push(...q.memberRowsByKeys(db, snapshotId, extra));
+      }
+      return { ...membershipFromRows(factoryId, factories, candidates), ms: now() - t0 };
+    },
+
+    /**
+     * Floors for a factory polygon and the floor of each member. `members` are the key and z of
+     * `factoryMembership`'s members (its `machines` record), so this reads only foundation tiles.
+     */
+    async factoryFloors(
+      snapshotId: string,
+      polygon: WorldPointCm[] | null,
+      floorSettings: FloorSettingsInput,
+      members: { key: string; z: number }[],
+    ): Promise<FactoryFloors> {
+      const t0 = now();
+      const db = dbFor(snapshotId);
+      const tiles =
+        db && floorSettings.mode === 'auto' && usablePolygon(polygon) ? q.foundationTileCounts(db, snapshotId, bboxOf(polygon)) : [];
+      return { ...floorsFromRows(polygon, floorSettings, tiles, members), ms: now() - t0 };
+    },
+
+    /** Production, extractor and generator buildables no factory in `factories` owns. */
+    async unassignedMachines(snapshotId: string, factories: FactoryShapeInput[]): Promise<UnassignedMachines> {
+      const t0 = now();
+      const db = dbFor(snapshotId);
+      if (!db) return { keys: [], byCategory: {}, worldTotal: 0, ms: now() - t0 };
+      if (unassignedCache?.snapshotId !== snapshotId) {
+        unassignedCache = { snapshotId, rows: q.buildablePoints(db, snapshotId, [...UNASSIGNED_CATEGORIES]) };
+      }
+      return { ...unassignedFromRows(unassignedCache.rows, factories), ms: now() - t0 };
     },
 
     async foundationTilesInBBox(snapshotId: string, bbox: BBox) {

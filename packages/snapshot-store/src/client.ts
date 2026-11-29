@@ -77,6 +77,10 @@ const ENGINE_METHODS = [
   'edgesTouching',
   'foundationTilesInBBox',
   'compareWithPrevious',
+  'previewMembership',
+  'factoryMembership',
+  'factoryFloors',
+  'unassignedMachines',
 ] as const satisfies readonly (keyof EngineApi)[];
 
 /**
