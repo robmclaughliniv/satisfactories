@@ -120,7 +120,7 @@ describe('readHeader on synthetic headers', () => {
     expect(h.modMetadata).toBe('{"Mods":[]}');
   });
 
-  it('falls back to a 16-hex body hash when the header has no valid MD5', () => {
+  it('falls back to a 16-hex body hash when the MD5 valid flag is 0', () => {
     const withBody = (body: number[]) => syntheticHeader({ md5: null }).raw(body).toArrayBuffer();
     const a = readHeader(withBody([1, 2, 3, 4])).saveDataHash;
     expect(a).toMatch(/^[0-9a-f]{16}$/);
@@ -128,14 +128,12 @@ describe('readHeader on synthetic headers', () => {
     expect(readHeader(withBody([1, 2, 3, 5])).saveDataHash).not.toBe(a);
   });
 
-  it('reads header types 10 to 13 without the fields they lack', () => {
-    for (const headerType of [10, 11, 12, 13]) {
-      const h = readHeader(syntheticHeader({ headerType, saveVersion: 46 }).toArrayBuffer());
-      expect(h.headerVersion).toBe(headerType);
-      expect(h.saveName).toBe('');
-      expect(h.saveIdentifier).toBe('abcDEF123_-xyz');
-      if (headerType < 12) expect(h.saveDataHash).toMatch(/^[0-9a-f]{16}$/);
-    }
+  it('reads a 1.0 header (type 13: no save name)', () => {
+    const h = readHeader(syntheticHeader({ headerType: 13, saveVersion: 46 }).toArrayBuffer());
+    expect(h.headerVersion).toBe(13);
+    expect(h.saveName).toBe('');
+    expect(h.saveIdentifier).toBe('abcDEF123_-xyz');
+    expect(h.saveDataHash).toMatch(/^[0-9a-f]{32}$/);
   });
 });
 
@@ -156,10 +154,19 @@ describe('readHeader failures', () => {
     }
   });
 
-  it('unsupported_version for header types we cannot read and pre-U6 saves', () => {
+  it('unsupported_version for saves from before 1.0 and header types newer than 14', () => {
     expect(codeOf(() => readHeader(syntheticHeader({ headerType: 15 }).toArrayBuffer()))).toBe('unsupported_version');
-    expect(codeOf(() => readHeader(syntheticHeader({ headerType: 9 }).toArrayBuffer()))).toBe('unsupported_version');
-    expect(codeOf(() => readHeader(syntheticHeader({ saveVersion: 25 }).toArrayBuffer()))).toBe('unsupported_version');
+    for (const headerType of [9, 10, 11, 12]) {
+      expect(codeOf(() => readHeader(syntheticHeader({ headerType, saveVersion: 46 }).toArrayBuffer()))).toBe(
+        'unsupported_version',
+      );
+    }
+    // U8 writes header type 13 too; the save version (< 46) is what marks it as pre-1.0.
+    expect(codeOf(() => readHeader(syntheticHeader({ headerType: 13, saveVersion: 42 }).toArrayBuffer()))).toBe(
+      'unsupported_version',
+    );
+    expect(codeOf(() => readHeader(syntheticHeader({ saveVersion: 45 }).toArrayBuffer()))).toBe('unsupported_version');
+    expect(codeOf(() => readHeader(syntheticHeader({ headerType: 13, saveVersion: 46 }).toArrayBuffer()))).toBe('no error');
     expect(codeOf(() => readHeader(syntheticHeader({ saveIdentifier: '' }).toArrayBuffer()))).toBe('unsupported_version');
   });
 

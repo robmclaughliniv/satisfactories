@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { parseSave, readHeader } from './index';
+import { MIN_SAVE_VERSION, parseSave, readHeader, SaveReadError } from './index';
 import { toArrayBuffer } from './test/helpers';
 
 /**
@@ -30,10 +30,16 @@ const SPIKE_COUNTS: Record<string, { objects: number; trailingData: number; rawB
 describe.skipIf(files.length === 0)('full saves (fixtures present)', () => {
   for (const file of files) {
     const name = file.split(/[\\/]/).pop()!;
-    it(`${name}: header matches the library, parse succeeds`, async () => {
+    it(`${name}: header matches the library, parse succeeds (or pre-1.0 is rejected)`, async () => {
       const buffer = toArrayBuffer(readFileSync(file));
-      const header = readHeader(buffer);
       const lib = Parser.ParseSave(name, buffer.slice(0), { throwErrors: false }).header;
+      if (lib.saveVersion < MIN_SAVE_VERSION) {
+        expect(() => readHeader(buffer)).toThrow(SaveReadError);
+        await expect(parseSave(buffer)).rejects.toMatchObject({ code: 'unsupported_version' });
+        console.log(`${name}: S${lib.saveVersion} is pre-1.0, rejected as unsupported_version`);
+        return;
+      }
+      const header = readHeader(buffer);
 
       expect(header.headerVersion).toBe(lib.saveHeaderType);
       expect(header.saveVersion).toBe(lib.saveVersion);

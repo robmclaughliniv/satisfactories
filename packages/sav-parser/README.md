@@ -28,15 +28,17 @@ change goes through Track 0 first, then here.
 
 ## Behaviour worth knowing
 
-- **Header** (`src/header.ts` has the field table): header types **10–14** are read; 13 (U8→1.0) and
-  14 (1.1/1.2) are tested on real saves. Type > 14 → `unsupported_version` (newer than we know). Type < 10
-  has no save identifier, which the snapshot store keys worlds by → `unsupported_version`. Save version
-  < 29 (pre-U6, the library's floor) → `unsupported_version`. Newer save versions are read: 1.2 writes 60
-  while the library's enum calls 58 "latest", and the spike parsed SV 60 fine.
-- **`saveDataHash`** is the header's own MD5 of the body (header type 12+), lowercase hex. When the header
-  has no valid MD5 (type < 12, or the valid flag is 0), it falls back to a 16-hex FNV-1a hash of the
-  compressed body, so it can never collide with a real 32-hex MD5.
-- **`saveName`** exists only from header type 14. Before that it is `''` (the slot name was the file name).
+- **Supported range: Satisfactory 1.0 and later** (Rob's call, 2026-11-29). The floor is save version
+  **46** (the library's `SaveCustomVersion.Version1`, what 1.0 writes) and header type **13**. U8 saves are
+  header type 13 too, so the save version is what rejects them. Below either floor, or header type > 14
+  (newer than we know), `readHeader` throws `unsupported_version`. Newer save versions are read: 1.2 writes
+  60 while the library's enum calls 58 "latest", and the spike parsed SV 60 fine. Field table in
+  `src/header.ts`.
+- **`saveDataHash`** is the header's own MD5 of the body, lowercase hex. If a header's MD5 valid flag is 0
+  (no tested save does this), it falls back to a 16-hex FNV-1a hash of the compressed body, so it can never
+  collide with a real 32-hex MD5.
+- **`saveName`** exists only from header type 14 (1.1+). On 1.0 saves (header type 13) it is `''`; the slot
+  name was only the file name.
 - **Strings** decode like the library: positive FString length = one byte per char (Latin-1), negative =
   UTF-16 code units.
 - **Failing fast.** `parseSave` reads the header and walks every chunk header before the library inflates
@@ -62,11 +64,12 @@ pnpm --filter @satisfactories/sav-parser test
 
 - `header.test.ts`: the header reader against **committed header-only excerpts** in `test-data/` (the
   first 2 KB of three MIT test saves from etothepii4/satisfactory-file-parser `src/test/`), synthetic
-  headers for UTF-16, ticks, mod flags, the hash fallback and header types 10–13, failure codes, and a
+  headers for UTF-16, ticks, mod flags, the hash fallback, a 1.0 (type 13) header, pre-1.0 rejection, failure codes, and a
   speed assertion (median < 10 ms, also with a 64 MB body behind the header).
 - `parse.test.ts`: failure codes on excerpts and synthetic bodies, plus warning capture, partial-object
   counts and progress with the library stubbed.
 - `parse.fixtures.test.ts` (**opt-in**): every `.sav` in `<repo>/fixtures/` (from `pnpm fixtures:fetch`,
   Track 1d), `<repo>/fixtures/local/` (Rob's saves) or `$SAV_FIXTURES_DIR`. Cross-checks every header
-  field against the library's own header parse and the spike's object / trailing / raw-bytes counts.
+  field against the library's own header parse and the spike's object / trailing / raw-bytes counts;
+  a pre-1.0 save must be rejected as `unsupported_version`.
   Skipped when no fixtures are present. Whole saves are never committed (`.gitignore` here has `*.sav`).

@@ -7,7 +7,8 @@ import type { SaveHeader } from './types';
  * millisecond on a 10 MB save.
  *
  * Layout (little-endian; FString = int32 length, then Latin-1 bytes + NUL, or UTF-16LE + NUL when
- * the length is negative). Header type gates each later field:
+ * the length is negative). "From header type" is when the game added the field; every field below
+ * is present in the supported range (13, 14) except `saveName`:
  *
  * | Field                 | Type         | From header type |
  * |-----------------------|--------------|------------------|
@@ -28,11 +29,16 @@ import type { SaveHeader } from './types';
  * | creativeModeEnabled   | int32        | 13               |
  */
 
-/** Header types this reader knows the layout of. 13 = U8 → 1.0, 14 = 1.1 / 1.2. */
-export const MIN_HEADER_TYPE = 10;
+/**
+ * Supported range: Satisfactory 1.0 and later (Rob, 2026-11-29: "anything before 1.0 can be cut").
+ * 1.0 saves are header type 13 / save version 46 (`SaveCustomVersion.Version1` in the library);
+ * 1.1 and 1.2 write header type 14. U8 saves are also header type 13 but save version < 46, so the
+ * save version is what draws the line.
+ */
+export const MIN_HEADER_TYPE = 13;
 export const MAX_HEADER_TYPE = 14;
-/** Oldest save version the parser library accepts (U6, `AddedSublevelStreaming`). */
-export const MIN_SAVE_VERSION = 29;
+/** Satisfactory 1.0 (`SaveCustomVersion.Version1`). */
+export const MIN_SAVE_VERSION = 46;
 /** Sanity bound only: newer versions are read (1.2 is 60 while the library calls 58 "latest"). */
 const MAX_PLAUSIBLE_SAVE_VERSION = 1000;
 
@@ -113,9 +119,10 @@ function toHex(bytes: Uint8Array): string {
 }
 
 /**
- * Fallback when the header carries no valid body MD5 (header type < 12, or the valid flag is 0).
+ * Fallback when the header's body-MD5 valid flag is 0. Every tested 1.0+ save has a valid MD5, so
+ * this is a safety net, not a path any known save takes.
  * Two 32-bit FNV-1a passes over the compressed body, as 16 hex characters, so it can't be
- * mistaken for a real 32-character MD5. Costs a few ms per MB; only old saves take this path.
+ * mistaken for a real 32-character MD5. Costs a few ms per MB.
  */
 function fallbackBodyHash(buffer: ArrayBuffer, from: number): string {
   const bytes = new Uint8Array(buffer, from);
@@ -166,13 +173,13 @@ export function readHeaderAt(buffer: ArrayBuffer): HeaderReadResult {
   if (headerVersion < MIN_HEADER_TYPE) {
     throw new SaveReadError(
       'unsupported_version',
-      `Save header type ${headerVersion} has no save identifier. Load and re-save it in a newer game version.`,
+      `Save header type ${headerVersion} is from before Satisfactory 1.0. Load and re-save it in 1.0 or later.`,
     );
   }
   if (saveVersion < MIN_SAVE_VERSION) {
     throw new SaveReadError(
       'unsupported_version',
-      `Save version ${saveVersion} is older than Update 6. Load and re-save it in a newer game version.`,
+      `Save version ${saveVersion} is from before Satisfactory 1.0. Load and re-save it in 1.0 or later.`,
     );
   }
 
@@ -183,26 +190,19 @@ export function readHeaderAt(buffer: ArrayBuffer): HeaderReadResult {
   const playDurationSeconds = c.int32();
   const saveDateTime = ticksToIso(c.int64());
   c.uint8(); // sessionVisibility
-  if (headerVersion >= 7) c.int32(); // editorObjectVersion
+  c.int32(); // editorObjectVersion
 
-  let modMetadata: string | null = null;
-  let isModdedSave = false;
-  if (headerVersion >= 8) {
-    const raw = c.string();
-    modMetadata = raw === '' ? null : raw;
-    isModdedSave = c.int32() !== 0;
-  }
+  const rawModMetadata = c.string();
+  const modMetadata = rawModMetadata === '' ? null : rawModMetadata;
+  const isModdedSave = c.int32() !== 0;
 
   const saveIdentifier = c.string();
-  if (headerVersion >= 11) c.int32(); // partitionEnabledFlag
+  c.int32(); // partitionEnabledFlag
 
-  let md5: string | null = null;
-  if (headerVersion >= 12) {
-    const valid = c.int32() === 1;
-    if (valid) md5 = toHex(c.bytes(16));
-  }
+  const md5Valid = c.int32() === 1;
+  const md5 = md5Valid ? toHex(c.bytes(16)) : null;
 
-  const isCreativeModeEnabled = headerVersion >= 13 ? c.int32() === 1 : false;
+  const isCreativeModeEnabled = c.int32() === 1;
   const bodyOffset = c.offset;
 
   if (saveIdentifier === '') {
