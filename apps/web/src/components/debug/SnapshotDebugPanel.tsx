@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   RTREE_CATEGORIES,
   SAMPLE_BBOX,
@@ -17,6 +17,9 @@ import { getSnapshotNotice, subscribeSnapshotNotice } from '../../snapshot/notic
 import { getSnapshotStore, publishStatus } from '../../snapshot/store';
 
 // Hidden panel for the Step 4 snapshot store (`?debug=snapshot`). Not in the nav.
+
+// Phase 2.1 machine layer preview. Lazy, so MapLibre only loads when it's opened.
+const MachineLayerPreview = lazy(() => import('./MachineLayerPreview'));
 
 const DEFAULT_WORLD = 'debug-synthetic';
 
@@ -56,6 +59,7 @@ export default function SnapshotDebugPanel() {
   const [query, setQuery] = useState<QueryReport | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [preview, setPreview] = useState(false);
   const started = useRef(false);
 
   const refresh = useCallback(async () => {
@@ -155,6 +159,11 @@ export default function SnapshotDebugPanel() {
 
   return (
     <aside data-testid="snapshot-debug" style={panel}>
+      {preview && current && (
+        <Suspense fallback={null}>
+          <MachineLayerPreview store={store} snapshotId={current.id} onClose={() => setPreview(false)} />
+        </Suspense>
+      )}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <strong style={{ fontFamily: "'Space Grotesk',sans-serif", fontSize: 14 }}>Snapshot store (debug)</strong>
         <button type="button" style={btnGhost} onClick={() => setOpen(false)} aria-label="Hide panel">
@@ -276,6 +285,36 @@ export default function SnapshotDebugPanel() {
             }
           >
             BBox query
+          </button>
+          <button
+            type="button"
+            style={btn}
+            data-testid="points-query"
+            disabled={!!busy || needSnapshot}
+            onClick={() =>
+              void timed('buildablePoints (map default categories), cold then warm', async () => {
+                const cats = ['production', 'extractor', 'generator', 'station'] as const;
+                const runs: { count: number; ms: number }[] = [];
+                for (let k = 0; k < 2; k++) {
+                  const t = performance.now();
+                  const pts = await store.buildablePoints(current!.id, [...cats]);
+                  runs.push({ count: pts.length, ms: Math.round(performance.now() - t) });
+                }
+                return { categories: cats, runs };
+              })
+            }
+          >
+            Points query
+          </button>
+          <button
+            type="button"
+            style={btn}
+            data-testid="machine-preview-open"
+            disabled={!!busy || needSnapshot}
+            onClick={() => setPreview(true)}
+            title="MapLibre map with the machine layer for the current snapshot"
+          >
+            Machine layer preview
           </button>
           <button
             type="button"

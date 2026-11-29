@@ -129,6 +129,11 @@ describe('one file per snapshot', () => {
     expect((await e.tableCounts(a.snapshot.id)).edge).toBe(0);
     // Keys of the previous snapshot don't leak into current-snapshot reads.
     expect(await e.buildablesByKeys(c.snapshot.id, b.tables.buildable!.slice(0, 3).map((r) => r.key))).toEqual([]);
+    // buildablePoints reads the right file, and a dropped snapshot reads as empty.
+    const prod = (t: typeof b) => t.tables.buildable!.filter((r) => r.category === 'production').length;
+    expect((await e.buildablePoints(b.snapshot.id, ['production'])).length).toBe(prod(b));
+    expect((await e.buildablePoints(c.snapshot.id, ['production'])).length).toBe(prod(c));
+    expect(await e.buildablePoints(a.snapshot.id, ['production'])).toEqual([]);
   });
 
   it('a failed load leaves no file and the manifest unchanged', async () => {
