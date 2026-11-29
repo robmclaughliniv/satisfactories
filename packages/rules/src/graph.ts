@@ -57,9 +57,10 @@ export type BuildGraphOptions = {
  * Class prefixes (after `Build_`, case-insensitive) that are belt or pipe plumbing even when the
  * importer filed them under another category: belts, lifts, splitters and mergers (smart,
  * programmable and priority included), pipes, junctions, pumps, valves and floor passthroughs.
+ * Pipeline flow indicators stay `other`, as the importer files them.
  */
 const LOGISTICS_PREFIX =
-  /^(ConveyorBelt|ConveyorLift|ConveyorAttachment|ConveyorChain|ConveyorCeiling|ConveyorWall|Pipeline|PipelineJunction|PipelinePump|Valve|FoundationPassthrough|PipeHole|ConveyorHole)/i;
+  /^(ConveyorBelt|ConveyorLift|ConveyorAttachment|ConveyorChain|ConveyorCeiling|ConveyorWall|Pipeline(?!FlowIndicator)|PipelineJunction|PipelinePump|Valve|FoundationPassthrough|PipeHole|ConveyorHole)/i;
 
 const SINK = /^Build_ResourceSink(?!Shop)/i;
 
