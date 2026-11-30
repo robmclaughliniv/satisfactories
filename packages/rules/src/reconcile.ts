@@ -359,6 +359,9 @@ export function reconcile(input: ReconcileInput): ReconcileResult {
   }
   for (const link of [...input.links].sort((a, b) => cmp(a.id, b.id))) {
     if (link.status !== 'confirmed') continue;
+    // Phase 3 audits belt and pipe links only; train, truck and drone links are out of its scope
+    // (the audit detail can't name their medium), so they are never reported here.
+    if (link.medium !== 'belt' && link.medium !== 'pipe') continue;
     const ends = [link.from, link.to].filter((e) => e.kind === 'line');
     let reason: 'line_missing' | 'line_archived' | 'line_empty' | null = null;
     for (const e of ends) {
@@ -378,7 +381,7 @@ export function reconcile(input: ReconcileInput): ReconcileResult {
       from_line_id: link.from.id,
       to_line_id: link.to.id,
       item_short: link.item_short,
-      medium: link.medium === 'pipe' ? 'pipe' : 'belt',
+      medium: link.medium,
       reason,
     });
   }

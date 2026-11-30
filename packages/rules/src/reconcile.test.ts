@@ -420,6 +420,14 @@ describe('reconcile: storage and links', () => {
     const empty = run(linked(), slice({ lines: [rods, { ...screws, member_keys: keys('gone') }], links: [link] }));
     expect(empty.auditItems.find((i) => i.type === 'link_orphaned')?.detail).toMatchObject({ reason: 'line_empty' });
   });
+
+  it('vehicle links are out of Phase 3 scope: never link_orphaned, never shown as a belt', () => {
+    for (const medium of ['train', 'truck', 'drone'] as const) {
+      const link = { id: 'k1', from: { kind: 'line' as const, id: 'LR' }, to: { kind: 'line' as const, id: 'LS' }, item_short: 'Desc_IronRod_C', medium, status: 'confirmed' as const };
+      const r = run(linked(), slice({ lines: [rods], links: [link] }));
+      expect(types(r)).not.toContain('link_orphaned');
+    }
+  });
 });
 
 describe('diff and change summaries', () => {
