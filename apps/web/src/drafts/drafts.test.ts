@@ -13,9 +13,10 @@ describe('drafts', () => {
     const d = body();
     d.manual_world = { world_id: 'w', data: { factories: [{}, {}, {}] } as never };
     d.factories = [{} as never];
-    d.lines = [{ status: 'confirmed' }, { status: 'archived' }, { status: 'confirmed' }] as never;
+    d.lines = [{ id: 'l1', status: 'confirmed' }, { id: 'l2', status: 'archived' }, { id: 'l3', status: 'confirmed' }] as never;
     d.membership_overrides = [{}] as never;
-    d.line_overrides = [{}, {}] as never;
+    // The third points at a line a split or merge replaced: not counted.
+    d.line_overrides = [{ line_id: 'l1' }, { line_id: 'l2' }, { line_id: 'gone' }] as never;
     expect(draftCounts(d)).toEqual({ factories: 3, lines: 2, overrides: 3 });
     expect(countsText(draftCounts(d))).toBe('3 factories · 2 lines · 3 overrides');
     expect(countsText({ factories: 1, lines: 1, overrides: 0 })).toBe('1 factory · 1 line · 0 overrides');
