@@ -87,6 +87,57 @@ snapshot gives deep-equal output whatever its row order.
 14. `packages/model/src/derived/types.ts` keeps its Step 3 placeholder shapes; the v1 types live here
     (plural manifolds, flags, rates). Phase 3 can fold them together.
 
+## Phase 3: diff and reconciliation
+
+| Function | What it returns |
+| --- | --- |
+| `diffSnapshots(prev, curr, ids?)` | `SnapshotDiff`: `added`, `removed`, `changed` (fields `recipe`, `clock`, `boost`, `transform`), `unchanged`, by buildable key, every category |
+| `factoryChangeSummaries({ diff, prev, curr, reference, lines? })` | `FactoryChangeSummary[]`: per factory, members added / removed by class, changed counts, factory item-rate deltas and confirmed-line rate deltas (`lineRates`) |
+| `worldMembership(view, factories)` | `{ members, owners }`: the same precedence as `snapshot-store`'s factory membership (exclude > include > polygon) |
+| `reconcile({ ...ReconcileDecisionsSlice, view, reference, derived?, membership? })` | `ReconcileResult`: `lineMatches`, `currentLineMembers`, open `auditItems` (dismissed ones removed), `stats` |
+| `auditFingerprint(type, factoryId, refs)` | `a_` + hash(type + factory id + sorted refs) |
+
+Constants (approved in the Phase 3 handoff; tested in `src/reconcile.test.ts`):
+
+| Constant | Value | Meaning |
+| --- | --- | --- |
+| `MATCH_JACCARD` | 0.5 | A line matches a suggestion when overlap / union ≥ this |
+| `MATCH_SURVIVOR_SHARE` | 0.5 | …or when the overlap is ≥ this share of the line's surviving members |
+| `SPLIT_SHARE` | 0.25 | A split / merge part counts when it holds ≥ this share |
+| `UNASSIGNED_CLUSTER_CM` | 6400 | Loose machines outside factories within 64 m (2D, single linkage) are one item |
+| `MOVE_THRESHOLD_CM` | 100 | A same-key buildable moved more than 1 m (3D) is `changed` with `transform` |
+
+**D-P3a:** a new audit type, `link_orphaned` (a confirmed link whose endpoint line is gone,
+archived or has no current members). It's a type-only change in `packages/model`; no table or
+schema changed.
+
+Judgment calls in `reconcile` (where the handoff left room):
+
+1. **Union** for Jaccard uses all of the line's stored `member_keys` (deleted ones included), so a
+   line that lost most of its machines falls back on the survivor-share rule.
+2. **Survivors** are the line's stored members still in the save and still in its factory.
+3. **Suggestions are cut per factory** (a suggestion straddling two factories is a part in each),
+   and keep the whole suggestion's fingerprint.
+4. **Archived lines** take part in matching (they keep their suggestion, so it isn't offered as new)
+   but get no audits of their own.
+5. On **`line_split`** the line still matches one part (the best by Jaccard) and its current
+   members are that part; the other parts aren't also reported as `line_unmatched`. The same for
+   the suggestion behind **`lines_merged`**.
+6. **`orphaned_override`** is one item per factory (membership overrides) and one per line (line
+   overrides), never per key. A missing `assign` key isn't a current member.
+7. **`unwired_machine`** is one item per factory per recipe.
+8. **`unassigned_machine`** covers production, extractors and generators outside every factory:
+   one item per wired suggested line, the rest clustered at 64 m.
+9. **`ambiguous_storage`**: a storage container inside a factory with no `storage_role`, fed by some
+   suggestion's output manifold and feeding some suggestion's input manifold (an unknown-direction
+   port counts both ways).
+10. **`link_unconfirmed`**: a belt or pipe link suggestion between two matched, confirmed lines with
+    no link row (confirmed or rejected) for the same lines and item. `mixed`-medium links are
+    skipped. Its factory is the source line's.
+11. **`link_orphaned`** reasons: `line_missing`, `line_archived`, `line_empty`, first one found
+    (from end, then to end).
+12. **Transform** compares position only (rotation isn't a change).
+
 ## Tests
 
 `pnpm --filter @satisfactories/rules test`:
@@ -102,6 +153,10 @@ snapshot gives deep-equal output whatever its row order.
   `…2147390204` → Assembler `…2147091062` must be a line → link). With a CeedaPak save there, the
   derive must take under 2 s.
 - **Performance** (`src/perf.test.ts`): a synthetic ~115k-buildable base, so CI has a timing too.
+- **Reconcile** (`src/reconcile.test.ts`): every before/after case in the Phase 3 handoff, fingerprint
+  stability and dismissals, the diff and change summaries, and a synthetic 800-group timing.
+  `src/reconcile.fixtures.test.ts` (opt-in) reconciles each fixture save with empty decisions and
+  with one whole-save factory, and prints the counts and timings.
 
 ## Report
 
@@ -109,6 +164,13 @@ snapshot gives deep-equal output whatever its row order.
 pnpm --filter @satisfactories/rules report -- fixtures/local/<file>.sav        # readable
 pnpm --filter @satisfactories/rules report -- fixtures/local/<file>.sav --json # everything
 ```
+
+```bash
+pnpm --filter @satisfactories/rules report:diff -- before.sav after.sav
+```
+
+`report:diff` prints what changed between two saves of one world (added / removed / changed, member
+machines by class, output deltas) and the audit tray with one whole-save factory and no lines.
 
 Paths are taken from where you ran pnpm. It prints every suggested line with its recipe, machine
 count, items/min and MW, the unwired machines by recipe, and the links, plus parse / map / derive
