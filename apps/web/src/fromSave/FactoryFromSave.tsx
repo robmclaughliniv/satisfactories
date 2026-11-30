@@ -1,0 +1,52 @@
+// Phase 2.2 Track 1b: the "From save" section on the factory screen, beside the manual plan
+// (nothing compares the two). Shown when the world has a linked save and the factory a shape or
+// overrides.
+import { Suspense, lazy } from 'react';
+import { useFactoryShapes } from '../decisions/useFactoryShapes';
+import { useSaveLinks } from '../saveImport/useSaveLinks';
+import { useActions } from '../state/store';
+import { useFactorySave, useSaveSnapshot } from './useMembership';
+
+const FromSavePanel = lazy(() => import('./FromSavePanel'));
+
+export function FactoryFromSave({
+  worldId,
+  factoryId,
+  factoryName,
+  factoryNames,
+}: {
+  worldId: string;
+  factoryId: string;
+  factoryName: string;
+  factoryNames: Record<string, string>;
+}) {
+  const { links } = useSaveLinks();
+  const save = links[worldId] ?? null;
+  const shapes = useFactoryShapes(worldId);
+  const s = shapes.byId[factoryId];
+  const relevant = !!s && (!!s.polygon || s.include.length > 0 || s.exclude.length > 0);
+  const snapshot = useSaveSnapshot(save && relevant ? save : null);
+  const { view, error } = useFactorySave(snapshot, factoryId, shapes);
+  const { includeMachine, excludeMachine, clearMachineOverride, setFloorSettings } = useActions();
+  if (!save || !relevant) return null;
+  return (
+    <div data-testid="factory-from-save" style={{ marginTop: 18 }}>
+      <div style={{ fontSize: 10, letterSpacing: '.06em', textTransform: 'uppercase', color: '#5E646E', marginBottom: 9 }}>From save</div>
+      <Suspense fallback={<div style={{ fontSize: 11, color: '#5E646E', fontStyle: 'italic' }}>Reading the save…</div>}>
+        <FromSavePanel
+          factoryId={factoryId}
+          factoryName={factoryName}
+          view={snapshot ? view : null}
+          error={error}
+          hasShape={!!s.polygon}
+          floorSettings={s.floorSettings}
+          factoryNames={factoryNames}
+          onSetFloorSettings={(fs) => void setFloorSettings(factoryId, fs)}
+          onInclude={(k) => void includeMachine(factoryId, k)}
+          onExclude={(k) => void excludeMachine(factoryId, k)}
+          onClearOverride={(k) => void clearMachineOverride(factoryId, k)}
+        />
+      </Suspense>
+    </div>
+  );
+}

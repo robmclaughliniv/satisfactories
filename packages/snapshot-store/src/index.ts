@@ -18,3 +18,14 @@ export {
 } from './exportImport';
 export type * from './types';
 export type { StoreImportOptions, ImporterDeps } from './worker/importSave';
+export {
+  floorsFromRows,
+  membershipFromRows,
+  ownersOf,
+  prepareFactories,
+  previewFromRows,
+  tally,
+  unassignedFromRows,
+  UNASSIGNED_CATEGORIES,
+  type MemberRow,
+} from './membership';

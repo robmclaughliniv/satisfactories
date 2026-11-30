@@ -89,3 +89,105 @@ export type BuildablePoint = Pick<
   BuildableRow,
   'key' | 'class_short' | 'category' | 'x' | 'y' | 'z' | 'recipe_short' | 'clock' | 'production_boost'
 >;
+
+// ---- Phase 2.2 Track 0: factory shapes (polygons, membership, floors) ------------------------
+// Contracts for the snapshot-store methods that answer "which machines are in this factory".
+// Everything is computed from the snapshot plus decisions passed in; nothing here is written.
+
+/** A point in game world cm (the factory polygon's vertex type). */
+export type WorldPointCm = { x: number; y: number };
+
+/**
+ * One factory as the membership methods see it: its polygon (world cm, or null when it has no
+ * shape) and its explicit overrides from `membership_override`.
+ */
+export type FactoryShapeInput = {
+  id: string;
+  polygon: readonly WorldPointCm[] | null;
+  /** Machine keys with an `include` override. */
+  include: readonly string[];
+  /** Machine keys with an `exclude` override. */
+  exclude: readonly string[];
+};
+
+/** Counts per class and per recipe. Machines with no recipe are counted under `byClass` only. */
+export type MachineTally = {
+  total: number;
+  byClass: Record<string, number>;
+  byRecipe: Record<string, number>;
+  byCategory: Partial<Record<BuildableCategory, number>>;
+};
+
+/** `previewMembership`: polygon containment only (no overrides), for the live count while drawing. */
+export type MembershipPreview = MachineTally & {
+  /** Worker-side milliseconds for the query, for the perf report. */
+  ms: number;
+};
+
+/** One member (or override target) as the factory panel and the map need it. */
+export type MemberMachine = Pick<BuildableRow, 'key' | 'class_short' | 'category' | 'recipe_short' | 'z'>;
+
+/**
+ * `factoryMembership`: who is in the factory after precedence (an explicit exclude beats an
+ * explicit include, which beats polygon containment), across every factory in the world.
+ *
+ * A machine's owners are the factories that include it, or, when none does, the factories whose
+ * polygon contains it; a factory that excludes it is never an owner. A machine with two or more
+ * owners is contested: it is listed in each owner's members (with the badge) and counted once in
+ * world totals.
+ */
+export type FactoryMembership = {
+  factoryId: string;
+  /** Member keys, sorted. Includes contested ones. */
+  members: string[];
+  summary: MachineTally;
+  /** Members that another factory also owns, with those other factory ids. */
+  contested: { key: string; others: string[] }[];
+  /** This factory's include overrides that exist in the snapshot. */
+  included: string[];
+  /** This factory's exclude overrides that exist in the snapshot. */
+  excluded: string[];
+  /** Polygon machines lost to another factory's include. */
+  claimedElsewhere: { key: string; by: string[] }[];
+  /** Override keys not in this snapshot (removed in game since). */
+  missing: string[];
+  /** Details for every key in the lists above. */
+  machines: Record<string, MemberMachine>;
+  ms: number;
+};
+
+/** The factory's floor settings, as stored in decisions (`factory.floor_settings`). */
+export type FloorSettingsInput = { mode: 'auto' } | { mode: 'manual'; base_z_cm: number; floor_height_cm: number };
+
+/** One floor of a factory, lowest first. */
+export type FloorInfo = {
+  /** 0 = lowest floor listed. The UI shows `index + 1`. */
+  index: number;
+  /** Floor height in cm: the busiest foundation bucket (auto) or `base + level × height` (manual). */
+  zCm: number;
+  /** Auto: the foundation cluster's band (bucket bottoms). Manual: the floor's band. */
+  minZCm: number;
+  maxZCm: number;
+  /** Foundations in the cluster (auto only; null in manual mode). */
+  tileCount: number | null;
+  /** Members on this floor. */
+  machines: number;
+};
+
+/** `factoryFloors`. */
+export type FactoryFloors = {
+  mode: FloorSettingsInput['mode'];
+  floors: FloorInfo[];
+  /** Member key → `FloorInfo.index`, or null when no floor fits (auto with no foundations). */
+  floorByKey: Record<string, number | null>;
+  ms: number;
+};
+
+/** `unassignedMachines`: production, extractor and generator buildables no factory owns. */
+export type UnassignedMachines = {
+  keys: string[];
+  byCategory: Partial<Record<BuildableCategory, number>>;
+  /** Machines (same categories) counted once across the world: owned + unassigned. */
+  worldTotal: number;
+  ms: number;
+};

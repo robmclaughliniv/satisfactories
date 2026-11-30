@@ -1,3 +1,4 @@
+import { MEMBER_CATEGORIES } from '@satisfactories/rules';
 import {
   TABLE_BUILDABLE,
   TABLE_EDGE,
@@ -10,6 +11,7 @@ import {
 } from '@satisfactories/model';
 import { FOUNDATION_TILE_CM, fromSqlRow } from '../columns';
 import type { Db } from '../sqlite';
+import type { MemberRow } from '../membership';
 import type { BBox, BuildableCategory, BuildablePoint, CategoryCounts } from '../types';
 
 /** Keys per `IN (...)` list. Well under the bound-parameter limit, and small enough to keep plans index-driven. */
@@ -98,6 +100,8 @@ type PointTuple = [string, string, BuildableCategory, string, string, string, st
 
 /** The covering index `buildablePoints` reads (snapshot.sql). Older snapshot files get it on open. */
 export const POINT_INDEX = 'idx_buildable_category_points';
+/** The unique `(snapshot_id, key)` index (snapshot.sql). */
+export const KEY_INDEX = 'idx_buildable_snapshot_key';
 /** The narrower `(snapshot_id, category)` index `POINT_INDEX` replaced. Older files drop it on open. */
 export const REPLACED_CATEGORY_INDEX = 'idx_buildable_snapshot_category';
 
@@ -197,6 +201,23 @@ export function foundationTilesInBBox(db: Db, snapshotId: string, bbox: BBox): F
   );
 }
 
+/**
+ * Phase 2.2: the four columns floor detection reads, for tiles in `bbox`, as one JSON array (a
+ * real factory has a few thousand tiles; row objects cost more than the query).
+ */
+export function foundationTileCounts(db: Db, snapshotId: string, bbox: BBox): FoundationTileRow[] {
+  const b = normBox(bbox);
+  const t = (v: number) => Math.floor(v / FOUNDATION_TILE_CM);
+  const json = db.selectValue(
+    `SELECT json_group_array(json_array(tile_x, tile_y, z_bucket, count)) FROM ${TABLE_FOUNDATION_TILE}
+      WHERE snapshot_id = ? AND tile_x BETWEEN ? AND ? AND tile_y BETWEEN ? AND ?`,
+    [snapshotId, t(b.minX), t(b.maxX), t(b.minY), t(b.maxY)] as never,
+  ) as string;
+  return (JSON.parse(json) as [number, number, number, number][]).map(
+    ([tile_x, tile_y, z_bucket, count]) => ({ snapshot_id: snapshotId, tile_x, tile_y, z_bucket, count }) as FoundationTileRow,
+  );
+}
+
 /** Row counts per table for a snapshot (debug panel / tests). */
 export function tableCounts(db: Db, snapshotId: string, tables: readonly string[]): Record<string, number> {
   const out: Record<string, number> = {};
@@ -215,6 +236,65 @@ export function snapshotTableRows(db: Db, snapshotId: string, tables: readonly s
   for (const t of tables) {
     const rows = select<unknown>(db, t, `SELECT * FROM "${t}" WHERE snapshot_id = ? ORDER BY rowid`, [snapshotId]);
     if (rows.length > 0) out[t] = rows;
+  }
+  return out;
+}
+
+type MemberTuple = [string, string, BuildableCategory, string | null, string, string, string];
+
+function memberRows(json: string): MemberRow[] {
+  const rows = JSON.parse(json) as MemberTuple[];
+  return rows.map((r) => ({
+    key: r[0],
+    class_short: r[1],
+    category: r[2],
+    recipe_short: r[3],
+    x: Number(r[4]),
+    y: Number(r[5]),
+    z: Number(r[6]),
+  })) as MemberRow[];
+}
+
+const MEMBER_COLUMNS = (p: string) =>
+  `json_group_array(json_array(${p}key, ${p}class_short, ${p}category, ${p}recipe_short, ${exactReal(`${p}x`)}, ${exactReal(`${p}y`)}, ${exactReal(`${p}z`)}))`;
+
+/**
+ * Phase 2.2 §2: the lean rows membership needs, for every member-category buildable whose (x, y)
+ * is in `bbox`.
+ *
+ * Reads only the map's covering index (`POINT_INDEX`), which holds every column here with each
+ * category's rows together. The R*Tree join it replaced looked up one table row per hit: fine in
+ * memory (Node tests), but in the browser each lookup is an OPFS page read, and a large outline
+ * on a 150k-buildable save took over 5 s. Scanning the member categories' index pages is
+ * sequential and a few times cheaper than that even for the whole map.
+ */
+export function memberRowsInBBox(db: Db, snapshotId: string, bbox: BBox): MemberRow[] {
+  const b = normBox(bbox);
+  const cats = [...MEMBER_CATEGORIES];
+  const json = db.selectValue(
+    `SELECT ${MEMBER_COLUMNS('')} FROM ${TABLE_BUILDABLE} INDEXED BY ${POINT_INDEX}
+      WHERE snapshot_id = ? AND category IN (${placeholders(cats.length)})
+        AND x BETWEEN ? AND ? AND y BETWEEN ? AND ?`,
+    [snapshotId, ...cats, b.minX, b.maxX, b.minY, b.maxY] as never,
+  ) as string;
+  return memberRows(json);
+}
+
+/**
+ * The same lean rows by key (override targets outside the polygon). Unknown keys are skipped.
+ * `INDEXED BY`: every column here is also in the map's covering index, and without the hint the
+ * planner scans that index for the whole snapshot (~100 ms per chunk on 150k rows) instead of
+ * seeking each key.
+ */
+export function memberRowsByKeys(db: Db, snapshotId: string, keys: readonly string[]): MemberRow[] {
+  const out: MemberRow[] = [];
+  for (const part of chunks([...new Set(keys)], KEY_CHUNK)) {
+    const json = db.selectValue(
+      `SELECT ${MEMBER_COLUMNS('')} FROM ${TABLE_BUILDABLE} INDEXED BY ${KEY_INDEX}
+        WHERE snapshot_id = ? AND key IN (${placeholders(part.length)})`,
+      [snapshotId, ...part] as never,
+    ) as string;
+    out.push(...memberRows(json));
   }
   return out;
 }

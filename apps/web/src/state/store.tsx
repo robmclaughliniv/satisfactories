@@ -59,6 +59,9 @@ import type {
   World,
 } from '../types';
 import { nextLineName } from './lineFeeds';
+import { MAP_CALIBRATION } from '../map/calibration';
+import { clampPinPercent } from '../map/geojson';
+import { centroidPercent } from '../map/shapes';
 
 export interface AppState {
   screen: Screen;
@@ -547,6 +550,22 @@ export function useActions() {
     up({ factoryModal: { name: '', color: '#F5882E', status: 'planned', tagline: '', tier: 'Mid-sized Factory', tags: '', cover: '' } });
   };
 
+  /** Phase 2.2: "Draw new factory" finished an outline; name it next. */
+  const openCreateFactoryWithShape = (polygon: { x: number; y: number }[]) => {
+    up({
+      factoryModal: {
+        shape: { polygon },
+        name: '',
+        color: '#F5882E',
+        status: 'planned',
+        tagline: '',
+        tier: 'Mid-sized Factory',
+        tags: '',
+        cover: '',
+      },
+    });
+  };
+
   const openEditFactory = (f: Factory) => {
     up({ factoryModal: {
       factoryId: f.id,
@@ -581,13 +600,17 @@ export function useActions() {
       return;
     }
     const id = 'f_' + Date.now();
+    // Phase 2.2: a factory drawn on the map gets its pin at the outline's centre (still stored as
+    // percent, D-P2a) and stays on the map, selected, so its members show straight away.
+    const shape = m.shape && m.shape.polygon.length >= 3 ? m.shape.polygon : null;
+    const pin = shape ? clampPinPercent(centroidPercent(MAP_CALIBRATION, shape)) : null;
     mutateWorld((w) => {
       w.factories.push({
         ...metadata,
         id,
         tagline: metadata.tagline || 'Newly placed factory.',
-        x: 45 + (Math.random() * 10 - 5),
-        y: 45 + (Math.random() * 10 - 5),
+        x: pin ? Math.round(pin.x * 100) / 100 : 45 + (Math.random() * 10 - 5),
+        y: pin ? Math.round(pin.y * 100) / 100 : 45 + (Math.random() * 10 - 5),
         sections: [],
         localInputs: [],
         importOrder: [],
@@ -596,7 +619,42 @@ export function useActions() {
         baseline: emptyBaseline(),
       });
     });
+    if (shape && world) {
+      const worldId = world.id;
+      // The create (a coalesced legacyMutation) is flushed first, so the factory row exists.
+      void runCommands((d) => [d.envelope('drawFactoryShape', worldId, { factory_id: id, points: shape })]);
+      up({ factoryModal: null, mapLock: { type: 'factory', id }, mapFocus: { type: 'factory', id } });
+      return;
+    }
     up({ factoryModal: null, screen: 'factory', selFactory: id });
+  };
+
+  // ---- Phase 2.2: factory shapes and membership (decisions commands; the snapshot is never written)
+  const shapeCommand = (build: (d: Dispatcher, worldId: string) => CommandEnvelope[]) => {
+    if (!world) return Promise.resolve(false);
+    const worldId = world.id;
+    return runCommands((d) => build(d, worldId));
+  };
+  const drawShape = (fid: string, points: { x: number; y: number }[]) =>
+    shapeCommand((d, wid) => [d.envelope('drawFactoryShape', wid, { factory_id: fid, points })]);
+  const editShape = (fid: string, points: { x: number; y: number }[]) =>
+    shapeCommand((d, wid) => [d.envelope('editFactoryShape', wid, { factory_id: fid, points })]);
+  const clearShape = (fid: string) => shapeCommand((d, wid) => [d.envelope('clearFactoryShape', wid, { factory_id: fid })]);
+  const includeMachine = (fid: string, key: string) =>
+    shapeCommand((d, wid) => [d.envelope('includeMachine', wid, { id: freshId('mo'), factory_id: fid, machine_key: key })]);
+  const excludeMachine = (fid: string, key: string) =>
+    shapeCommand((d, wid) => [d.envelope('excludeMachine', wid, { id: freshId('mo'), factory_id: fid, machine_key: key })]);
+  const clearMachineOverride = (fid: string, key: string) =>
+    shapeCommand((d, wid) => [d.envelope('clearMachineOverride', wid, { factory_id: fid, machine_key: key })]);
+  const setFloorSettings = (
+    fid: string,
+    floorSettings: { mode: 'auto' } | { mode: 'manual'; base_z_cm: number; floor_height_cm: number },
+  ) => shapeCommand((d, wid) => [d.envelope('setFloorSettings', wid, { factory_id: fid, floor_settings: floorSettings })]);
+  /** "Move pin to shape center": the outline's centroid as stored percent, through `movePin`. */
+  const movePinToShapeCenter = (fid: string, polygon: { x: number; y: number }[]) => {
+    if (polygon.length < 3) return;
+    const p = clampPinPercent(centroidPercent(MAP_CALIBRATION, polygon));
+    movePin(fid, p.x, p.y);
   };
 
   const openRoute = (editingId?: string, opts?: { readOnly?: boolean }) => {
@@ -1192,8 +1250,17 @@ export function useActions() {
     resetFactory,
     commitFactory,
     openCreateFactory,
+    openCreateFactoryWithShape,
     openEditFactory,
     saveFactory,
+    drawShape,
+    editShape,
+    clearShape,
+    includeMachine,
+    excludeMachine,
+    clearMachineOverride,
+    setFloorSettings,
+    movePinToShapeCenter,
     openRoute,
     addFlowLeg,
     saveRoute,

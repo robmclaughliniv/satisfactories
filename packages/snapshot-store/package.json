@@ -15,6 +15,7 @@
     "@satisfactories/importer": "workspace:*",
     "@satisfactories/model": "workspace:*",
     "@satisfactories/reference": "workspace:*",
+    "@satisfactories/rules": "workspace:*",
     "@satisfactories/sav-parser": "workspace:*",
     "@sqlite.org/sqlite-wasm": "3.49.2-build1",
     "comlink": "^4.4.2"

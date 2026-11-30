@@ -20,9 +20,12 @@ export type MachineSource = {
   info: Promise<MachineSourceInfo | null>;
   /** The machine layer's loader. The first call for the initial categories gets the prefetched result. */
   fetchPoints: (categories: MachineCategory[]) => Promise<BuildablePoint[]>;
+  /** Phase 2.2: the opened store and current snapshot, for the membership queries. */
+  snapshot: Promise<SnapshotHandle | null>;
 };
 
-type Opened = { store: SnapshotStore; snapshotId: string } | null;
+export type SnapshotHandle = { store: SnapshotStore; snapshotId: string };
+type Opened = SnapshotHandle | null;
 
 const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
@@ -52,7 +55,7 @@ async function cachedPoints(store: SnapshotStore, snapshotId: string, cats: read
 }
 
 /** Default loader: the app's snapshot store, imported lazily so it stays out of startup. */
-async function openCurrent(saveIdentifier: string): Promise<Opened> {
+export async function openCurrentSnapshot(saveIdentifier: string): Promise<Opened> {
   const { getSnapshotStore, publishStatus } = await import('../snapshot/store');
   const store = getSnapshotStore();
   try {
@@ -71,7 +74,7 @@ async function openCurrent(saveIdentifier: string): Promise<Opened> {
 export function startMachineSource(
   saveIdentifier: string,
   initial: readonly MachineCategory[],
-  open: (saveIdentifier: string) => Promise<Opened> = openCurrent,
+  open: (saveIdentifier: string) => Promise<Opened> = openCurrentSnapshot,
 ): MachineSource {
   const startedAt = performance.now();
   const timings: MachineSource['timings'] = { openedMs: null, pointsMs: null };
@@ -103,6 +106,7 @@ export function startMachineSource(
     startedAt,
     timings,
     info,
+    snapshot: opened.catch(() => null),
     fetchPoints(categories) {
       if (prefetch && sameSet(categories, prefetch.cats)) {
         const { points } = prefetch;

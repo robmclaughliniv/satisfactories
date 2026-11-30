@@ -82,3 +82,25 @@
 .machine-popup {
   z-index: 34;
 }
+
+/* Phase 2.2: membership buttons for the selected factory. */
+.machine-popup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #22262f;
+  font-size: 11px;
+  color: #8a909a;
+}
+.machine-popup-actions button {
+  background: #1e1710;
+  color: #f5a95b;
+  border: 1px solid #5a3a1c;
+  border-radius: 6px;
+  padding: 3px 9px;
+  font-size: 11px;
+  cursor: pointer;
+}

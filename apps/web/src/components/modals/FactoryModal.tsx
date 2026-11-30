@@ -53,6 +53,11 @@ export function FactoryModal() {
           </span>
         </div>
         <div style={{ padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 15 }}>
+          {m.shape && (
+            <div data-testid="factory-modal-shape" style={{ fontSize: 11.5, color: '#8A909A', background: '#0C0D11', border: '1px solid #20242D', borderRadius: 8, padding: '8px 11px' }}>
+              Drawn on the map with {m.shape.polygon.length} corners. The pin goes in the middle of the shape.
+            </div>
+          )}
           <div>
             <label htmlFor="factory-name" style={labelStyle}>Factory name</label>
             <input id="factory-name" autoFocus value={m.name} onChange={(e) => upd({ name: e.target.value })} placeholder="e.g. Helios Smelting Complex" style={inputStyle} />

@@ -81,6 +81,32 @@ export function setRemoteChangeHandler(fn: (() => void) | null): void {
   onRemote = fn;
 }
 
+// ---- Local commit subscription (Phase 2.2) ----------------------------------------------------
+// React reads decisions-only fields (factory polygons, floor settings, membership overrides) that
+// the v10 world doesn't carry. Each committed transaction bumps the version of the scopes it
+// touched ('*' for import or clear), and `useFactoryShapes` re-reads only on its world's bump.
+
+const scopeVersions = new Map<string, number>();
+let allVersion = 0;
+const localListeners = new Set<() => void>();
+
+function bumpLocal(scopes: readonly string[]): void {
+  if (scopes.includes('*')) allVersion++;
+  else for (const s of scopes) scopeVersions.set(s, (scopeVersions.get(s) ?? 0) + 1);
+  for (const fn of localListeners) fn();
+}
+
+/** Subscribe to local commits (this tab). Returns the unsubscribe. */
+export function subscribeDecisions(fn: () => void): () => void {
+  localListeners.add(fn);
+  return () => localListeners.delete(fn);
+}
+
+/** Changes whenever a commit touched `worldId` (or every world). Cheap; for `useSyncExternalStore`. */
+export function decisionsVersion(worldId: string): string {
+  return `${allVersion}:${scopeVersions.get(worldId) ?? 0}`;
+}
+
 export function getDecisions(): DecisionsRuntime {
   if (runtime) return runtime;
   const db = new DecisionsDb();
@@ -88,7 +114,13 @@ export function getDecisions(): DecisionsRuntime {
     showDecisionsNotice({ kind: 'other-tab' });
     onRemote?.();
   });
-  const repo = createRepository({ db, onCommitted: () => notifier.notify() });
+  const repo = createRepository({
+    db,
+    onCommitted: (info) => {
+      notifier.notify();
+      bumpLocal(info.scopes);
+    },
+  });
   const dispatcher = createDispatcher({ repo, onError: (err, worldId) => onSaveError?.(err, worldId) });
   runtime = { db, repo, dispatcher };
   if (typeof window !== 'undefined') {
