@@ -121,6 +121,9 @@ test('confirm a suggestion, rename, split, merge and archive a line; it all surv
   await expect(section).toHaveAttribute('data-confirmed', '2');
   const names = await section.getByTestId('confirmed-line-name').allTextContents();
   expect(names.sort()).toEqual(['Iron plates (A)', 'Iron plates (B)']);
+  // Both parts sit on one manifold; each keeps its own machines.
+  await expect(section.getByTestId('confirmed-line').filter({ hasText: 'Iron plates (A)' })).toHaveAttribute('data-count', String(n - 1));
+  await expect(section.getByTestId('confirmed-line').filter({ hasText: 'Iron plates (B)' })).toHaveAttribute('data-count', '1');
 
   // Merge them back (same recipe).
   const a = section.getByTestId('confirmed-line').filter({ hasText: 'Iron plates (A)' });
