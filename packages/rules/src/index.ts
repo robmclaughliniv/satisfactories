@@ -45,3 +45,25 @@ export {
 export { derive, deriveFromView, summarize, type Derived, type DerivedSummary } from './derive';
 export { stableHash, hashParts } from './hash';
 export { formatReport } from './report';
+export { worldMembership, type MembershipFactory, type WorldMembership } from './membership';
+export {
+  diffSnapshots,
+  changedFields,
+  factoryChangeSummaries,
+  MOVE_THRESHOLD_CM,
+  RATE_EPSILON,
+  RATE_DELTA_EPSILON,
+  type FactoryChangeSummaryInput,
+  type SummaryLine,
+} from './diff';
+export {
+  reconcile,
+  auditFingerprint,
+  clusters,
+  MATCH_JACCARD,
+  MATCH_SURVIVOR_SHARE,
+  SPLIT_SHARE,
+  UNASSIGNED_CLUSTER_CM,
+  UNASSIGNED_CATEGORIES,
+  type ReconcileInput,
+} from './reconcile';
