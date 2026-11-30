@@ -105,6 +105,9 @@ export function mapTransport({ snapshotId, objects, byName, buildableIds }: Tran
   for (const i of dockInfos) addStation(i, 'truck', text(i, 'mBuildingTag'), 'FGDockingStationInfo.properties.mStation');
 
   // ── platform: walk PlatformConnection*.mConnectedTo from each train station ──
+  // A platform can sit between two stations (station, platforms, station). Each platform gets one
+  // row, owned by its nearest station; on a tie the station walked first keeps it.
+  const platformByKey = new Map<string, PlatformRow>();
   for (const st of trainStations) {
     const seen = new Set<string>([st.instanceName]);
     let frontier = [st];
@@ -128,8 +131,10 @@ export function mapTransport({ snapshotId, objects, byName, buildableIds }: Tran
           next.push(p);
           const medium = DOCK_SOLID.test(cls) ? 'solid' : DOCK_FLUID.test(cls) ? 'fluid' : null;
           if (!medium) continue; // empty platforms count towards the index but get no row
+          const held = platformByKey.get(platformKey);
+          if (held && held.index <= index) continue;
           const load = bool(p, 'mIsInLoadMode');
-          t.platform.push({
+          platformByKey.set(platformKey, {
             snapshot_id: snapshotId,
             key: platformKey,
             station_key: st.instanceName,
@@ -143,6 +148,7 @@ export function mapTransport({ snapshotId, objects, byName, buildableIds }: Tran
       frontier = next;
     }
   }
+  t.platform.push(...platformByKey.values());
 
   // ── vehicle + timetable_stop + vehicle_route_station (trains) ───────────
   for (const tr of trains) {
