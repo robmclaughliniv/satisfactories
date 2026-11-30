@@ -1,0 +1,76 @@
+// Phase 2.2 §4 (track 1c): read-only line suggestions for one factory. The rules derive lines over
+// the whole save (belts and splitters between machines decide the grouping, so a factory's members
+// alone aren't enough); this cuts that result to the factory's members. Nothing is written.
+import type { SnapshotTables } from '@satisfactories/model';
+import type { ReferenceDataset } from '@satisfactories/reference';
+import {
+  buildGraph,
+  findManifolds,
+  lineRates,
+  snapshotViewFromRows,
+  suggestLines,
+  type LineSuggestion,
+  type SnapshotView,
+} from '@satisfactories/rules';
+import type { FactoryLine, FactoryLines } from './types';
+
+/** The snapshot tables the line rules read. */
+export const LINE_TABLES = ['buildable', 'component', 'edge'] as const;
+
+export type DerivedLines = { view: SnapshotView; lines: readonly LineSuggestion[] };
+
+/** Graph → manifolds → line suggestions over the whole snapshot (the 2.3 rules, unchanged). */
+export function deriveLines(tables: SnapshotTables, reference: ReferenceDataset): DerivedLines {
+  const view = snapshotViewFromRows(tables);
+  const graph = buildGraph(view, { reference });
+  const manifolds = findManifolds(graph);
+  return { view, lines: suggestLines(graph, manifolds, reference) };
+}
+
+const byBigFirst = (a: FactoryLine, b: FactoryLine) =>
+  b.member_keys.length - a.member_keys.length || a.recipe_name.localeCompare(b.recipe_name) || a.fingerprint.localeCompare(b.fingerprint);
+
+/** The suggestions that touch `memberKeys`, cut to those members, with rates for the part inside. */
+export function factoryLinesFrom(
+  d: DerivedLines,
+  memberKeys: readonly string[],
+  reference: ReferenceDataset,
+): Omit<FactoryLines, 'deriveMs' | 'ms'> {
+  const members = new Set(memberKeys);
+  const lines: FactoryLine[] = [];
+  const unwiredByRecipe = new Map<string, { s: LineSuggestion; keys: string[] }>();
+  for (const s of d.lines) {
+    const inside = s.member_keys.filter((k) => members.has(k));
+    if (inside.length === 0) continue;
+    if (s.flags.includes('unwired')) {
+      const g = unwiredByRecipe.get(s.recipe_short);
+      if (g) g.keys.push(...inside);
+      else unwiredByRecipe.set(s.recipe_short, { s, keys: [...inside] });
+      continue;
+    }
+    lines.push(cut(s, inside, s.member_keys.length - inside.length, s.flags, s.fingerprint));
+  }
+  const unwired = [...unwiredByRecipe.values()].map(({ s, keys }) => cut(s, keys.sort(), 0, ['unwired'], `u_${s.recipe_short}`));
+
+  let idle = 0;
+  for (const k of members) {
+    const b = d.view.byKey.get(k);
+    if (b && b.category === 'production' && !b.recipe_short) idle++;
+  }
+  return { lines: lines.sort(byBigFirst), unwired: unwired.sort(byBigFirst), idle };
+
+  function cut(s: LineSuggestion, inside: string[], outside: number, flags: LineSuggestion['flags'], fingerprint: string): FactoryLine {
+    const r = lineRates({ member_keys: inside }, d.view, reference);
+    return {
+      fingerprint,
+      recipe_short: s.recipe_short,
+      recipe_name: s.recipe_name,
+      machine_class: s.machine_class,
+      member_keys: inside,
+      outside,
+      flags: [...flags],
+      products: r.products,
+      powerMW: r.powerMW,
+    };
+  }
+}

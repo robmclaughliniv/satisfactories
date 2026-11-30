@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type {
   FactoryFloors,
+  FactoryLines,
   FactoryMembership,
   MembershipPreview,
   UnassignedMachines,
@@ -134,4 +135,28 @@ export function useLivePreview(handle: SnapshotHandle | null, draft: WorldPointC
     return () => clearTimeout(t);
   }, [handle, draft, delayMs]);
   return p;
+}
+
+/**
+ * Track 1c: the read-only line suggestions for a factory's members. Null while loading (the first
+ * call per save derives lines over the whole save in the worker) or without members.
+ */
+export function useFactoryLines(handle: SnapshotHandle | null, members: readonly string[] | null): {
+  lines: FactoryLines | null;
+  error: string | null;
+} {
+  const [lines, setLines] = useState<FactoryLines | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const seq = useRef(0);
+  useEffect(() => {
+    const n = ++seq.current;
+    setLines(null);
+    setError(null);
+    if (!handle || !members) return;
+    handle.store.factoryLines(handle.snapshotId, [...members]).then(
+      (r) => n === seq.current && setLines(r),
+      (err) => n === seq.current && setError(err instanceof Error ? err.message : String(err)),
+    );
+  }, [handle, members]);
+  return { lines, error };
 }
