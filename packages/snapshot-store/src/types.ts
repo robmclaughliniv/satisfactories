@@ -1,4 +1,5 @@
 import type { BuildableRow } from '@satisfactories/model';
+import type { LineFlag } from '@satisfactories/rules';
 
 export type {
   BuildableRow,
@@ -189,5 +190,35 @@ export type UnassignedMachines = {
   byCategory: Partial<Record<BuildableCategory, number>>;
   /** Machines (same categories) counted once across the world: owned + unassigned. */
   worldTotal: number;
+  ms: number;
+};
+
+/** Phase 2.2 §4 (track 1c): one read-only line suggestion, cut to one factory's members. */
+export type FactoryLine = {
+  /** The rules' fingerprint of the whole suggestion (or `u_` + recipe for unwired machines grouped by recipe). */
+  fingerprint: string;
+  recipe_short: string;
+  recipe_name: string;
+  machine_class: string;
+  /** The suggestion's machines that are members of this factory, sorted. */
+  member_keys: string[];
+  /** The suggestion's machines outside this factory (the line crosses its edge). */
+  outside: number;
+  flags: LineFlag[];
+  /** Items per minute out of the members here, by item class. */
+  products: Record<string, number>;
+  powerMW: number;
+};
+
+/** `factoryLines`. */
+export type FactoryLines = {
+  /** Wired suggestions with at least one member here, biggest first. */
+  lines: FactoryLine[];
+  /** Members with a recipe but no belt or pipe, one entry per recipe (flag `unwired`). */
+  unwired: FactoryLine[];
+  /** Production members with no recipe set (no suggestion). */
+  idle: number;
+  /** Worker ms spent on the whole-save derive for this call (null when it was cached). */
+  deriveMs: number | null;
   ms: number;
 };

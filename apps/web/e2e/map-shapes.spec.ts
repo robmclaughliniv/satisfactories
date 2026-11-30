@@ -130,6 +130,31 @@ test('a brand-new world with no save can draw its first factory from the empty m
   await expect(page.getByTestId('map-canvas')).toHaveAttribute('data-shapes', '1');
 });
 
+test('suggested lines: listed for the factory, a click highlights its machines on the map', async ({ page }) => {
+  await importLinkedWorld(page);
+  const canvas = await openMap(page);
+  await createShapedFactory(page, 'Lines Works');
+  const members = await fromSaveTotal(page);
+  const panel = page.getByTestId('suggested-lines');
+  await expect(panel).toBeVisible({ timeout: 30_000 });
+  const rows = panel.getByTestId('line-row');
+  expect(await rows.count()).toBeGreaterThan(0);
+  await expect(canvas).toHaveAttribute('data-emphasis', String(members));
+
+  const first = rows.first();
+  const n = Number(await first.getAttribute('data-count'));
+  expect(n).toBeGreaterThan(0);
+  expect(n).toBeLessThanOrEqual(members);
+  await first.click();
+  await expect(first).toHaveAttribute('data-selected', 'true');
+  await expect(canvas).toHaveAttribute('data-emphasis', String(n));
+  await page.screenshot({ path: test.info().outputPath('shape-lines.png') });
+  // A second click lets go: all the factory's members are bright again.
+  await first.click();
+  await expect(first).toHaveAttribute('data-selected', 'false');
+  await expect(canvas).toHaveAttribute('data-emphasis', String(members));
+});
+
 test('dragging a corner while editing changes the members', async ({ page }) => {
   await importLinkedWorld(page);
   await openMap(page);

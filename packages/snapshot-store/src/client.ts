@@ -81,6 +81,7 @@ const ENGINE_METHODS = [
   'factoryMembership',
   'factoryFloors',
   'unassignedMachines',
+  'factoryLines',
 ] as const satisfies readonly (keyof EngineApi)[];
 
 /**

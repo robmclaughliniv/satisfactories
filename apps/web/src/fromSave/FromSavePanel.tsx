@@ -3,7 +3,8 @@
 // settings, and the include/exclude/contested lists. It sits beside the manual plan; nothing
 // compares the two. Loaded lazily (it pulls the reference data for display names).
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import type { FloorSettingsInput, MemberMachine } from '@satisfactories/snapshot-store';
+import type { FactoryLine, FactoryLines, FloorSettingsInput, MemberMachine } from '@satisfactories/snapshot-store';
+import { getItem } from '@satisfactories/reference';
 import { machineDisplayName, recipeDisplayName } from '../map/layers/machinesData';
 import { MONO, SectionLabel } from '../components/bits';
 import type { FactorySaveView } from './useMembership';
@@ -25,6 +26,12 @@ export type FromSavePanelProps = {
   onInclude: (key: string) => void;
   onExclude: (key: string) => void;
   onClearOverride: (key: string) => void;
+  /** Track 1c: read-only line suggestions for the members (null while they load). */
+  lines?: FactoryLines | null;
+  linesError?: string | null;
+  /** Map only: the suggestion whose machines the map highlights, and how to pick one. */
+  selectedLine?: string | null;
+  onSelectLine?: (fingerprint: string | null) => void;
 };
 
 const muted: CSSProperties = { fontSize: 11, color: '#5E646E', fontStyle: 'italic' };
@@ -182,6 +189,150 @@ function FloorSettingsControl({ value, onSave }: { value: FloorSettingsInput; on
   );
 }
 
+
+type LineFlag = FactoryLine['flags'][number];
+
+const FLAG_LABEL: Record<LineFlag, { label: string; title: string }> = {
+  bus_multi_recipe: { label: 'bus, mixed recipes', title: 'An input belt or pipe also feeds machines on other recipes (a main bus)' },
+  same_recipe_split_candidate: { label: 'same recipe nearby', title: 'Another suggestion with this recipe shares a belt or pipe with this one' },
+  storage_in_path: { label: 'storage in path', title: 'A container or fluid buffer sits on one of its belts or pipes' },
+  unwired: { label: 'no belts', title: 'Not connected to any belt or pipe' },
+  direction_inferred: { label: 'direction guessed', title: 'The flow direction on one of its belts or pipes was inferred or is unknown' },
+  partial_ports: { label: 'partial ports', title: "A machine has a belt or pipe port the save couldn't fully describe" },
+};
+
+const perMin = (v: number) => `${v.toLocaleString('en-US', { maximumFractionDigits: v < 10 ? 2 : 1 })}/min`;
+const itemName = (cls: string) => getItem(cls)?.displayName ?? cls;
+
+function LineRow({ line, selected, onSelect }: { line: FactoryLine; selected: boolean; onSelect?: (fp: string | null) => void }) {
+  const products = Object.entries(line.products).sort((a, b) => b[1] - a[1]);
+  const n = line.member_keys.length;
+  return (
+    <div
+      data-testid="line-row"
+      data-fingerprint={line.fingerprint}
+      data-count={n}
+      data-selected={selected ? 'true' : 'false'}
+      role={onSelect ? 'button' : undefined}
+      tabIndex={onSelect ? 0 : undefined}
+      onClick={onSelect ? () => onSelect(selected ? null : line.fingerprint) : undefined}
+      onKeyDown={onSelect ? (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onSelect(selected ? null : line.fingerprint)) : undefined}
+      title={onSelect ? (selected ? 'Stop highlighting on the map' : 'Highlight these machines on the map') : undefined}
+      style={{
+        ...rowStyle,
+        flexDirection: 'column',
+        alignItems: 'stretch',
+        gap: 3,
+        cursor: onSelect ? 'pointer' : 'default',
+        borderColor: selected ? '#F5882E' : '#1A1E25',
+        background: selected ? '#1E1710' : '#0F1116',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+        <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: '#E7E9ED' }}>{line.recipe_name}</span>
+        <span style={{ fontFamily: MONO, color: '#E7E9ED', whiteSpace: 'nowrap' }}>
+          {n} × <span style={{ color: '#8A909A' }}>{machineDisplayName(line.machine_class)}</span>
+        </span>
+      </div>
+      {products.length > 0 && (
+        <div style={{ fontSize: 10.5, color: '#5BCB86', fontFamily: MONO }}>
+          {products.map(([item, v]) => `${itemName(item)} ${perMin(v)}`).join(' · ')}
+        </div>
+      )}
+      {(line.flags.length > 0 || line.outside > 0) && (
+        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+          {line.outside > 0 && (
+            <span data-testid="line-flag" data-flag="outside" title="Machines of this suggestion outside the factory" style={badge('#8A909A')}>
+              +{line.outside} outside
+            </span>
+          )}
+          {line.flags.map((f) => (
+            <span key={f} data-testid="line-flag" data-flag={f} title={FLAG_LABEL[f].title} style={badge(f === 'unwired' ? '#8A909A' : '#F5D25B')}>
+              {FLAG_LABEL[f].label}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const badge = (color: string): CSSProperties => ({
+  fontSize: 9.5,
+  color,
+  border: `1px solid ${color}55`,
+  borderRadius: 4,
+  padding: '0 5px',
+  whiteSpace: 'nowrap',
+});
+
+function LineList({
+  lines,
+  selected,
+  onSelect,
+  limit = 6,
+  testId,
+}: {
+  lines: FactoryLine[];
+  selected: string | null;
+  onSelect?: (fp: string | null) => void;
+  limit?: number;
+  testId: string;
+}) {
+  const [all, setAll] = useState(false);
+  const shown = all ? lines : lines.slice(0, limit);
+  return (
+    <div data-testid={testId} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      {shown.map((l) => (
+        <LineRow key={l.fingerprint} line={l} selected={selected === l.fingerprint} onSelect={onSelect} />
+      ))}
+      {lines.length > limit && (
+        <button type="button" onClick={() => setAll((v) => !v)} style={{ ...smallBtn, alignSelf: 'flex-start' }}>
+          {all ? 'Show fewer' : `Show all ${lines.length}`}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function SuggestedLines({
+  lines,
+  error,
+  selected,
+  onSelect,
+}: {
+  lines: FactoryLines | null | undefined;
+  error: string | null | undefined;
+  selected: string | null;
+  onSelect?: (fp: string | null) => void;
+}) {
+  if (error) return <div style={{ fontSize: 11.5, color: '#E5604D' }}>Couldn't work out lines: {error}</div>;
+  if (!lines) return <div data-testid="lines-loading" style={muted}>Working out lines…</div>;
+  const empty = lines.lines.length === 0 && lines.unwired.length === 0;
+  return (
+    <div data-testid="suggested-lines" data-lines={lines.lines.length} data-unwired={lines.unwired.length}>
+      <div style={{ fontSize: 10.5, color: '#5E646E', marginBottom: 6 }}>
+        Machines with the same recipe on the same belts and pipes. Suggestions only{onSelect ? '; click one to see it on the map' : ''}.
+      </div>
+      {lines.lines.length > 0 && <LineList lines={lines.lines} selected={selected} onSelect={onSelect} testId="line-list" />}
+      {lines.unwired.length > 0 && (
+        <>
+          <div style={{ fontSize: 10.5, color: '#8A909A', margin: '10px 0 5px' }}>
+            Not on belts or pipes <span style={{ color: '#5E646E' }}>{lines.unwired.reduce((a, l) => a + l.member_keys.length, 0)}</span>
+          </div>
+          <LineList lines={lines.unwired} selected={selected} onSelect={onSelect} limit={4} testId="unwired-list" />
+        </>
+      )}
+      {lines.idle > 0 && (
+        <div style={{ ...muted, marginTop: 8 }}>
+          {lines.idle} {lines.idle === 1 ? 'machine has' : 'machines have'} no recipe set
+        </div>
+      )}
+      {empty && lines.idle === 0 && <div style={muted}>No production machines with a recipe here.</div>}
+    </div>
+  );
+}
+
 export default function FromSavePanel(props: FromSavePanelProps) {
   const { view, error, hasShape, factoryNames, floorFilter = null, onFloorFilter } = props;
   const nameOf = (id: string) => factoryNames[id] ?? 'another factory';
@@ -262,6 +413,12 @@ export default function FromSavePanel(props: FromSavePanelProps) {
         By recipe <span style={{ color: '#5E646E' }}>{byRecipe.length}</span>
       </SectionLabel>
       <CountList rows={byRecipe} />
+
+      <div style={{ height: 14 }} />
+      <SectionLabel color="#5BA8F5" mb={6}>
+        Suggested lines {props.lines && <span style={{ color: '#5E646E' }}>{props.lines.lines.length}</span>}
+      </SectionLabel>
+      <SuggestedLines lines={props.lines} error={props.linesError} selected={props.selectedLine ?? null} onSelect={props.onSelectLine} />
 
       <div style={{ height: 14 }} />
       <SectionLabel color="#B48CF0" mb={6}>

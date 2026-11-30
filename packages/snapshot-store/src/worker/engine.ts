@@ -16,6 +16,7 @@ import type {
   WriteOptions,
   WriteTimings,
   FactoryFloors,
+  FactoryLines,
   FactoryMembership,
   FactoryShapeInput,
   FloorSettingsInput,
@@ -41,6 +42,8 @@ import { POOL_HEADROOM, memoryFileStore, poolFileStore, type FileStore } from '.
 import { runImport, type ImporterDeps, type StoreImportOptions } from './importSave';
 import * as q from './queries';
 import { bboxOf } from '@satisfactories/rules';
+import type { ReferenceDataset } from '@satisfactories/reference';
+import { deriveLines, factoryLinesFrom, LINE_TABLES, type DerivedLines } from '../lines';
 import {
   emptyTally,
   floorsFromRows,
@@ -136,6 +139,11 @@ export type EngineDeps = {
    * import only. Omit and `importSave` resolves `failed` (code `unknown`).
    */
   loadImporter?: () => Promise<ImporterDeps>;
+  /**
+   * The reference dataset for `factoryLines` (recipe names and rates). Default: a dynamic import
+   * of `@satisfactories/reference`, so it only downloads the first time lines are asked for.
+   */
+  loadReference?: () => Promise<ReferenceDataset>;
 };
 
 type Open = {
@@ -177,6 +185,14 @@ export function createEngine(deps: EngineDeps) {
   let importer: Promise<ImporterDeps> | null = null;
   /** Phase 2.2: production/extractor/generator points of the last snapshot asked about (snapshots never change). */
   let unassignedCache: { snapshotId: string; rows: MemberRow[] } | null = null;
+  // The whole-save line derive (track 1c): one per snapshot, kept while that snapshot is asked about.
+  let linesCache: { snapshotId: string; derived: DerivedLines } | null = null;
+  let reference: Promise<ReferenceDataset> | null = null;
+  const loadReference = () =>
+    (reference ??= (deps.loadReference ?? (() => import('@satisfactories/reference').then((m) => m.dataset)))().catch((err) => {
+      reference = null;
+      throw err;
+    }));
 
   function init(): Promise<void> {
     ready ??= (async () => {
@@ -579,6 +595,26 @@ export function createEngine(deps: EngineDeps) {
         unassignedCache = { snapshotId, rows: q.buildablePoints(db, snapshotId, [...UNASSIGNED_CATEGORIES]) };
       }
       return { ...unassignedFromRows(unassignedCache.rows, factories), ms: now() - t0 };
+    },
+
+    /**
+     * Track 1c: the 2.3 line suggestions that touch `memberKeys` (a factory's members from
+     * `factoryMembership`), cut to those members, with items/min out. The first call per snapshot
+     * derives lines over the whole save (about a second on a large one); later calls reuse it.
+     */
+    async factoryLines(snapshotId: string, memberKeys: string[]): Promise<FactoryLines> {
+      const t0 = now();
+      const db = dbFor(snapshotId);
+      if (!db) return { lines: [], unwired: [], idle: 0, deriveMs: null, ms: now() - t0 };
+      const ref = await loadReference();
+      let deriveMs: number | null = null;
+      if (linesCache?.snapshotId !== snapshotId) {
+        const d0 = now();
+        const tables = q.snapshotTableRows(db, snapshotId, LINE_TABLES) as SnapshotTables;
+        linesCache = { snapshotId, derived: deriveLines(tables, ref) };
+        deriveMs = now() - d0;
+      }
+      return { ...factoryLinesFrom(linesCache.derived, memberKeys, ref), deriveMs, ms: now() - t0 };
     },
 
     async foundationTilesInBBox(snapshotId: string, bbox: BBox) {

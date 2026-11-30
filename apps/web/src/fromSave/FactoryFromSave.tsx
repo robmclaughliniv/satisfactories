@@ -5,7 +5,7 @@ import { Suspense, lazy } from 'react';
 import { useFactoryShapes } from '../decisions/useFactoryShapes';
 import { useSaveLinks } from '../saveImport/useSaveLinks';
 import { useActions } from '../state/store';
-import { useFactorySave, useSaveSnapshot } from './useMembership';
+import { useFactoryLines, useFactorySave, useSaveSnapshot } from './useMembership';
 
 const FromSavePanel = lazy(() => import('./FromSavePanel'));
 
@@ -27,6 +27,7 @@ export function FactoryFromSave({
   const relevant = !!s && (!!s.polygon || s.include.length > 0 || s.exclude.length > 0);
   const snapshot = useSaveSnapshot(save && relevant ? save : null);
   const { view, error } = useFactorySave(snapshot, factoryId, shapes);
+  const { lines, error: linesError } = useFactoryLines(snapshot, view ? view.membership.members : null);
   const { includeMachine, excludeMachine, clearMachineOverride, setFloorSettings } = useActions();
   if (!save || !relevant) return null;
   return (
@@ -45,6 +46,8 @@ export function FactoryFromSave({
           onInclude={(k) => void includeMachine(factoryId, k)}
           onExclude={(k) => void excludeMachine(factoryId, k)}
           onClearOverride={(k) => void clearMachineOverride(factoryId, k)}
+          lines={lines}
+          linesError={linesError}
         />
       </Suspense>
     </div>

@@ -17,11 +17,11 @@ import {
 import { startMachineSource, type MachineSourceInfo } from '../../map/machineSource';
 import { useSaveLinks } from '../../saveImport/useSaveLinks';
 import { useFactoryShapes, type WorldShapes } from '../../decisions/useFactoryShapes';
-import { useFactorySave, useLivePreview, useResolved, useUnassigned, type FactorySaveView } from '../../fromSave/useMembership';
+import { useFactoryLines, useFactorySave, useLivePreview, useResolved, useUnassigned, type FactorySaveView } from '../../fromSave/useMembership';
 import { ShapeToolbar, type ShapeIntent } from '../../fromSave/ShapeToolbar';
 import { shapeProblem, type ShapeTool } from '../../map/shapes';
 import type { MachineEmphasis, PopupExtras } from '../../map/layers/machines';
-import type { WorldPointCm } from '@satisfactories/snapshot-store';
+import type { FactoryLines, WorldPointCm } from '@satisfactories/snapshot-store';
 
 function chipStyle(active: boolean): CSSProperties {
   return {
@@ -231,6 +231,15 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
   const { view: lockedView, error: lockedError } = useFactorySave(snapshot, lockedFactory ? lockedFactory.id : null, shapes);
   const [floorFilter, setFloorFilter] = useState<number | null>(null);
   useEffect(() => setFloorFilter(null), [lockedPinId]);
+  // Track 1c: suggested lines for the selected factory's members; clicking one highlights it.
+  const lockedMemberKeys = lockedView ? lockedView.membership.members : null;
+  const { lines: lockedLines, error: linesError } = useFactoryLines(snapshot, lockedMemberKeys);
+  const [lineHighlight, setLineHighlight] = useState<string | null>(null);
+  useEffect(() => setLineHighlight(null), [lockedPinId]);
+  const highlightedLine = useMemo(() => {
+    if (!lineHighlight || !lockedLines) return null;
+    return [...lockedLines.lines, ...lockedLines.unwired].find((l) => l.fingerprint === lineHighlight) ?? null;
+  }, [lineHighlight, lockedLines]);
 
   const startTool = useCallback((next: { kind: 'draw'; intent: ShapeIntent } | { kind: 'edit'; intent: ShapeIntent; polygon: WorldPointCm[] }) => {
     setDraft(next.kind === 'edit' ? next.polygon : null);
@@ -292,11 +301,12 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
   // The selected factory's members bright, the rest dimmed; the floor filter dims the other floors.
   const machineEmphasis: MachineEmphasis | null = useMemo(() => {
     if (tool.kind !== 'idle' || !lockedView) return null;
-    const members = new Set(lockedView.membership.members);
+    // A highlighted line suggestion narrows the bright set to its machines.
+    const members = new Set(highlightedLine ? highlightedLine.member_keys : lockedView.membership.members);
     const offFloor = new Set<string>();
     if (floorFilter !== null) for (const k of members) if (lockedView.floors.floorByKey[k] !== floorFilter) offFloor.add(k);
     return { members, offFloor };
-  }, [tool.kind, lockedView, floorFilter]);
+  }, [tool.kind, lockedView, floorFilter, highlightedLine]);
 
   const lockedMembers = machineEmphasis?.members ?? null;
   const popupExtras: PopupExtras | null = useMemo(() => {
@@ -590,6 +600,10 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
                       shapes,
                       floorFilter,
                       onFloorFilter: setFloorFilter,
+                      lines: lockedLines,
+                      linesError,
+                      selectedLine: highlightedLine ? highlightedLine.fingerprint : null,
+                      onSelectLine: setLineHighlight,
                     }
                   : null
               }
@@ -702,6 +716,10 @@ type SidebarFromSave = {
   shapes: WorldShapes;
   floorFilter: number | null;
   onFloorFilter: (i: number | null) => void;
+  lines: FactoryLines | null;
+  linesError: string | null;
+  selectedLine: string | null;
+  onSelectLine: (fingerprint: string | null) => void;
 };
 
 function MapSidebar({
@@ -782,6 +800,10 @@ function MapSidebar({
                   factoryNames={Object.fromEntries(facs.map((x) => [x.id, x.name]))}
                   floorFilter={fromSave.floorFilter}
                   onFloorFilter={fromSave.onFloorFilter}
+                  lines={fromSave.lines}
+                  linesError={fromSave.linesError}
+                  selectedLine={fromSave.selectedLine}
+                  onSelectLine={fromSave.onSelectLine}
                   onSetFloorSettings={(s) => void setFloorSettings(f.id, s)}
                   onInclude={(k) => void includeMachine(f.id, k)}
                   onExclude={(k) => void excludeMachine(f.id, k)}

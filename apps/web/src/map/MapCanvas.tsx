@@ -629,6 +629,8 @@ export default function MapCanvas(props: MapCanvasProps) {
   const machineLayerKey = machineSource ? `${styleReady}:${machineSource.saveIdentifier}` : '';
   useEffect(() => {
     machineLayerRef.current?.setEmphasis(machineEmphasis);
+    // How many machines are bright, for tests (empty when nothing is emphasized).
+    if (containerRef.current) containerRef.current.dataset.emphasis = machineEmphasis ? String(machineEmphasis.members.size) : '';
   }, [machineEmphasis, machineLayerKey, map]);
   useEffect(() => {
     machineLayerRef.current?.setUnassigned(unassignedKeys);
