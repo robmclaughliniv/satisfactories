@@ -38,3 +38,23 @@ describe('appendFactoryDistricts', () => {
     for (const e of t.edge!) EdgeRowSchema.parse(e);
   });
 });
+
+describe('appendFactoryDistricts variant c', () => {
+  const base = generateSyntheticSnapshot({ saveIdentifier: 's', size: { buildables: 50, edges: 0, foundationTiles: 0, components: 0, resourceNodes: 0, unknownObjects: 0 }, seed: 3 });
+  it('splits the Smelters, drops the Iron Plate Constructors, adds Iron Rods and a lone Smelter', () => {
+    const d = deriveLines(appendFactoryDistricts(base.tables, { count: 1, variant: 'c' }), dataset);
+    const mine = d.lines.filter((l) => l.member_keys.some((k) => k.includes('_D0')));
+    const shape = mine.map((l) => `${l.recipe_short}:${l.member_keys.length}${l.flags.includes('unwired') ? ':unwired' : ''}`).sort();
+    expect(shape).toEqual([
+      'Recipe_IngotIron_C:1:unwired',
+      'Recipe_IngotIron_C:2',
+      'Recipe_IngotIron_C:2',
+      'Recipe_IronPlateReinforced_C:1',
+      'Recipe_IronRod_C:2',
+    ]);
+    const smelter = mine.filter((l) => l.recipe_short === 'Recipe_IngotIron_C' && l.member_keys.length === 2);
+    expect(smelter.map((l) => l.member_keys.map((k) => k.slice(-8)).sort())).toEqual(
+      expect.arrayContaining([['Smelter0', 'Smelter1'], ['Smelter2', 'Smelter3']]),
+    );
+  });
+});

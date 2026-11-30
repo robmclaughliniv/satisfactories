@@ -1,6 +1,7 @@
 // Which `importSave` the UI calls: the snapshot store's real worker pipeline (Step 6 §3), or, on
 // a local copy with `?mockImport=<scenario>`, the simulated one from Track 1c.
 import type { ImportSave, SaveHeader } from '@satisfactories/model';
+import type { SnapshotInput, SnapshotTables } from '@satisfactories/snapshot-store';
 import { mockBuildables, mockFactories, mockScenario } from './feature';
 import { createMockImportSave, type MockStorePort } from './mockImportSave';
 
@@ -19,6 +20,14 @@ export type ImportClient = {
 
 const MOCK_SIZE = { buildables: 800, edges: 1_200, foundationTiles: 300, components: 400, resourceNodes: 40, unknownObjects: 6 };
 
+/** The same rows under a new `sav-…` snapshot id. */
+function withFreshId(g: { snapshot: SnapshotInput; tables: SnapshotTables }): { snapshot: SnapshotInput; tables: SnapshotTables } {
+  const id = `sav-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const tables: Record<string, unknown[]> = {};
+  for (const [t, rows] of Object.entries(g.tables)) tables[t] = (rows as Record<string, unknown>[]).map((r) => ({ ...r, snapshot_id: id }));
+  return { snapshot: { ...g.snapshot, id }, tables: tables as SnapshotTables };
+}
+
 /** The mock's view of the real snapshot store, loaded on first use. */
 const storePort: MockStorePort = {
   async currentHash(saveIdentifier) {
@@ -35,9 +44,14 @@ const storePort: MockStorePort = {
       import('@satisfactories/snapshot-store'),
     ]);
     const store = getSnapshotStore();
-    const seed = parseInt(header.saveDataHash.slice(0, 6), 16);
-    const generation = Math.floor(Date.now() / 1000) % 1_000_000;
-    const { snapshot, tables } = generateSyntheticSnapshot({ saveIdentifier: header.saveIdentifier, size: { ...MOCK_SIZE, buildables: mockBuildables() ?? MOCK_SIZE.buildables }, seed, generation, factories: mockFactories() ?? undefined });
+    const districts = mockFactories();
+    // Phase 3: with `?mockFactories`, a re-import of the same mock save keeps every random row
+    // (seed from the save, one generation) and only the districts follow `?mockVariant`, like a
+    // later save of the same world. Its id is a fresh import id, as the real importer's.
+    const seed = parseInt((districts ? header.saveIdentifier.slice(-6) : header.saveDataHash.slice(0, 6)) || '1', 16);
+    const generation = districts ? 0 : Math.floor(Date.now() / 1000) % 1_000_000;
+    const generated = generateSyntheticSnapshot({ saveIdentifier: header.saveIdentifier, size: { ...MOCK_SIZE, buildables: mockBuildables() ?? MOCK_SIZE.buildables }, seed, generation, factories: districts ?? undefined });
+    const { snapshot, tables } = districts ? withFreshId(generated) : generated;
     const now = new Date().toISOString();
     const input = {
       ...snapshot,

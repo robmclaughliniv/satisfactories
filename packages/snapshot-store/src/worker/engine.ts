@@ -1,4 +1,4 @@
-import { SNAPSHOT_SCHEMA_VERSION, type ImportProgress, type ImportResult } from '@satisfactories/model';
+import { SNAPSHOT_SCHEMA_VERSION, type ImportProgress, type ImportResult, type SnapshotDiff as SnapshotDiffT, type SnapshotRow } from '@satisfactories/model';
 import { SNAPSHOT_DATA_TABLES } from '../columns';
 import { SnapshotLockedError, SnapshotNotOpenError } from '../errors';
 import type { Db, SahPoolUtil, Sqlite3 } from '../sqlite';
@@ -45,9 +45,24 @@ import { POINT_INDEX, REPLACED_CATEGORY_INDEX } from './queries';
 import { POOL_HEADROOM, memoryFileStore, poolFileStore, type FileStore } from './files';
 import { runImport, type ImporterDeps, type StoreImportOptions } from './importSave';
 import * as q from './queries';
-import { bboxOf } from '@satisfactories/rules';
+import {
+  bboxOf,
+  diffSnapshots,
+  factoryChangeSummaries as rulesChangeSummaries,
+  reconcile as rulesReconcile,
+  snapshotViewFromRows,
+  worldMembership,
+  type SnapshotView,
+} from '@satisfactories/rules';
 import type { ReferenceDataset } from '@satisfactories/reference';
 import { deriveLines, factoryLinesFrom, LINE_TABLES, type DerivedLines } from '../lines';
+
+/** Columns the rules never read, left out of the derive's read (they come back as ''). */
+const RULES_SKIP = { buildable: new Set(['class_path']) } as const;
+
+type ReconcileDerived = NonNullable<Parameters<typeof rulesReconcile>[0]['derived']>;
+/** `reconcile` only reads the derive; its type asks for mutable arrays, ours are readonly. */
+const asReconcileDerived = (d: DerivedLines) => d as unknown as ReconcileDerived;
 import {
   emptyTally,
   floorsFromRows,
@@ -191,6 +206,14 @@ export function createEngine(deps: EngineDeps) {
   let unassignedCache: { snapshotId: string; rows: MemberRow[] } | null = null;
   // The whole-save line derive (track 1c): one per snapshot, kept while that snapshot is asked about.
   let linesCache: { snapshotId: string; derived: DerivedLines } | null = null;
+  // Phase 3: the previous snapshot's line tables (read once through ATTACH), its derive (only the
+  // change summaries' line rates need it) and the diff of the current pair.
+  // After a write in this session the tables are null: the view and derive carry over from the
+  // snapshot that was current before.
+  let prevCache: { snapshotId: string; tables: SnapshotTables | null; view: SnapshotView; derived: DerivedLines | null } | null = null;
+  // The line tables of the snapshot just written, kept until its first derive (no read back).
+  let written: { snapshotId: string; tables: SnapshotTables } | null = null;
+  let diffCache: { key: string; diff: SnapshotDiffT } | null = null;
   let reference: Promise<ReferenceDataset> | null = null;
   const loadReference = () =>
     (reference ??= (deps.loadReference ?? (() => import('@satisfactories/reference').then((m) => m.dataset)))().catch((err) => {
@@ -279,6 +302,57 @@ export function createEngine(deps: EngineDeps) {
       o.conns.set(path, db);
     }
     return db;
+  }
+
+  /** The whole-save line derive of `snapshotId` (cached; the first call per snapshot pays for it). */
+  async function derivedFor(snapshotId: string, db: Db): Promise<{ derived: DerivedLines; deriveMs: number | null }> {
+    const ref = await loadReference();
+    let deriveMs: number | null = null;
+    if (linesCache?.snapshotId !== snapshotId) {
+      const d0 = now();
+      const tables = written?.snapshotId === snapshotId ? written.tables : (q.snapshotTablesJson(db, snapshotId, LINE_TABLES, null, RULES_SKIP) as SnapshotTables);
+      written = null;
+      linesCache = { snapshotId, derived: deriveLines(tables, ref) };
+      deriveMs = now() - d0;
+    }
+    return { derived: linesCache.derived, deriveMs };
+  }
+
+  /** The current and previous snapshot rows and the current file's connection. */
+  function currentPair(): { cur: SnapshotRow; prev: SnapshotRow | null; db: Db; prevPath: string | null } | null {
+    const o = need();
+    const cur = q.getSnapshotByStatus(o.manifest, 'current');
+    if (!cur) return null;
+    const db = dbFor(cur.id);
+    if (!db) return null;
+    const prev = q.getSnapshotByStatus(o.manifest, 'previous');
+    const prevPath = prev ? o.files.get(prev.id) ?? null : null;
+    return { cur, prev: prev && prevPath ? prev : null, db, prevPath };
+  }
+
+  /** The previous snapshot's line tables, read through `ATTACH` of its file on the current connection. */
+  function previousView(db: Db, prev: SnapshotRow, prevPath: string): NonNullable<typeof prevCache> {
+    if (prevCache && prevCache.snapshotId === prev.id) return prevCache;
+    attachSnapshot(db, store().attachName(prevPath), 'previous');
+    let tables: SnapshotTables;
+    try {
+      tables = q.snapshotTablesJson(db, prev.id, LINE_TABLES, 'previous', RULES_SKIP) as SnapshotTables;
+    } finally {
+      detachSnapshot(db, 'previous');
+    }
+    prevCache = { snapshotId: prev.id, tables, view: snapshotViewFromRows(tables), derived: null };
+    return prevCache;
+  }
+
+  async function diffOf(pair: NonNullable<ReturnType<typeof currentPair>>): Promise<SnapshotDiffT | null> {
+    if (!pair.prev || !pair.prevPath) return null;
+    const key = `${pair.prev.id}>${pair.cur.id}`;
+    if (diffCache?.key === key) return diffCache.diff;
+    const { derived } = await derivedFor(pair.cur.id, pair.db);
+    const prev = previousView(pair.db, pair.prev, pair.prevPath);
+    const diff = diffSnapshots(prev.view, derived.view, { previous: pair.prev.id, current: pair.cur.id });
+    diffCache = { key, diff };
+    return diff;
   }
 
   function statusNow(): Omit<StoreStatus, 'storagePersisted' | 'estimate'> {
@@ -440,6 +514,7 @@ export function createEngine(deps: EngineDeps) {
       }
 
       await fs.reserve(POOL_HEADROOM);
+      const before = q.getSnapshotByStatus(o.manifest, 'current');
       const taken = new Set([...fs.list(), ...o.files.values()]);
       let n = 1;
       while (taken.has(snapshotPath(o.saveIdentifier, snapshot.id, n))) n++;
@@ -481,6 +556,16 @@ export function createEngine(deps: EngineDeps) {
       o.files = manifestFiles(o.manifest);
       o.conns.set(path, db);
       configureConnection(db);
+
+      // Phase 3: the re-import's reconcile and diff need the new snapshot's derive and the old
+      // current's view. Both are at hand: the tables just written, and the derive already made for
+      // the snapshot that is now previous. Neither is read back.
+      if (before && linesCache?.snapshotId === before.id) {
+        prevCache = { snapshotId: before.id, tables: null, view: linesCache.derived.view, derived: linesCache.derived };
+      }
+      const lineTables: Record<string, unknown> = {};
+      for (const t of LINE_TABLES) if ((tables as Record<string, unknown[] | undefined>)[t]?.length) lineTables[t] = (tables as Record<string, unknown>)[t];
+      written = { snapshotId: snapshot.id, tables: lineTables as SnapshotTables };
 
       const rows: Record<string, number> = { snapshot: 1, ...loaded.rows };
       return { tables: timings, rows, totalMs: now() - t0, validated: validate };
@@ -611,14 +696,8 @@ export function createEngine(deps: EngineDeps) {
       const db = dbFor(snapshotId);
       if (!db) return { lines: [], unwired: [], idle: 0, links: [], storage: [], deriveMs: null, ms: now() - t0 };
       const ref = await loadReference();
-      let deriveMs: number | null = null;
-      if (linesCache?.snapshotId !== snapshotId) {
-        const d0 = now();
-        const tables = q.snapshotTableRows(db, snapshotId, LINE_TABLES) as SnapshotTables;
-        linesCache = { snapshotId, derived: deriveLines(tables, ref) };
-        deriveMs = now() - d0;
-      }
-      return { ...factoryLinesFrom(linesCache.derived, memberKeys, ref), deriveMs, ms: now() - t0 };
+      const { derived, deriveMs } = await derivedFor(snapshotId, db);
+      return { ...factoryLinesFrom(derived, memberKeys, ref), deriveMs, ms: now() - t0 };
     },
 
     // ---- Phase 3: re-import diff and reconciliation (track 0: signatures; track 2 wires them) --
@@ -628,20 +707,61 @@ export function createEngine(deps: EngineDeps) {
      * `rules.diffSnapshots`. Null when the world has no previous snapshot.
      */
     async diffCurrentPrevious(): Promise<TimedDiff | null> {
-      throw new Error('diffCurrentPrevious: not implemented yet (Phase 3 track 2)');
+      const t0 = now();
+      const pair = currentPair();
+      if (!pair) return null;
+      const diff = await diffOf(pair);
+      return diff ? { ...diff, ms: now() - t0 } : null;
     },
 
     /**
      * Per-factory change summaries for the current snapshot against the previous one, with the
      * world's factories and lines as `slice` holds them. Empty when there is no previous snapshot.
+     * A line's members before are its current members reconciled against the previous snapshot.
      */
-    async factoryChangeSummaries(_slice: ReconcileDecisionsSlice): Promise<FactoryChangeSummary[]> {
-      throw new Error('factoryChangeSummaries: not implemented yet (Phase 3 track 2)');
+    async factoryChangeSummaries(slice: ReconcileDecisionsSlice): Promise<FactoryChangeSummary[]> {
+      const pair = currentPair();
+      if (!pair) return [];
+      const diff = await diffOf(pair);
+      if (!diff || !pair.prev || !pair.prevPath) return [];
+      const ref = await loadReference();
+      const { derived } = await derivedFor(pair.cur.id, pair.db);
+      const prev = previousView(pair.db, pair.prev, pair.prevPath);
+      const prevMembership = worldMembership(prev.view, slice.factories);
+      const currMembership = worldMembership(derived.view, slice.factories);
+      const confirmed = slice.lines.filter((l) => l.status === 'confirmed');
+      let lines: { id: string; factory_id: string; name: string; prevMembers: string[]; currMembers: string[] }[] = [];
+      if (confirmed.length > 0) {
+        prev.derived ??= deriveLines(prev.tables!, ref);
+        const before = rulesReconcile({ ...slice, dismissals: [], view: prev.derived.view, reference: ref, derived: asReconcileDerived(prev.derived), membership: prevMembership });
+        const after = rulesReconcile({ ...slice, dismissals: [], view: derived.view, reference: ref, derived: asReconcileDerived(derived), membership: currMembership });
+        lines = confirmed.map((l) => ({
+          id: l.id,
+          factory_id: l.factory_id,
+          name: l.name,
+          prevMembers: before.currentLineMembers[l.id] ?? [],
+          currMembers: after.currentLineMembers[l.id] ?? [],
+        }));
+      }
+      return rulesChangeSummaries({
+        diff,
+        prev: { view: prev.view, membership: prevMembership.members },
+        curr: { view: derived.view, membership: currMembership.members },
+        reference: ref,
+        lines,
+      });
     },
 
     /** `rules.reconcile` on the current snapshot with the decisions `slice`. Never writes. */
-    async reconcile(_slice: ReconcileDecisionsSlice): Promise<ReconcileResult> {
-      throw new Error('reconcile: not implemented yet (Phase 3 track 2)');
+    async reconcile(slice: ReconcileDecisionsSlice): Promise<ReconcileResult & { snapshotId: string | null; deriveMs: number | null }> {
+      const pair = currentPair();
+      const ref = await loadReference();
+      if (!pair) {
+        const empty = rulesReconcile({ ...slice, view: snapshotViewFromRows({}), reference: ref });
+        return { ...empty, snapshotId: null, deriveMs: null };
+      }
+      const { derived, deriveMs } = await derivedFor(pair.cur.id, pair.db);
+      return { ...rulesReconcile({ ...slice, view: derived.view, reference: ref, derived: asReconcileDerived(derived) }), snapshotId: pair.cur.id, deriveMs };
     },
 
     async foundationTilesInBBox(snapshotId: string, bbox: BBox) {

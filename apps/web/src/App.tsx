@@ -18,6 +18,7 @@ import { WorldsScreen } from './components/screens/WorldsScreen';
 import { StoreProvider, useStore } from './state/store';
 import { ImportSaveModal } from './components/saveImport/ImportSaveModal';
 import { useAuditUi } from './audit/uiState';
+import { useAuditRunner } from './audit/useAuditRunner';
 
 const SnapshotScreen = lazy(() => import('./components/screens/SnapshotScreen'));
 const AuditOverview = lazy(() => import('./audit/AuditPanels').then((m) => ({ default: m.AuditOverview })));
@@ -27,6 +28,7 @@ function Shell() {
   // factories, rollup) fall back to 'worlds' when no world is active.
   const { screen, st, persistence, world } = useStore();
   const auditUi = useAuditUi();
+  useAuditRunner();
   const mapCameras = useRef(new Map<string, MapCamera>());
   return (
     <div

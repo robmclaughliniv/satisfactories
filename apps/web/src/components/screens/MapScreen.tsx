@@ -12,6 +12,7 @@ import type { MapCamera } from '../../map/camera';
 import {
   DEFAULT_MACHINE_CATEGORIES,
   MACHINE_CATEGORY_OPTIONS,
+  isMachineCategory,
   type MachineCategory,
 } from '../../map/layers/machineCategories';
 import { startMachineSource, type MachineSourceInfo } from '../../map/machineSource';
@@ -303,6 +304,29 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
   useEffect(() => {
     if (auditUi.mapRequest && !auditUi.mapRequest.draw) setLineHighlight(null);
   }, [auditUi.mapRequest]);
+  // A card's machines may sit in a category that is off (storage is off by default): turn those
+  // categories on, so the layer loads them and the highlight shows.
+  useEffect(() => {
+    if (!auditReq || auditReq.draw || !auditReq.keys.length || !snapshot) return;
+    let alive = true;
+    snapshot.store.buildablesByKeys(snapshot.snapshotId, auditReq.keys).then(
+      (rows) => {
+        if (!alive) return;
+        const need = new Set(rows.map((r) => r.category).filter(isMachineCategory));
+        setMachineCategories((cur) => {
+          if ([...need].every((c) => cur.includes(c))) return cur;
+          const next = MACHINE_CATEGORY_OPTIONS.map((o) => o.category).filter((c) => need.has(c) || cur.includes(c));
+          rememberedMachineCategories = next;
+          return next;
+        });
+      },
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auditReq?.token, snapshot]);
   useEffect(() => {
     // selecting another factory (or none) lets go of a card's highlight
     if (auditReq && !auditReq.draw && auditReq.factoryId !== lockedPinId) clearAuditMap();

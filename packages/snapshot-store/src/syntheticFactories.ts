@@ -6,6 +6,10 @@
 // One district: 4 Smelters (iron ingot) → merger → a bus of 4 splitters → 4 Constructors (iron
 // plate) → merger chain → a storage container → an Assembler (reinforced plate). Variant 'b' (a
 // "later save") drops the last Constructor and moves the first Smelter 5 m, for re-import tests.
+// Variant 'c' (a later save with more going on, for the live audit e2e): the Smelter moved as in
+// 'b'; Smelters 0-1 still feed the bus, Smelters 2-3 now feed their own merger and two new Iron Rod
+// Constructors; every Iron Plate Constructor is gone (the bus ends in the storage container); and
+// one Smelter with no belts stands beside the district.
 import type { BuildableRow, ComponentRow, EdgeRow, SnapshotTables } from '@satisfactories/model';
 
 export type FactoryDistrictOptions = {
@@ -14,7 +18,7 @@ export type FactoryDistrictOptions = {
   origin?: { x: number; y: number };
   /** Distance between districts, cm. */
   spacing?: number;
-  variant?: 'a' | 'b';
+  variant?: 'a' | 'b' | 'c';
 };
 
 /** Default origin: near the middle of the map, where the e2e tests draw their outlines. */
@@ -104,14 +108,36 @@ export function appendFactoryDistricts(tables: SnapshotTables, opts: FactoryDist
     link(belt, 'ConveyorAny1', to, toPort);
   };
 
+  /** Variant 'c' after the four Smelters and the input merger (see the header). */
+  const appendVariantC = (d: number, ox: number, oy: number, smelters: string[], inMerger: string) => {
+    for (const s of smelters.slice(0, 2)) beltBetween(d, s, 'Output0', inMerger, 'Input1', ox + 800, oy + 500);
+    const box = add(d, 'Storage', 'Build_StorageContainerMk1_C', 'storage', ox + 1200, oy + 4800);
+    beltBetween(d, inMerger, 'Output1', box, 'Input0', ox + 1200, oy + 3000);
+    const asm = add(d, 'Assembler', 'Build_AssemblerMk1_C', 'production', ox + 1200, oy + 6000, 'Recipe_IronPlateReinforced_C');
+    beltBetween(d, box, 'Output0', asm, 'Input0', ox + 1200, oy + 5400);
+    const rodMerger = add(d, 'RodMerger', 'Build_ConveyorAttachmentMerger_C', 'logistics', ox + 2800, oy + 1000);
+    for (const s of smelters.slice(2)) beltBetween(d, s, 'Output0', rodMerger, 'Input1', ox + 2800, oy + 500);
+    const rodSplitter = add(d, 'RodSplitter', 'Build_ConveyorAttachmentSplitter_C', 'logistics', ox + 2800, oy + 2000);
+    beltBetween(d, rodMerger, 'Output1', rodSplitter, 'Input1', ox + 2800, oy + 1500);
+    for (let i = 0; i < 2; i++) {
+      const c = add(d, `RodConstructor${i}`, 'Build_ConstructorMk1_C', 'production', ox + 2400 + i * 800, oy + 3000, 'Recipe_IronRod_C');
+      beltBetween(d, rodSplitter, `Output${i + 1}`, c, 'Input0', ox + 2400 + i * 800, oy + 2500);
+    }
+    add(d, 'LoneSmelter', 'Build_SmelterMk1_C', 'production', ox + 3600, oy + 6000, 'Recipe_IngotIron_C');
+  };
+
   for (let d = 0; d < opts.count; d++) {
     const ox = origin.x + (d % side) * spacing;
     const oy = origin.y + Math.floor(d / side) * spacing;
     belts = 0;
     const smelters = [0, 1, 2, 3].map((i) =>
-      add(d, `Smelter${i}`, 'Build_SmelterMk1_C', 'production', ox + i * 800 + (variant === 'b' && i === 0 ? 500 : 0), oy, 'Recipe_IngotIron_C'),
+      add(d, `Smelter${i}`, 'Build_SmelterMk1_C', 'production', ox + i * 800 + (variant !== 'a' && i === 0 ? 500 : 0), oy, 'Recipe_IngotIron_C'),
     );
     const inMerger = add(d, 'InMerger', 'Build_ConveyorAttachmentMerger_C', 'logistics', ox + 1200, oy + 1000);
+    if (variant === 'c') {
+      appendVariantC(d, ox, oy, smelters, inMerger);
+      continue;
+    }
     for (const s of smelters) beltBetween(d, s, 'Output0', inMerger, 'Input1', ox + 1200, oy + 500);
     let prev = inMerger;
     const constructors: string[] = [];

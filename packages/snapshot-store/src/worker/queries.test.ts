@@ -13,6 +13,8 @@ import {
   edgesTouching,
   foundationTilesInBBox,
   POINT_INDEX,
+  snapshotTableRows,
+  snapshotTablesJson,
 } from './queries';
 
 const inBox = (b: BBox) => (r: { x: number; y: number }) =>
@@ -184,5 +186,18 @@ describe('read queries', () => {
   it('returned buildables equal the inserted rows', () => {
     const sample = B[17] as BuildableRow;
     expect(buildablesByKeys(db, sid, [sample.key])[0]).toEqual(sample);
+  });
+});
+
+describe('tableRowsJson', () => {
+  it('reads the same rows as SELECT * (reals exact, booleans mapped)', async () => {
+    const g = generateSyntheticSnapshot({ saveIdentifier: 'j', preset: 'small', factories: { count: 2 } });
+    const { db } = await loadedSnapshotDb(g.snapshot, g.tables);
+    const t = ['buildable', 'component', 'edge', 'foundation_tile'];
+    expect(snapshotTablesJson(db, g.snapshot.id, t)).toEqual(snapshotTableRows(db, g.snapshot.id, t));
+    expect(snapshotTablesJson(db, 'nope', t)).toEqual({});
+    const b = snapshotTablesJson(db, g.snapshot.id, ['buildable']).buildable as BuildableRow[];
+    expect(b.some((r) => !Number.isInteger(r.qz))).toBe(true);
+    expect(typeof b[0].partial).toBe('boolean');
   });
 });
