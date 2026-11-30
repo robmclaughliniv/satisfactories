@@ -299,6 +299,10 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
   const auditUi = useAuditUi();
   const auditReq = auditUi.mapRequest && auditUi.mapRequest.worldId === world.id ? auditUi.mapRequest : null;
   const auditKeys = auditReq && !auditReq.draw && auditReq.keys.length && !lineHighlight ? auditReq.keys : null;
+  // A new "Show on map" wins over a line picked earlier; picking a line afterwards wins again.
+  useEffect(() => {
+    if (auditUi.mapRequest && !auditUi.mapRequest.draw) setLineHighlight(null);
+  }, [auditUi.mapRequest]);
   useEffect(() => {
     // selecting another factory (or none) lets go of a card's highlight
     if (auditReq && !auditReq.draw && auditReq.factoryId !== lockedPinId) clearAuditMap();
