@@ -1,11 +1,13 @@
 // Phase 2.2 Track 1b: the "From save" section on the factory screen, beside the manual plan
 // (nothing compares the two). Shown when the world has a linked save and the factory a shape or
 // overrides.
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { useFactoryShapes } from '../decisions/useFactoryShapes';
 import { useSaveLinks } from '../saveImport/useSaveLinks';
 import { useActions } from '../state/store';
 import { useFactoryLines, useFactorySave, useSaveSnapshot } from './useMembership';
+import { useFactoryLineState } from './useLineState';
+import type { SplitDraft } from './LinesSection';
 
 const FromSavePanel = lazy(() => import('./FromSavePanel'));
 
@@ -28,7 +30,10 @@ export function FactoryFromSave({
   const snapshot = useSaveSnapshot(save && relevant ? save : null);
   const { view, error } = useFactorySave(snapshot, factoryId, shapes);
   const { lines, error: linesError } = useFactoryLines(snapshot, view ? view.membership.members : null);
-  const { includeMachine, excludeMachine, clearMachineOverride, setFloorSettings } = useActions();
+  const actions = useActions();
+  const { includeMachine, excludeMachine, clearMachineOverride, setFloorSettings } = actions;
+  const lineState = useFactoryLineState(worldId, factoryId, view, lines);
+  const [split, setSplit] = useState<SplitDraft | null>(null);
   if (!save || !relevant) return null;
   return (
     <div data-testid="factory-from-save" style={{ marginTop: 18 }}>
@@ -48,6 +53,10 @@ export function FactoryFromSave({
           onClearOverride={(k) => void clearMachineOverride(factoryId, k)}
           lines={lines}
           linesError={linesError}
+          lineState={lineState}
+          lineActions={actions}
+          split={split}
+          onSplit={setSplit}
         />
       </Suspense>
     </div>

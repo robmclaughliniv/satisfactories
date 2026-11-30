@@ -11,6 +11,7 @@ export {
   type SyntheticSize,
   type SyntheticSnapshot,
 } from './synthetic';
+export { appendFactoryDistricts, DISTRICT_ORIGIN, DISTRICT_SPACING, type FactoryDistrictOptions } from './syntheticFactories';
 export {
   exportSnapshotTables,
   importSnapshotTables,

@@ -8,6 +8,8 @@ import { getItem } from '@satisfactories/reference';
 import { machineDisplayName, recipeDisplayName } from '../map/layers/machinesData';
 import { MONO, SectionLabel } from '../components/bits';
 import type { FactorySaveView } from './useMembership';
+import LinesSection, { ConfirmLineModal, type LineActions, type SplitDraft } from './LinesSection';
+import { confirmPayload, type FactoryLineState } from './lineState';
 
 export type FromSavePanelProps = {
   factoryId: string;
@@ -32,6 +34,12 @@ export type FromSavePanelProps = {
   /** Map only: the suggestion whose machines the map highlights, and how to pick one. */
   selectedLine?: string | null;
   onSelectLine?: (fingerprint: string | null) => void;
+  /** Phase 3 track 1b: confirmed lines, links and storage roles, and the commands that change them. */
+  lineState?: FactoryLineState | null;
+  lineActions?: LineActions;
+  /** The split being set up (shared with the map, where shift-click moves machines to part B). */
+  split?: SplitDraft | null;
+  onSplit?: (d: SplitDraft | null) => void;
 };
 
 const muted: CSSProperties = { fontSize: 11, color: '#5E646E', fontStyle: 'italic' };
@@ -204,7 +212,10 @@ const FLAG_LABEL: Record<LineFlag, { label: string; title: string }> = {
 const perMin = (v: number) => `${v.toLocaleString('en-US', { maximumFractionDigits: v < 10 ? 2 : 1 })}/min`;
 const itemName = (cls: string) => getItem(cls)?.displayName ?? cls;
 
-function LineRow({ line, selected, onSelect }: { line: FactoryLine; selected: boolean; onSelect?: (fp: string | null) => void }) {
+type ConfirmHooks = { heldBy: (fp: string) => string | null; onConfirm: (s: FactoryLine) => void };
+
+function LineRow({ line, selected, onSelect, confirm }: { line: FactoryLine; selected: boolean; onSelect?: (fp: string | null) => void; confirm?: ConfirmHooks }) {
+  const heldBy = confirm ? confirm.heldBy(line.fingerprint) : null;
   const products = Object.entries(line.products).sort((a, b) => b[1] - a[1]);
   const n = line.member_keys.length;
   return (
@@ -233,6 +244,24 @@ function LineRow({ line, selected, onSelect }: { line: FactoryLine; selected: bo
         <span style={{ fontFamily: MONO, color: '#E7E9ED', whiteSpace: 'nowrap' }}>
           {n} × <span style={{ color: '#8A909A' }}>{machineDisplayName(line.machine_class)}</span>
         </span>
+        {confirm && !line.flags.includes('unwired') &&
+          (heldBy ? (
+            <span data-testid="line-held" style={badge('#5BCB86')} title="A confirmed line holds these machines">
+              {heldBy}
+            </span>
+          ) : (
+            <button
+              type="button"
+              data-testid="line-confirm"
+              style={{ ...smallBtn, borderColor: '#F5882E', color: '#F5A95B' }}
+              onClick={(e) => {
+                e.stopPropagation();
+                confirm.onConfirm(line);
+              }}
+            >
+              Confirm line
+            </button>
+          ))}
       </div>
       {products.length > 0 && (
         <div style={{ fontSize: 10.5, color: '#5BCB86', fontFamily: MONO }}>
@@ -272,19 +301,21 @@ function LineList({
   onSelect,
   limit = 6,
   testId,
+  confirm,
 }: {
   lines: FactoryLine[];
   selected: string | null;
   onSelect?: (fp: string | null) => void;
   limit?: number;
   testId: string;
+  confirm?: ConfirmHooks;
 }) {
   const [all, setAll] = useState(false);
   const shown = all ? lines : lines.slice(0, limit);
   return (
     <div data-testid={testId} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       {shown.map((l) => (
-        <LineRow key={l.fingerprint} line={l} selected={selected === l.fingerprint} onSelect={onSelect} />
+        <LineRow key={l.fingerprint} line={l} selected={selected === l.fingerprint} onSelect={onSelect} confirm={confirm} />
       ))}
       {lines.length > limit && (
         <button type="button" onClick={() => setAll((v) => !v)} style={{ ...smallBtn, alignSelf: 'flex-start' }}>
@@ -300,11 +331,13 @@ function SuggestedLines({
   error,
   selected,
   onSelect,
+  confirm,
 }: {
   lines: FactoryLines | null | undefined;
   error: string | null | undefined;
   selected: string | null;
   onSelect?: (fp: string | null) => void;
+  confirm?: ConfirmHooks;
 }) {
   if (error) return <div style={{ fontSize: 11.5, color: '#E5604D' }}>Couldn't work out lines: {error}</div>;
   if (!lines) return <div data-testid="lines-loading" style={muted}>Working out lines…</div>;
@@ -314,7 +347,7 @@ function SuggestedLines({
       <div style={{ fontSize: 10.5, color: '#5E646E', marginBottom: 6 }}>
         Machines with the same recipe on the same belts and pipes. Suggestions only{onSelect ? '; click one to see it on the map' : ''}.
       </div>
-      {lines.lines.length > 0 && <LineList lines={lines.lines} selected={selected} onSelect={onSelect} testId="line-list" />}
+      {lines.lines.length > 0 && <LineList lines={lines.lines} selected={selected} onSelect={onSelect} testId="line-list" confirm={confirm} />}
       {lines.unwired.length > 0 && (
         <>
           <div style={{ fontSize: 10.5, color: '#8A909A', margin: '10px 0 5px' }}>
@@ -336,6 +369,10 @@ function SuggestedLines({
 export default function FromSavePanel(props: FromSavePanelProps) {
   const { view, error, hasShape, factoryNames, floorFilter = null, onFloorFilter } = props;
   const nameOf = (id: string) => factoryNames[id] ?? 'another factory';
+  const [confirming, setConfirming] = useState<FactoryLine | null>(null);
+  const { lineState, lineActions } = props;
+  const confirm: ConfirmHooks | undefined =
+    lineState && lineActions ? { heldBy: (fp) => lineState.heldBy[fp]?.line.name ?? null, onConfirm: setConfirming } : undefined;
 
   if (error) {
     return (
@@ -414,11 +451,41 @@ export default function FromSavePanel(props: FromSavePanelProps) {
       </SectionLabel>
       <CountList rows={byRecipe} />
 
+      {lineState && lineActions && (
+        <>
+          <div style={{ height: 14 }} />
+          <SectionLabel color="#F5882E" mb={6}>
+            Lines <span style={{ color: '#5E646E' }}>{lineState.confirmed.length}</span>
+          </SectionLabel>
+          <LinesSection
+            state={lineState}
+            suggestions={props.lines?.lines ?? []}
+            machines={m.machines}
+            highlighted={props.selectedLine ?? null}
+            onHighlight={props.onSelectLine}
+            actions={lineActions}
+            split={props.split ?? null}
+            onSplit={props.onSplit ?? (() => undefined)}
+          />
+        </>
+      )}
+      {confirming && lineActions && (
+        <ConfirmLineModal
+          suggestion={confirming}
+          factoryName={props.factoryName}
+          onClose={() => setConfirming(null)}
+          onConfirm={(name, section) => {
+            void lineActions.confirmLine(confirmPayload(props.factoryId, confirming, name, section));
+            setConfirming(null);
+          }}
+        />
+      )}
+
       <div style={{ height: 14 }} />
       <SectionLabel color="#5BA8F5" mb={6}>
         Suggested lines {props.lines && <span style={{ color: '#5E646E' }}>{props.lines.lines.length}</span>}
       </SectionLabel>
-      <SuggestedLines lines={props.lines} error={props.linesError} selected={props.selectedLine ?? null} onSelect={props.onSelectLine} />
+      <SuggestedLines lines={props.lines} error={props.linesError} selected={props.selectedLine ?? null} onSelect={props.onSelectLine} confirm={confirm} />
 
       <div style={{ height: 14 }} />
       <SectionLabel color="#B48CF0" mb={6}>

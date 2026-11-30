@@ -34,6 +34,7 @@ import {
   type RouteSource,
 } from './geojson';
 import { fromLngLat, toLngLat } from './maplibre';
+import { lineLinksGeoJSON, type LineLinkArrow } from './lineLinks';
 import { warmMapImageCache } from './offline';
 import {
   MACHINE_CIRCLE_LAYER_ID,
@@ -73,6 +74,7 @@ const lngLatOfPercent = (p: PercentPoint) => percentToLngLat(cal, p, toLngLat);
 
 const EMPTY_ROUTES = { type: 'FeatureCollection' as const, features: [] };
 const SHAPES_SOURCE = 'factory-shapes';
+const LINE_LINKS_SOURCE = 'line-links';
 const SHAPES_FILL = 'factory-shapes-fill';
 const SHAPES_LINE = 'factory-shapes-line';
 const IDLE_TOOL: ShapeTool = { kind: 'idle' };
@@ -137,6 +139,10 @@ export interface MapCanvasProps {
   unassignedKeys?: ReadonlySet<string> | null;
   /** Phase 2.2: membership buttons in the machine popup. */
   popupExtras?: PopupExtras | null;
+  /** Phase 3: shift-click on a machine (the line split tool); the popup stays closed. */
+  onMachineShiftClick?: ((key: string) => void) | null;
+  /** Phase 3: arrows between the selected factory's confirmed lines. */
+  lineLinks?: readonly LineLinkArrow[] | null;
 }
 
 function pt(e: MouseEvent | TouchEvent) {
@@ -237,6 +243,23 @@ function buildStyle(zFit: number, viewMin: number): StyleSpecification {
       layout: { 'line-cap': 'round' },
       paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': zoomScaled(zFit, ROUTE_HIT_FRACTION * viewMin) },
     },
+    // Phase 3: links between confirmed lines. Confirmed solid, suggested dashed; pipes blue.
+    {
+      id: 'line-links-confirmed',
+      type: 'line',
+      source: LINE_LINKS_SOURCE,
+      filter: ['==', ['get', 'status'], 'confirmed'],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': ['case', ['==', ['get', 'medium'], 'pipe'], '#5BA8F5', '#5BCB86'], 'line-width': 2.4, 'line-opacity': 0.95 },
+    },
+    {
+      id: 'line-links-suggested',
+      type: 'line',
+      source: LINE_LINKS_SOURCE,
+      filter: ['==', ['get', 'status'], 'suggested'],
+      layout: { 'line-cap': 'butt', 'line-join': 'round' },
+      paint: { 'line-color': '#F5D25B', 'line-width': 1.8, 'line-opacity': 0.85, 'line-dasharray': [2, 1.5] },
+    },
   ];
   return {
     version: 8,
@@ -245,6 +268,7 @@ function buildStyle(zFit: number, viewMin: number): StyleSpecification {
       'map-vignette': { type: 'image', url: vignetteDataUrl(), coordinates },
       routes: { type: 'geojson', data: EMPTY_ROUTES },
       [SHAPES_SOURCE]: { type: 'geojson', data: EMPTY_ROUTES },
+      [LINE_LINKS_SOURCE]: { type: 'geojson', data: EMPTY_ROUTES },
     },
     layers,
   };
@@ -458,6 +482,8 @@ export default function MapCanvas(props: MapCanvasProps) {
     machineEmphasis = null,
     unassignedKeys = null,
     popupExtras = null,
+    onMachineShiftClick = null,
+    lineLinks = null,
   } = props;
   const toolActive = shapeTool.kind !== 'idle';
   const toolActiveRef = useRef(toolActive);
@@ -638,6 +664,16 @@ export default function MapCanvas(props: MapCanvasProps) {
   useEffect(() => {
     machineLayerRef.current?.setPopupExtras(popupExtras);
   }, [popupExtras, machineLayerKey, map]);
+  useEffect(() => {
+    machineLayerRef.current?.setShiftClick(onMachineShiftClick);
+  }, [onMachineShiftClick, machineLayerKey, map]);
+  useEffect(() => {
+    if (!map || !styleReady) return;
+    const src = map.getSource(LINE_LINKS_SOURCE) as GeoJSONSource | undefined;
+    const fc = lineLinksGeoJSON(lineLinks ?? [], cal, toLngLat);
+    src?.setData(fc as never);
+    if (containerRef.current) containerRef.current.dataset.lineLinks = String(fc.features.filter((f) => f.properties.part === 'shaft').length);
+  }, [map, styleReady, lineLinks]);
   useEffect(() => {
     machineLayerRef.current?.setInteractive(!toolActive);
   }, [toolActive, machineLayerKey, map]);

@@ -68,6 +68,8 @@ export type MachineEmphasis = {
   members: ReadonlySet<string>;
   /** Members to dim because they are not on the floor the filter picked. */
   offFloor: ReadonlySet<string>;
+  /** Phase 3: members ringed in blue (part B of a line split). */
+  partB?: ReadonlySet<string>;
 };
 
 /** Extra popup content (the factory membership buttons). `close` closes the popup. */
@@ -88,6 +90,8 @@ export type MachineLayer = {
   setUnassigned(keys: ReadonlySet<string> | null): void;
   /** Phase 2.2: what the popup shows under the machine details. */
   setPopupExtras(fn: PopupExtras | null): void;
+  /** Phase 3: a shift-click goes here instead of opening the popup (null = popup as usual). */
+  setShiftClick(fn: ((key: string) => void) | null): void;
   /** Phase 2.2: while a shape is being drawn, clicks on dots must not open popups. */
   setInteractive(on: boolean): void;
   remove(): void;
@@ -121,6 +125,7 @@ export function addMachineLayer(map: MapLibreMap, opts: MachineLayerOptions): Ma
   let emphasis: MachineEmphasis | null = null;
   let unassigned: ReadonlySet<string> | null = null;
   let popupExtras: PopupExtras | null = null;
+  let shiftClick: ((key: string) => void) | null = null;
   let interactive = true;
   // Toggles run one at a time, in order, so a slow load can't land after a later toggle.
   let queue: Promise<unknown>;
@@ -204,13 +209,14 @@ export function addMachineLayer(map: MapLibreMap, opts: MachineLayerOptions): Ma
   function circleEmphasisPaint(base: number, active: boolean) {
     const isMember = ['boolean', ['feature-state', 'member'], false];
     const isOff = ['boolean', ['feature-state', 'off'], false];
+    const isB = ['boolean', ['feature-state', 'b'], false];
     const factor = active
       ? ['case', isOff, EMPHASIS.offFloor, isMember, EMPHASIS.member, EMPHASIS.other]
       : 1;
     const op = (v: number) => (active ? ['*', v, factor] : v);
     return {
       'circle-opacity': ['interpolate', ['linear'], ['zoom'], base + 0.75, 0, base + 1.25, op(0.92)] as never,
-      'circle-stroke-color': (active ? ['case', ['all', isMember, ['!', isOff]], '#FFFFFF', '#0B0C0F'] : '#0B0C0F') as never,
+      'circle-stroke-color': (active ? ['case', isB, '#5BA8F5', ['all', isMember, ['!', isOff]], '#FFFFFF', '#0B0C0F'] : '#0B0C0F') as never,
       'circle-stroke-width': (active
         ? ['interpolate', ['linear'], ['zoom'], base + 1, ['case', ['all', isMember, ['!', isOff]], 0.6, 0], base + 3, ['case', ['all', isMember, ['!', isOff]], 1.4, 0.75]]
         : ['interpolate', ['linear'], ['zoom'], base + 1, 0, base + 3, 0.75]) as never,
@@ -227,7 +233,10 @@ export function addMachineLayer(map: MapLibreMap, opts: MachineLayerOptions): Ma
     for (const key of emphasis.members) {
       const id = keyIndex.get(key);
       if (id === undefined) continue;
-      map.setFeatureState({ source: MACHINE_SOURCE_ID, id }, emphasis.offFloor.has(key) ? { member: true, off: true } : { member: true });
+      const state: Record<string, boolean> = { member: true };
+      if (emphasis.offFloor.has(key)) state.off = true;
+      if (emphasis.partB?.has(key)) state.b = true;
+      map.setFeatureState({ source: MACHINE_SOURCE_ID, id }, state);
     }
   }
 
@@ -309,7 +318,14 @@ export function addMachineLayer(map: MapLibreMap, opts: MachineLayerOptions): Ma
     const f = e.features?.[0];
     const i = Number(f?.properties?.i);
     const p = Number.isInteger(i) ? points[i] : undefined;
-    if (p) openPopup(p);
+    if (!p) return;
+    if (shiftClick && e.originalEvent?.shiftKey) {
+      popup?.remove();
+      popup = null;
+      shiftClick(p.key);
+      return;
+    }
+    openPopup(p);
   };
   const onEnter = () => {
     if (interactive) map.getCanvas().style.cursor = 'pointer';
@@ -344,6 +360,9 @@ export function addMachineLayer(map: MapLibreMap, opts: MachineLayerOptions): Ma
     },
     setPopupExtras(fn) {
       popupExtras = fn;
+    },
+    setShiftClick(fn) {
+      shiftClick = fn;
     },
     setInteractive(on) {
       interactive = on;

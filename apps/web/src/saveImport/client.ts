@@ -1,7 +1,7 @@
 // Which `importSave` the UI calls: the snapshot store's real worker pipeline (Step 6 §3), or, on
 // a local copy with `?mockImport=<scenario>`, the simulated one from Track 1c.
 import type { ImportSave, SaveHeader } from '@satisfactories/model';
-import { mockBuildables, mockScenario } from './feature';
+import { mockBuildables, mockFactories, mockScenario } from './feature';
 import { createMockImportSave, type MockStorePort } from './mockImportSave';
 
 /** Model's `ImportSave`, plus the file's `lastModified` for `snapshot.file_mtime` (the mock ignores it). */
@@ -37,7 +37,7 @@ const storePort: MockStorePort = {
     const store = getSnapshotStore();
     const seed = parseInt(header.saveDataHash.slice(0, 6), 16);
     const generation = Math.floor(Date.now() / 1000) % 1_000_000;
-    const { snapshot, tables } = generateSyntheticSnapshot({ saveIdentifier: header.saveIdentifier, size: { ...MOCK_SIZE, buildables: mockBuildables() ?? MOCK_SIZE.buildables }, seed, generation });
+    const { snapshot, tables } = generateSyntheticSnapshot({ saveIdentifier: header.saveIdentifier, size: { ...MOCK_SIZE, buildables: mockBuildables() ?? MOCK_SIZE.buildables }, seed, generation, factories: mockFactories() ?? undefined });
     const now = new Date().toISOString();
     const input = {
       ...snapshot,

@@ -36,6 +36,24 @@ function expectParity(got: FactoryLines, suggestions: readonly LineSuggestion[],
   expect(covered).toEqual(withRecipe);
   expect(got.idle).toBe(members.filter((k) => byKey.get(k)?.category === 'production' && !byKey.get(k)?.recipe_short).length);
   for (const l of got.lines) for (const v of Object.values(l.products)) expect(v).toBeGreaterThanOrEqual(0);
+  // Phase 3 track 1b: links have both ends here; storage entries are storage members
+  const here = new Set(got.lines.map((l) => l.fingerprint));
+  for (const k of got.links) expect(here.has(k.from_line) && here.has(k.to_line)).toBe(true);
+  for (const st of got.storage) {
+    expect(inside.has(st.key)).toBe(true);
+    expect(byKey.get(st.key)?.category).toBe('storage');
+    for (const fp of [...st.from_lines, ...st.to_lines]) expect(here.has(fp)).toBe(true);
+  }
+  for (const l of [...got.lines, ...got.unwired]) {
+    expect(Number.isFinite(l.center.x) && Number.isFinite(l.center.y)).toBe(true);
+    expect(byFp.get(l.fingerprint)?.input_manifolds ?? l.input_manifolds).toEqual(l.input_manifolds);
+  }
+}
+
+/** The rules' links with both ends among `got.lines`. */
+function expectLinkParity(got: FactoryLines, all: ReturnType<typeof derive>['links']) {
+  const here = new Set(got.lines.map((l) => l.fingerprint));
+  expect(got.links.map((k) => k.fingerprint)).toEqual(all.filter((k) => here.has(k.from_line) && here.has(k.to_line)).map((k) => k.fingerprint));
 }
 
 describe('factoryLines on a synthetic snapshot', () => {
@@ -51,7 +69,9 @@ describe('factoryLines on a synthetic snapshot', () => {
 
     const first = await engine.factoryLines(sid, members);
     expect(first.deriveMs).not.toBeNull();
-    expectParity(first, derive(g.tables, dataset).lines, members, new Map(view.byKey));
+    const all = derive(g.tables, dataset);
+    expectParity(first, all.lines, members, new Map(view.byKey));
+    expectLinkParity(first, all.links);
     const recipes = first.unwired.map((u) => u.recipe_short);
     expect(new Set(recipes).size).toBe(recipes.length);
     for (const u of first.unwired) expect(u.flags).toEqual(['unwired']);
@@ -78,11 +98,13 @@ describe('factoryLines on a real save', () => {
     const P = square(median(prod.map((b) => b.x)), median(prod.map((b) => b.y)), 30_000);
     const members = membersOfPolygon(view, P);
     const got = await engine.factoryLines(sid, members);
-    expectParity(got, derive(tables, dataset).lines, members, new Map(view.byKey));
+    const all = derive(tables, dataset);
+    expectParity(got, all.lines, members, new Map(view.byKey));
+    expectLinkParity(got, all.links);
     expect(got.lines.length).toBeGreaterThan(0);
     const cached = await engine.factoryLines(sid, members);
     await ctx.annotate(
-      `${members.length} members; ${got.lines.length} lines, ${got.unwired.length} unwired groups, ${got.idle} idle; derive ${got.deriveMs?.toFixed(0)} ms, cached call ${cached.ms.toFixed(1)} ms`,
+      `${members.length} members; ${got.lines.length} lines, ${got.links.length} links, ${got.storage.length} storage, ${got.unwired.length} unwired groups, ${got.idle} idle; derive ${got.deriveMs?.toFixed(0)} ms, cached call ${cached.ms.toFixed(1)} ms`,
     );
   }, 120_000);
 });

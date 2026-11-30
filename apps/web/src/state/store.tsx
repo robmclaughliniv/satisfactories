@@ -62,6 +62,7 @@ import { nextLineName } from './lineFeeds';
 import { MAP_CALIBRATION } from '../map/calibration';
 import { clampPinPercent } from '../map/geojson';
 import { centroidPercent } from '../map/shapes';
+import { splitPins } from '../fromSave/lineState';
 
 export interface AppState {
   screen: Screen;
@@ -656,6 +657,78 @@ export function useActions() {
     const p = clampPinPercent(centroidPercent(MAP_CALIBRATION, polygon));
     movePin(fid, p.x, p.y);
   };
+
+  // ---- Phase 3 track 1b: confirmed lines, belt links, storage roles (decisions commands only) --
+  const confirmLine = (p: {
+    factory_id: string;
+    suggestion_fingerprint: string;
+    name: string;
+    section_label: string;
+    member_keys: string[];
+    signature: { recipe_short: string; input_endpoints: string[]; output_endpoints: string[] };
+  }) => shapeCommand((d, wid) => [d.envelope('confirmLine', wid, { id: freshId('ln'), notes: '', ...p })]);
+  const renameLine = (lineId: string, name: string) =>
+    shapeCommand((d, wid) => [d.envelope('renameLine', wid, { line_id: lineId, name })]);
+  const archiveLine = (lineId: string) => shapeCommand((d, wid) => [d.envelope('archiveLine', wid, { line_id: lineId })]);
+  // Splits pin each part with line overrides (see `splitPins`), so a split inside one manifold sticks.
+  const splitLine = (lineId: string, keysA: string[], keysB: string[]) =>
+    shapeCommand((d, wid) => {
+      const idA = freshId('ln');
+      const idB = freshId('ln');
+      return [
+        d.envelope('splitLine', wid, { line_id: lineId, id_a: idA, id_b: idB, keys_a: keysA, keys_b: keysB }),
+        ...splitPins(idA, keysA, idB, keysB).map((o) =>
+          d.envelope(o.kind === 'assign' ? 'assignMachineToLine' : 'removeMachineFromLine', wid, { id: freshId('lo'), machine_key: o.machine_key, line_id: o.line_id }),
+        ),
+      ];
+    });
+  /** `keepKeys`: every machine the merged line should hold; assigning them to the keeper replaces any exclude a split left. */
+  const mergeLines = (lineIds: string[], keepKeys: string[] = []) =>
+    shapeCommand((d, wid) => [
+      d.envelope('mergeLines', wid, { line_ids: lineIds }),
+      ...keepKeys.map((k) => d.envelope('assignMachineToLine', wid, { id: freshId('lo'), machine_key: k, line_id: lineIds[0] })),
+    ]);
+  const assignMachineToLine = (lineId: string, key: string) =>
+    shapeCommand((d, wid) => [d.envelope('assignMachineToLine', wid, { id: freshId('lo'), machine_key: key, line_id: lineId })]);
+  const removeMachineFromLine = (lineId: string, key: string) =>
+    shapeCommand((d, wid) => [d.envelope('removeMachineFromLine', wid, { id: freshId('lo'), machine_key: key, line_id: lineId })]);
+  const confirmLink = (p: { suggestion_fingerprint: string; from_line: string; to_line: string; item_short: string; medium: 'belt' | 'pipe' }) =>
+    shapeCommand((d, wid) => [
+      d.envelope('confirmLink', wid, {
+        id: freshId('lk'),
+        suggestion_fingerprint: p.suggestion_fingerprint,
+        from: { kind: 'line', id: p.from_line },
+        to: { kind: 'line', id: p.to_line },
+        item_short: p.item_short,
+        medium: p.medium,
+        via_vehicle_key: null,
+        rate_override: null,
+      }),
+    ]);
+  /**
+   * Reject a suggested link. `rejectLink` only flips an existing row, so a suggestion that was never
+   * confirmed gets a row first (confirm then reject, in one batch) and stays rejected.
+   */
+  const rejectLink = (p: { link_id?: string | null; suggestion_fingerprint: string; from_line: string; to_line: string; item_short: string; medium: 'belt' | 'pipe' }) =>
+    shapeCommand((d, wid) => {
+      if (p.link_id) return [d.envelope('rejectLink', wid, { link_id: p.link_id })];
+      const id = freshId('lk');
+      return [
+        d.envelope('confirmLink', wid, {
+          id,
+          suggestion_fingerprint: p.suggestion_fingerprint,
+          from: { kind: 'line', id: p.from_line },
+          to: { kind: 'line', id: p.to_line },
+          item_short: p.item_short,
+          medium: p.medium,
+          via_vehicle_key: null,
+          rate_override: null,
+        }),
+        d.envelope('rejectLink', wid, { link_id: id }),
+      ];
+    });
+  const setStorageRole = (key: string, role: 'pass_through' | 'endpoint') =>
+    shapeCommand((d, wid) => [d.envelope('setStorageRole', wid, { id: freshId('sr'), machine_key: key, role })]);
 
   const openRoute = (editingId?: string, opts?: { readOnly?: boolean }) => {
     if (!world) return;
@@ -1261,6 +1334,16 @@ export function useActions() {
     clearMachineOverride,
     setFloorSettings,
     movePinToShapeCenter,
+    confirmLine,
+    renameLine,
+    archiveLine,
+    splitLine,
+    mergeLines,
+    assignMachineToLine,
+    removeMachineFromLine,
+    confirmLink,
+    rejectLink,
+    setStorageRole,
     openRoute,
     addFlowLeg,
     saveRoute,
