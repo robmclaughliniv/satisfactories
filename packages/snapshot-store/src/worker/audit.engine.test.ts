@@ -26,10 +26,10 @@ function relabel(tables: SnapshotTables, id: string): SnapshotTables {
   return out as SnapshotTables;
 }
 
-function pair() {
+function pair(later: 'b' | 'c' = 'b') {
   const size = { buildables: 300, edges: 0, foundationTiles: 0, components: 0, resourceNodes: 0, unknownObjects: 0 };
   const a = generateSyntheticSnapshot({ saveIdentifier: W, size, factories: { count: 1, variant: 'a' } });
-  const b0 = generateSyntheticSnapshot({ saveIdentifier: W, size, factories: { count: 1, variant: 'b' } });
+  const b0 = generateSyntheticSnapshot({ saveIdentifier: W, size, factories: { count: 1, variant: later } });
   const bid = `${b0.snapshot.id}-b`;
   const b = { snapshot: { ...b0.snapshot, id: bid }, tables: relabel(b0.tables, bid) };
   return { a, b };
@@ -108,5 +108,41 @@ describe('diff, summaries and reconcile on the engine', () => {
     const second = await e.reconcile({ ...slice(), dismissals: first.auditItems.map((i) => i.fingerprint) });
     expect(second.deriveMs).toBeNull();
     expect(second.auditItems.length).toBeLessThan(first.auditItems.length);
+  });
+
+  it('the a → c pair raises every live item type the e2e acts on', async () => {
+    const { a, b: c } = pair('c');
+    const { engine: e } = memoryEngine({ devValidate: false });
+    await e.open(W);
+    await e.writeSnapshot(a.snapshot, a.tables);
+    const d = derive(a.tables, dataset);
+    const mine = d.lines.filter((l) => l.member_keys.some((k) => k.includes('_D0')));
+    const of = (recipe: string) => mine.find((l) => l.recipe_short === recipe)!;
+    const lines = (['Recipe_IngotIron_C', 'Recipe_IronPlate_C', 'Recipe_IronPlateReinforced_C'] as const).map((r, i) => ({
+      id: `l${i}`, factory_id: 'f1', name: r, recipe_short: r, member_keys: of(r).member_keys, status: 'confirmed' as const,
+    }));
+    const link = d.links.find((k) => k.from_line === of('Recipe_IngotIron_C').fingerprint)!;
+    const constructor3 = of('Recipe_IronPlate_C').member_keys.find((k) => k.endsWith('Constructor3'))!;
+    const decided: ReconcileDecisionsSlice = {
+      ...slice(lines),
+      line_overrides: [{ machine_key: constructor3, line_id: 'l1', kind: 'exclude' }],
+      links: [{ id: 'k1', from: { kind: 'line', id: 'l0' }, to: { kind: 'line', id: 'l1' }, item_short: link.item_short, medium: 'belt', status: 'confirmed' }],
+    };
+    // On a, before the link is confirmed: link_unconfirmed (the e2e confirms it there).
+    const first = await e.reconcile({ ...decided, links: [] });
+    expect(first.auditItems.map((i) => i.type)).toContain('link_unconfirmed');
+    const before = await e.reconcile(decided);
+    expect(before.auditItems.filter((i) => i.factory_id === 'f1').map((i) => i.type)).not.toContain('line_split');
+
+    await e.writeSnapshot(c.snapshot, c.tables);
+    const after = await e.reconcile(decided);
+    const types = new Set(after.auditItems.map((i) => i.type));
+    for (const t of ['line_split', 'line_empty', 'line_unmatched', 'orphaned_override', 'link_orphaned', 'ambiguous_storage', 'unwired_machine', 'unassigned_machine'] as const) {
+      expect(types, t).toContain(t);
+    }
+    expect(after.currentLineMembers.l1).toEqual([]);
+    const [s] = await e.factoryChangeSummaries(decided);
+    expect(s.removed).toMatchObject({ Build_ConstructorMk1_C: 4 });
+    expect(s.added).toMatchObject({ Build_ConstructorMk1_C: 2, Build_SmelterMk1_C: 1 });
   });
 });
