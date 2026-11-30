@@ -10,6 +10,7 @@ import { useFactoryLineState } from './useLineState';
 import type { SplitDraft } from './LinesSection';
 
 const FromSavePanel = lazy(() => import('./FromSavePanel'));
+const FactoryAuditTray = lazy(() => import('../audit/AuditPanels').then((m) => ({ default: m.FactoryAuditTray })));
 
 export function FactoryFromSave({
   worldId,
@@ -34,9 +35,17 @@ export function FactoryFromSave({
   const { includeMachine, excludeMachine, clearMachineOverride, setFloorSettings } = actions;
   const lineState = useFactoryLineState(worldId, factoryId, view, lines);
   const [split, setSplit] = useState<SplitDraft | null>(null);
-  if (!save || !relevant) return null;
+  const factories = Object.entries(factoryNames).map(([id, name]) => ({ id, name }));
+  const tray = (
+    <Suspense fallback={null}>
+      <FactoryAuditTray worldId={worldId} factoryId={factoryId} factories={factories} suggestions={lines?.lines ?? null} />
+    </Suspense>
+  );
+  if (!save) return null;
+  if (!relevant) return <div style={{ marginTop: 18 }}>{tray}</div>;
   return (
     <div data-testid="factory-from-save" style={{ marginTop: 18 }}>
+      {tray}
       <div style={{ fontSize: 10, letterSpacing: '.06em', textTransform: 'uppercase', color: '#5E646E', marginBottom: 9 }}>From save</div>
       <Suspense fallback={<div style={{ fontSize: 11, color: '#5E646E', fontStyle: 'italic' }}>Reading the save…</div>}>
         <FromSavePanel

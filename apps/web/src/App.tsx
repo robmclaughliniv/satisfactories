@@ -17,13 +17,16 @@ import { DrillDrawer, RollupScreen } from './components/screens/RollupScreen';
 import { WorldsScreen } from './components/screens/WorldsScreen';
 import { StoreProvider, useStore } from './state/store';
 import { ImportSaveModal } from './components/saveImport/ImportSaveModal';
+import { useAuditUi } from './audit/uiState';
 
 const SnapshotScreen = lazy(() => import('./components/screens/SnapshotScreen'));
+const AuditOverview = lazy(() => import('./audit/AuditPanels').then((m) => ({ default: m.AuditOverview })));
 
 function Shell() {
   // Effective screen from the store: world-bound screens (map, factory,
   // factories, rollup) fall back to 'worlds' when no world is active.
-  const { screen, st, persistence } = useStore();
+  const { screen, st, persistence, world } = useStore();
+  const auditUi = useAuditUi();
   const mapCameras = useRef(new Map<string, MapCamera>());
   return (
     <div
@@ -72,6 +75,11 @@ function Shell() {
       <DrillDrawer />
       <DecisionsBanner />
       <ImportSaveModal />
+      {auditUi.overviewOpen && world && (
+        <Suspense fallback={null}>
+          <AuditOverview worldId={world.id} factories={world.factories} />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -729,6 +729,13 @@ export function useActions() {
     });
   const setStorageRole = (key: string, role: 'pass_through' | 'endpoint') =>
     shapeCommand((d, wid) => [d.envelope('setStorageRole', wid, { id: freshId('sr'), machine_key: key, role })]);
+  // ---- Phase 3 track 1c: audit tray one-tap actions (several machines in one batch) -----------
+  const assignMachinesToLine = (lineId: string, keys: string[]) =>
+    shapeCommand((d, wid) => keys.map((k) => d.envelope('assignMachineToLine', wid, { id: freshId('lo'), machine_key: k, line_id: lineId })));
+  const clearMachineOverrides = (fid: string, keys: string[]) =>
+    shapeCommand((d, wid) => keys.map((k) => d.envelope('clearMachineOverride', wid, { factory_id: fid, machine_key: k })));
+  const dismissAuditItem = (fingerprint: string) =>
+    shapeCommand((d, wid) => [d.envelope('dismissAuditItem', wid, { id: freshId('ad'), fingerprint })]);
 
   const openRoute = (editingId?: string, opts?: { readOnly?: boolean }) => {
     if (!world) return;
@@ -1344,6 +1351,9 @@ export function useActions() {
     confirmLink,
     rejectLink,
     setStorageRole,
+    assignMachinesToLine,
+    clearMachineOverrides,
+    dismissAuditItem,
     openRoute,
     addFlowLeg,
     saveRoute,

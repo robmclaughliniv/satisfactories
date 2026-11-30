@@ -1,12 +1,36 @@
 // Step 6 §6: the import modal. Progress stages, then the summary, then (when the save has no
 // world yet) the one decisions change an import may make: create a world or link an existing one.
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { IMPORT_STAGES, type ImportResult, type ImportStage } from '@satisfactories/model';
 import { closeImport, useImportState, type ImportRun } from '../../saveImport/controller';
 import { useLinkActions, useSaveLinks } from '../../saveImport/useSaveLinks';
 import { useStore } from '../../state/store';
 import { MONO, SG } from '../bits';
 import { fmtBytes, fmtMs, fmtPlaytime } from '../../saveImport/format';
+import { openAuditOverview } from '../../audit/uiState';
+
+const WhatChangedStep = lazy(() => import('../../audit/AuditPanels').then((m) => ({ default: m.WhatChangedStep })));
+
+/** Phase 3: after a re-import of a linked save, what changed per factory and a way into the review tray. */
+function ChangesStep({ saveIdentifier }: { saveIdentifier: string }) {
+  const { st } = useStore();
+  const { links } = useSaveLinks();
+  const worldId = Object.entries(links).find(([, save]) => save === saveIdentifier)?.[0] ?? null;
+  const world = worldId ? st.worlds.find((w) => w.id === worldId) : undefined;
+  if (!world) return null;
+  return (
+    <Suspense fallback={null}>
+      <WhatChangedStep
+        worldId={world.id}
+        factories={world.factories}
+        onReview={() => {
+          closeImport();
+          openAuditOverview();
+        }}
+      />
+    </Suspense>
+  );
+}
 
 const STAGE_LABEL: Record<ImportStage, string> = {
   header: 'Read header',
@@ -412,6 +436,7 @@ export function ImportSaveModal() {
           )}
 
           {r && r.status !== 'failed' && <LinkStep result={r} simulated={run.simulated} />}
+          {r && r.status === 'imported' && <ChangesStep saveIdentifier={r.saveIdentifier} />}
           {r && <Summary result={r} />}
         </div>
 

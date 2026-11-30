@@ -9,9 +9,11 @@ export type WorldLineDecisions = {
   lineOverrides: LineOverrideRow[];
   links: LinkRow[];
   storageRoles: StorageRoleRow[];
+  /** Phase 3 track 1c: dismissed audit fingerprints. */
+  dismissals: string[];
 };
 
-const EMPTY: WorldLineDecisions = { lines: [], lineOverrides: [], links: [], storageRoles: [] };
+const EMPTY: WorldLineDecisions = { lines: [], lineOverrides: [], links: [], storageRoles: [], dismissals: [] };
 
 function readWorld(worldId: string): WorldLineDecisions {
   let repo;
@@ -22,7 +24,7 @@ function readWorld(worldId: string): WorldLineDecisions {
   }
   if (!repo.loaded) return EMPTY;
   const w = repo.current().worlds.find((d) => d.world?.id === worldId);
-  return w ? { lines: w.lines, lineOverrides: w.line_overrides, links: w.links, storageRoles: w.storage_roles } : EMPTY;
+  return w ? { lines: w.lines, lineOverrides: w.line_overrides, links: w.links, storageRoles: w.storage_roles, dismissals: w.audit_dismissals.map((a) => a.fingerprint) } : EMPTY;
 }
 
 /** The world's line decisions, re-read after every local commit to it. */
