@@ -9,7 +9,8 @@
   "scripts": {
     "test": "vitest run",
     "check": "tsc --noEmit",
-    "report": "tsx scripts/report.ts"
+    "report": "tsx scripts/report.ts",
+    "report:diff": "tsx scripts/reportDiff.ts"
   },
   "dependencies": {
     "@satisfactories/model": "workspace:*",
