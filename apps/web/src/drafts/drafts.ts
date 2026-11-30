@@ -18,11 +18,14 @@ type CountSource = Pick<WorldDecisionsBody, 'manual_world' | 'factories' | 'line
  * membership).
  */
 export function draftCounts(d: CountSource): DraftCounts {
+  const lineIds = new Set(d.lines.map((l) => l.id));
   const manual = d.manual_world?.data as { factories?: unknown[] } | undefined;
   return {
     factories: manual?.factories ? manual.factories.length : d.factories.length,
     lines: d.lines.filter((l) => l.status !== 'archived').length,
-    overrides: d.membership_overrides.length + d.line_overrides.length,
+    // A split or merge leaves the replaced line's overrides behind (no command removes them); only
+    // overrides of lines that still exist count.
+    overrides: d.membership_overrides.length + d.line_overrides.filter((o) => lineIds.has(o.line_id)).length,
   };
 }
 

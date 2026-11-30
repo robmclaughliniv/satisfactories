@@ -1,6 +1,6 @@
 // Phase 3 track 1d: a world's Drafts list on the Worlds screen. Save the current factories, lines
 // and notes under a name, restore one (after a confirmation), or delete one. Counts only; no diff.
-import { useState, type CSSProperties } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
 import { useActions, useStore } from '../state/store';
 import { useSaveLinks } from '../saveImport/useSaveLinks';
 import { basedOnText, countsText, defaultDraftName, RESTORE_CONFIRM_TEXT } from './drafts';
@@ -46,6 +46,8 @@ export function DraftsPanel({ worldId }: { worldId: string }) {
   const { drafts, now } = useDrafts(worldId);
   const [name, setName] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Set before the snapshot lookup, so a second click while it runs saves nothing.
+  const saving = useRef(false);
   const [confirm, setConfirm] = useState<{
     id: string;
     kind: 'restore' | 'delete';
@@ -65,9 +67,16 @@ export function DraftsPanel({ worldId }: { worldId: string }) {
   };
 
   const save = async () => {
-    if (!field.trim() || busy) return;
-    const snapshot = await currentSnapshotId(links[worldId] ?? null);
-    if (await run(saveDraft(worldId, field, snapshot), "Couldn't save the draft.")) setName(null);
+    if (!field.trim() || busy || saving.current) return;
+    saving.current = true;
+    setBusy(true);
+    try {
+      const snapshot = await currentSnapshotId(links[worldId] ?? null).catch(() => null);
+      if (await run(saveDraft(worldId, field, snapshot), "Couldn't save the draft.")) setName(null);
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
   };
 
   return (
