@@ -105,6 +105,31 @@ test('draw a new factory: live count, name it, members match, persists after rel
   await expect(page.getByTestId('map-canvas')).toHaveAttribute('data-shapes', '1');
 });
 
+test('a brand-new world with no save can draw its first factory from the empty map', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: '＋ New world' }).first().click();
+  const nav = page.getByTitle('Map', { exact: true });
+  if ((await nav.getAttribute('aria-current')) !== 'page') await nav.click();
+  await expect(page.getByText('Drop your first factory on the map')).toBeVisible();
+  await page.getByTestId('empty-draw-new-factory').click();
+  const canvas = page.getByTestId('map-canvas');
+  await expect(canvas).toHaveAttribute('data-map-image', 'loaded');
+  await expect(page.getByTestId('shape-toolbar')).toHaveAttribute('data-mode', 'draw');
+  // No save is linked, so there is no live count.
+  await expect(page.getByTestId('shape-live-count')).toHaveCount(0);
+  await drawPolygon(page, await corners(page, RECT));
+  await page.getByTestId('shape-finish').click();
+  await expect(page.getByTestId('factory-modal-shape')).toContainText('4 corners');
+  await page.locator('#factory-name').fill('First Drawn');
+  await page.getByRole('button', { name: 'Place factory' }).click();
+  await expect(canvas).toHaveAttribute('data-shapes', '1');
+  await expect(page.locator('[data-map-pin]')).toHaveCount(1);
+  await expect(page.getByText('Drop your first factory on the map')).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.getByTestId('map-canvas')).toHaveAttribute('data-shapes', '1');
+});
+
 test('dragging a corner while editing changes the members', async ({ page }) => {
   await importLinkedWorld(page);
   await openMap(page);

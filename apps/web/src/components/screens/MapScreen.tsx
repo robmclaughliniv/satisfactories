@@ -339,6 +339,9 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
   }, [tool.kind, saveEdit]);
 
   const facs = world.factories;
+  // An empty world with no linked save shows the empty state, unless a first factory is being drawn
+  // (or named after drawing), so "Draw it on the map" works before any pin exists.
+  const showMap = facs.length > 0 || !!save || tool.kind !== 'idle' || !!st.factoryModal?.shape;
 
   // A press on a pin that did not drag it: lock it, or open it when it is already locked.
   const onPinTap = useCallback(
@@ -488,7 +491,7 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
         panes={{
           main: (
             <div style={{ flex: 1, minWidth: 0, minHeight: 0, position: 'relative', overflow: 'hidden', background: 'radial-gradient(circle at 50% 40%,#0F1318,#070809)' }}>
-              {facs.length === 0 && !save && (
+              {!showMap && (
                 <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 18, textAlign: 'center' }}>
                   <div style={{ width: 78, height: 78, borderRadius: 20, border: '1.5px dashed #2E343F', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#F5882E', fontSize: 30 }}>
                     ⬡
@@ -503,10 +506,17 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
                   >
                     ＋ Place a factory
                   </button>
+                  <button
+                    data-testid="empty-draw-new-factory"
+                    onClick={() => startTool({ kind: 'draw', intent: { kind: 'new' } })}
+                    style={{ background: 'transparent', color: '#C2C8D2', border: '1px solid #2A2F39', borderRadius: 9, padding: '9px 16px', fontWeight: 500, cursor: 'pointer' }}
+                  >
+                    ⬡ Draw it on the map
+                  </button>
                 </div>
               )}
 
-              {(facs.length > 0 || save) && (
+              {showMap && (
                 <Suspense fallback={<MapCanvasFallback />}>
                   <MapCanvas
                     key={world.id}
@@ -540,7 +550,7 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
                   />
                 </Suspense>
               )}
-              {(facs.length > 0 || save) && (
+              {showMap && (
                 <ShapeToolbar
                   mode={tool.kind}
                   intent={tool.kind === 'idle' ? null : tool.intent}
