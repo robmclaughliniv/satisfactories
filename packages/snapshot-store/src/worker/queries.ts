@@ -9,7 +9,7 @@ import {
   type FoundationTileRow,
   type SnapshotRow,
 } from '@satisfactories/model';
-import { FOUNDATION_TILE_CM, fromSqlRow } from '../columns';
+import { FOUNDATION_TILE_CM, fromSqlRow, quoteIdent, tableColumns } from '../columns';
 import type { Db } from '../sqlite';
 import type { MemberRow } from '../membership';
 import type { BBox, BuildableCategory, BuildablePoint, CategoryCounts } from '../types';
@@ -231,11 +231,81 @@ export function tableCounts(db: Db, snapshotId: string, tables: readonly string[
  * Every row of every per-snapshot data table for one snapshot, in model row shape.
  * Used by `exportSnapshotTables` (Step 5). Empty tables are omitted.
  */
-/** Like `snapshotTableRows`, from a snapshot file attached to `db` as `schema` (Phase 3 diff). */
-export function attachedTableRows(db: Db, schema: string, snapshotId: string, tables: readonly string[]): Record<string, unknown[]> {
+/**
+ * A whole table of one snapshot as model rows, in rowid order, in one crossing out of SQLite
+ * (`json_group_array`, as `buildablePoints`): `selectObjects` builds one object per row through
+ * the wasm boundary, which is most of the time on a 150k-row save. Reals are written with 17
+ * digits (`json(printf('%!.17g'))`, kept verbatim as JSON numbers) so they come back exactly;
+ * booleans as in `fromSqlRow`. `schema` reads an
+ * attached file (`previous`) instead of the main one. Phase 3: the line derive and the diff.
+ */
+export function tableRowsJson<T = Record<string, unknown>>(
+  db: Db,
+  table: string,
+  snapshotId: string,
+  schema: string | null = null,
+  /** Columns not read; they come back as ''. (The rules never read `buildable.class_path`.) */
+  blank: ReadonlySet<string> = NO_COLUMNS,
+): T[] {
+  const { columns, booleans } = tableColumns(table);
+  const from = schema ? `${schema}.${quoteIdent(table)}` : quoteIdent(table);
+  const reals = realColumns(db, table, schema);
+  // REAL columns go out as 17-digit text (JSON's own real format keeps 15) and are read back with
+  // Number below; every other value goes through json_array as is. The snapshot id is known.
+  const cols = columns.map((c) => {
+    const q = quoteIdent(c);
+    if (c === 'snapshot_id' || blank.has(c)) return 'NULL';
+    const r = reals.get(c);
+    if (r === undefined) return q;
+    return r ? `printf('%!.17g', ${q})` : `iif(${q} IS NULL, NULL, printf('%!.17g', ${q}))`;
+  });
+  const json = db.selectValue(
+    `SELECT json_group_array(json_array(${cols.join(', ')})) FROM (SELECT * FROM ${from} WHERE snapshot_id = ? ORDER BY rowid)`,
+    [snapshotId] as never,
+  ) as string | null;
+  const tuples = JSON.parse(json ?? '[]') as unknown[][];
+  const kinds = columns.map((c) => (c === 'snapshot_id' ? 3 : blank.has(c) ? 4 : booleans.has(c) ? 1 : reals.has(c) ? 2 : 0));
+  const n = columns.length;
+  const out = new Array<T>(tuples.length);
+  for (let i = 0; i < tuples.length; i++) {
+    const t = tuples[i];
+    const row: Record<string, unknown> = {};
+    for (let j = 0; j < n; j++) {
+      const v = t[j];
+      const k = kinds[j];
+      row[columns[j]] = k === 3 ? snapshotId : k === 4 ? '' : v === null || k === 0 ? v : k === 1 ? v === 1 || v === true : +(v as string);
+    }
+    out[i] = row as T;
+  }
+  return out;
+}
+
+const NO_COLUMNS: ReadonlySet<string> = new Set();
+
+const realCache = new Map<string, Map<string, boolean>>();
+
+/** The table's REAL-declared columns, each with whether it is NOT NULL. */
+function realColumns(db: Db, table: string, schema: string | null): Map<string, boolean> {
+  let m = realCache.get(table);
+  if (!m) {
+    const info = db.selectObjects(`PRAGMA ${schema ? `${schema}.` : ''}table_info(${quoteIdent(table)})`) as { name: string; type: string; notnull: number }[];
+    m = new Map(info.filter((c) => /REAL|FLOA|DOUB/i.test(c.type)).map((c) => [c.name, c.notnull === 1]));
+    realCache.set(table, m);
+  }
+  return m;
+}
+
+/** `tableRowsJson` for each table; empty tables are left out (as `snapshotTableRows`). */
+export function snapshotTablesJson(
+  db: Db,
+  snapshotId: string,
+  tables: readonly string[],
+  schema: string | null = null,
+  blank: Readonly<Record<string, ReadonlySet<string>>> = {},
+): Record<string, unknown[]> {
   const out: Record<string, unknown[]> = {};
   for (const t of tables) {
-    const rows = select<unknown>(db, t, `SELECT * FROM ${schema}."${t}" WHERE snapshot_id = ? ORDER BY rowid`, [snapshotId]);
+    const rows = tableRowsJson(db, t, snapshotId, schema, blank[t]);
     if (rows.length > 0) out[t] = rows;
   }
   return out;
