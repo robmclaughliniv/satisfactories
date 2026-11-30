@@ -178,6 +178,12 @@ test('re-import loop on the live worker: what changed, the tray, every item, rel
   await expect(canvas).toHaveAttribute('data-emphasis', '4');
   await page.screenshot({ path: out('line-split.png') });
   await page.keyboard.press('Escape');
+  // Show on map for the storage container turns the Storage chip on (off by default) so it shows.
+  await expect(page.getByTestId('machine-chip-storage')).toHaveAttribute('aria-pressed', 'false');
+  await tray.locator('[data-testid="audit-card"][data-type="ambiguous_storage"]').first().getByTestId('audit-show').click();
+  await expect(page.getByTestId('machine-chip-storage')).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
+  await expect(canvas).toHaveAttribute('data-emphasis', '1');
+  await page.keyboard.press('Escape');
 
   // ---- act on every item: the factory's from its tray, the rest from the overview ----
   // Remove the orphaned link first: archiving its empty line would take the link with it.

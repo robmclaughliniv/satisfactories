@@ -13,7 +13,7 @@ const WhatChangedStep = lazy(() => import('../../audit/AuditPanels').then((m) =>
 
 /** Phase 3: after a re-import of a linked save, what changed per factory and a way into the review tray. */
 function ChangesStep({ saveIdentifier }: { saveIdentifier: string }) {
-  const { st } = useStore();
+  const { st, up } = useStore();
   const { links } = useSaveLinks();
   const worldId = Object.entries(links).find(([, save]) => save === saveIdentifier)?.[0] ?? null;
   const world = worldId ? st.worlds.find((w) => w.id === worldId) : undefined;
@@ -25,6 +25,8 @@ function ChangesStep({ saveIdentifier }: { saveIdentifier: string }) {
         factories={world.factories}
         onReview={() => {
           closeImport();
+          // The overview shows the open world: open the one these changes are for first.
+          if (st.worldId !== world.id) up({ worldId: world.id, selFactory: null, mapLock: null });
           openAuditOverview();
         }}
       />

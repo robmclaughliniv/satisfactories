@@ -19,12 +19,10 @@ export function useAuditRunner(): void {
 
   // App load, a world opened, a world linked: now.
   useEffect(() => {
-    if (off) return;
-    if (!worldId || !save) {
-      cancelAudit();
-      return;
-    }
+    if (off || !worldId || !save) return;
     requestAudit(worldId, save);
+    // Leaving the world (or its link) drops its waiting run; it runs again when it reopens.
+    return () => cancelAudit(worldId);
   }, [off, worldId, save]);
 
   // Any decisions commit (this tab): 300 ms after the last one.
@@ -36,12 +34,15 @@ export function useAuditRunner(): void {
     });
   }, [off]);
 
-  // An import finished (imported or unchanged): now. A new world from the save gets its run from
-  // the first effect once it is open and linked.
+  // An import finished (imported or unchanged): now, for whichever world the save is linked to,
+  // open or not (its What changed step reads that world's results). A new world from the save gets
+  // its run from the first effect once it is open and linked.
   const result = run?.result ?? null;
+  const linksRef = useRef(links);
+  linksRef.current = links;
   useEffect(() => {
     if (off || !result || result.status === 'failed') return;
-    const t = target.current;
-    if (t && t.save === result.saveIdentifier) requestAudit(t.worldId, t.save);
+    const linked = Object.entries(linksRef.current).find(([, s]) => s === result.saveIdentifier)?.[0];
+    if (linked) requestAudit(linked, result.saveIdentifier);
   }, [off, result]);
 }

@@ -1,4 +1,4 @@
-// Phase 3 track 2: runs the worker's `reconcile` and `factoryChangeSummaries` for the open world
+// Phase 3 track 2: runs the worker's `reconcile` and `factoryChangeSummaries` for the open world (and a linked world just imported)
 // and puts the results where the tray, the badge and the change summaries read them
 // (`setAuditData`). Triggers: the app loads or the open world changes (now), an import finishes
 // (now), and any decisions commit to the world (debounced `AUDIT_DEBOUNCE_MS`).
@@ -63,10 +63,10 @@ export function clearAuditCache(): void {
   timings.clear();
 }
 
-type Pending = { worldId: string; save: string; timer: ReturnType<typeof setTimeout> | null };
-let pending: Pending | null = null;
+type Want = { save: string; timer: ReturnType<typeof setTimeout> | null; retry?: boolean };
+/** Per world: a run asked for and not started yet (waiting on its debounce or on another run). */
+const wanted = new Map<string, Want>();
 let running: Promise<void> | null = null;
-let again: { worldId: string; save: string } | null = null;
 let runs = 0;
 
 /** Runs so far that asked the worker (cache misses). For tests. */
@@ -74,44 +74,58 @@ export function auditRunCount(): number {
   return runs;
 }
 
+function startNext(): void {
+  if (running) return;
+  for (const [worldId, w] of wanted) {
+    if (w.timer) continue;
+    wanted.delete(worldId);
+    running = runOnce(worldId, w.save).then(
+      (stale) => {
+        running = null;
+        // The shared store moved to another save mid-run: one more try, unless a newer ask waits.
+        if (stale && !w.retry && !wanted.has(worldId)) wanted.set(worldId, { save: w.save, timer: null, retry: true });
+        startNext();
+      },
+    );
+    return;
+  }
+}
+
 /**
- * Asks for a run for `worldId` (linked to `save`) after `delayMs`. A newer request replaces a
- * waiting one; a request while a run is going waits for it, then runs once.
+ * Asks for a run for `worldId` (linked to `save`) after `delayMs`. A newer request for the same
+ * world replaces a waiting one; runs never overlap (the snapshot store is shared), so a request
+ * while a run is going waits for it. Requests for other worlds (a linked world imported while
+ * another is open) queue beside it.
  */
 export function requestAudit(worldId: string, save: string, delayMs = 0): void {
-  if (pending?.timer) clearTimeout(pending.timer);
-  const fire = () => {
-    pending = null;
-    if (running) {
-      again = { worldId, save };
-      return;
-    }
-    running = runOnce(worldId, save).finally(() => {
-      running = null;
-      const next = again;
-      again = null;
-      if (next) requestAudit(next.worldId, next.save);
-    });
-  };
-  if (delayMs <= 0) {
-    pending = null;
-    fire();
-  } else pending = { worldId, save, timer: setTimeout(fire, delayMs) };
+  const prev = wanted.get(worldId);
+  if (prev?.timer) clearTimeout(prev.timer);
+  const w: Want = { save, timer: null };
+  wanted.set(worldId, w);
+  if (delayMs > 0)
+    w.timer = setTimeout(() => {
+      w.timer = null;
+      startNext();
+    }, delayMs);
+  else startNext();
 }
 
-/** Drops a waiting run (the world closed, or it lost its link). */
-export function cancelAudit(): void {
-  if (pending?.timer) clearTimeout(pending.timer);
-  pending = null;
-  again = null;
+/** Drops waiting runs (the world closed, or it lost its link); all of them without `worldId`. */
+export function cancelAudit(worldId?: string): void {
+  for (const [id, w] of wanted) {
+    if (worldId && id !== worldId) continue;
+    if (w.timer) clearTimeout(w.timer);
+    wanted.delete(id);
+  }
 }
 
-async function runOnce(worldId: string, save: string): Promise<void> {
+/** Resolves true when the store moved to another save during the run (nothing was kept). */
+async function runOnce(worldId: string, save: string): Promise<boolean> {
   try {
     const { repo } = getDecisions();
-    if (!repo.loaded) return;
+    if (!repo.loaded) return false;
     const w = repo.current().worlds.find((d) => d.world?.id === worldId);
-    if (!w) return;
+    if (!w) return false;
     const { getSnapshotStore, publishStatus } = await import('../snapshot/store');
     const store = getSnapshotStore();
     await store.open(save);
@@ -120,29 +134,36 @@ async function runOnce(worldId: string, save: string): Promise<void> {
     if (!snap) {
       cache.delete(worldId);
       setAuditData(worldId, null);
-      return;
+      return false;
     }
     const key = `${snap.id}|${await lastSeq(worldId)}|${decisionsVersion(worldId)}`;
     const hit = cache.get(worldId);
     if (hit?.key === key) {
       setAuditData(worldId, hit.data);
-      return;
+      return false;
     }
     runs++;
-    const slice = sliceFromDecisions(worldId, w);
+    // The rows are read after the key: a commit landing while the key was computed then shows in
+    // the slice (and misses the cache next time) instead of being cached as already seen.
+    const now = repo.current().worlds.find((d) => d.world?.id === worldId);
+    if (!now) return false;
+    const slice = sliceFromDecisions(worldId, now);
     const t0 = performance.now();
     const result = await store.reconcile(slice);
     const reconcileMs = performance.now() - t0;
     // The store is shared (the map may open another save meanwhile): only keep a result for the
     // snapshot this run opened.
-    if (result.snapshotId !== snap.id) return;
+    if (result.snapshotId !== snap.id) return true;
     const diff = await store.diffCurrentPrevious();
+    if (diff && diff.current_snapshot_id !== snap.id) return true;
     let summaries: AuditData['summaries'] = null;
     let summariesMs: number | null = null;
     if (diff) {
       const t1 = performance.now();
       summaries = await store.factoryChangeSummaries(slice);
       summariesMs = performance.now() - t1;
+      // Same check for the summaries: the store must still be on this run's snapshot.
+      if ((await store.getCurrentSnapshot())?.id !== snap.id) return true;
     }
     const data: AuditData = { result, summaries, snapshotId: snap.id, source: 'live' };
     cache.set(worldId, { key, data });
@@ -150,7 +171,9 @@ async function runOnce(worldId: string, save: string): Promise<void> {
     timings.set(worldId, t);
     if (typeof window !== 'undefined') ((window as unknown as { __auditTimings?: Record<string, AuditTimings> }).__auditTimings ??= {})[worldId] = t;
     setAuditData(worldId, data);
+    return false;
   } catch (err) {
     console.warn('[audit] reconcile failed', err);
+    return false;
   }
 }

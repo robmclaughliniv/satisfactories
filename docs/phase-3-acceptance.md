@@ -79,7 +79,9 @@ the same way.
   members (before and after) with line rate deltas; `reconcile(slice)` runs `rules.reconcile` on
   the current snapshot's derive. The main thread sends the slim decisions slice.
 - **Triggers** (`apps/web/src/audit/useAuditRunner.ts`): app load and opening a linked world
-  (now), a finished import (now), any decisions commit (300 ms after the last).
+  (now), a finished import (now, for whichever world the save is linked to, open or not), any
+  decisions commit (300 ms after the last). Runs never overlap; a run that finds the store moved to
+  another save keeps nothing and tries once more.
 - **Cache** (`apps/web/src/audit/runner.ts`): per world by (current snapshot id, last
   `command_log.seq`, the tab's commit counter). In the worker: one derive per snapshot; on a
   write, the new snapshot derives from the rows it was just given and the old current's derive
