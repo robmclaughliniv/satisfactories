@@ -210,3 +210,17 @@ export function confirmPayload(factoryId: string, s: FactoryLine, name: string, 
     signature: { recipe_short: s.recipe_short, input_endpoints: [...s.input_manifolds], output_endpoints: [...s.output_manifolds] },
   };
 }
+
+/**
+ * The line overrides a split writes so each part keeps its own machines. A split inside one
+ * manifold leaves both parts on the same suggestion, and matching is one-to-one, so current
+ * members (matched suggestion + assign − exclude) would give one part everything and the other
+ * nothing. Each part assigns its own machines and excludes the other's, whichever part matches.
+ */
+export function splitPins(idA: string, keysA: readonly string[], idB: string, keysB: readonly string[]): { line_id: string; machine_key: string; kind: 'assign' | 'exclude' }[] {
+  const pin = (line_id: string, own: readonly string[], other: readonly string[]) => [
+    ...own.map((machine_key) => ({ line_id, machine_key, kind: 'assign' as const })),
+    ...other.map((machine_key) => ({ line_id, machine_key, kind: 'exclude' as const })),
+  ];
+  return [...pin(idA, keysA, keysB), ...pin(idB, keysB, keysA)];
+}

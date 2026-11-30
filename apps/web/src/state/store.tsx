@@ -62,6 +62,7 @@ import { nextLineName } from './lineFeeds';
 import { MAP_CALIBRATION } from '../map/calibration';
 import { clampPinPercent } from '../map/geojson';
 import { centroidPercent } from '../map/shapes';
+import { splitPins } from '../fromSave/lineState';
 
 export interface AppState {
   screen: Screen;
@@ -669,11 +670,24 @@ export function useActions() {
   const renameLine = (lineId: string, name: string) =>
     shapeCommand((d, wid) => [d.envelope('renameLine', wid, { line_id: lineId, name })]);
   const archiveLine = (lineId: string) => shapeCommand((d, wid) => [d.envelope('archiveLine', wid, { line_id: lineId })]);
+  // Splits pin each part with line overrides (see `splitPins`), so a split inside one manifold sticks.
   const splitLine = (lineId: string, keysA: string[], keysB: string[]) =>
+    shapeCommand((d, wid) => {
+      const idA = freshId('ln');
+      const idB = freshId('ln');
+      return [
+        d.envelope('splitLine', wid, { line_id: lineId, id_a: idA, id_b: idB, keys_a: keysA, keys_b: keysB }),
+        ...splitPins(idA, keysA, idB, keysB).map((o) =>
+          d.envelope(o.kind === 'assign' ? 'assignMachineToLine' : 'removeMachineFromLine', wid, { id: freshId('lo'), machine_key: o.machine_key, line_id: o.line_id }),
+        ),
+      ];
+    });
+  /** `keepKeys`: every machine the merged line should hold; assigning them to the keeper replaces any exclude a split left. */
+  const mergeLines = (lineIds: string[], keepKeys: string[] = []) =>
     shapeCommand((d, wid) => [
-      d.envelope('splitLine', wid, { line_id: lineId, id_a: freshId('ln'), id_b: freshId('ln'), keys_a: keysA, keys_b: keysB }),
+      d.envelope('mergeLines', wid, { line_ids: lineIds }),
+      ...keepKeys.map((k) => d.envelope('assignMachineToLine', wid, { id: freshId('lo'), machine_key: k, line_id: lineIds[0] })),
     ]);
-  const mergeLines = (lineIds: string[]) => shapeCommand((d, wid) => [d.envelope('mergeLines', wid, { line_ids: lineIds })]);
   const assignMachineToLine = (lineId: string, key: string) =>
     shapeCommand((d, wid) => [d.envelope('assignMachineToLine', wid, { id: freshId('lo'), machine_key: key, line_id: lineId })]);
   const removeMachineFromLine = (lineId: string, key: string) =>

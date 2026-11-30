@@ -14,7 +14,7 @@ export type LineActions = {
   renameLine: (lineId: string, name: string) => unknown;
   archiveLine: (lineId: string) => unknown;
   splitLine: (lineId: string, keysA: string[], keysB: string[]) => unknown;
-  mergeLines: (lineIds: string[]) => unknown;
+  mergeLines: (lineIds: string[], keepKeys?: string[]) => unknown;
   confirmLink: (p: { suggestion_fingerprint: string; from_line: string; to_line: string; item_short: string; medium: 'belt' | 'pipe' }) => unknown;
   rejectLink: (p: { link_id?: string | null; suggestion_fingerprint: string; from_line: string; to_line: string; item_short: string; medium: 'belt' | 'pipe' }) => unknown;
   setStorageRole: (key: string, role: 'pass_through' | 'endpoint') => unknown;
@@ -231,7 +231,9 @@ function ConfirmedLine({
               style={{ ...primaryBtn, opacity: mergeWith.length ? 1 : 0.5 }}
               disabled={mergeWith.length === 0}
               onClick={() => {
-                void actions.mergeLines([line.id, ...mergeWith]);
+                const keep = new Set(v.current);
+                for (const c of candidates) if (mergeWith.includes(c.line.id)) for (const k of c.current) keep.add(k);
+                void actions.mergeLines([line.id, ...mergeWith], [...keep].sort());
                 setMode('idle');
               }}
             >

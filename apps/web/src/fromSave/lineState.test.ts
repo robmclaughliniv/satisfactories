@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LineOverrideRow, LineRow, LinkRow, StorageRoleRow } from '@satisfactories/model';
 import type { FactoryLine, FactoryLines } from '@satisfactories/snapshot-store';
-import { confirmDefaults, confirmPayload, factoryLineState, matchLines, mergeCandidates, splitProblem } from './lineState';
+import { confirmDefaults, confirmPayload, factoryLineState, matchLines, mergeCandidates, splitProblem, splitPins } from './lineState';
 
 const W = 'w1';
 const F = 'f1';
@@ -193,5 +193,22 @@ describe('helpers', () => {
       member_keys: ['a0', 'a1'],
       signature: { recipe_short: R, input_endpoints: ['in_s1'], output_endpoints: ['out_s1'] },
     });
+  });
+});
+
+describe('splitPins', () => {
+  it('keeps each part of a split inside one manifold on its own machines', () => {
+    const pins = splitPins('A', ['a0', 'a1', 'a2'], 'B', ['a3']).map((p, i) => ov(`p${i}`, p.line_id, p.machine_key, p.kind));
+    const st = factoryLineState({
+      factoryId: F,
+      factoryMembers: keys('a', 4),
+      overrides: pins,
+      links: [],
+      storageRoles: [],
+      lines: [line('A', R, ['a0', 'a1', 'a2']), line('B', R, ['a3'])],
+      suggestions: lines([sug('s1', R, keys('a', 4))]),
+    });
+    const cur = Object.fromEntries(st.confirmed.map((v) => [v.line.id, v.current]));
+    expect(cur).toEqual({ A: ['a0', 'a1', 'a2'], B: ['a3'] });
   });
 });
