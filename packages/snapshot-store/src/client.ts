@@ -82,6 +82,9 @@ const ENGINE_METHODS = [
   'factoryFloors',
   'unassignedMachines',
   'factoryLines',
+  'diffCurrentPrevious',
+  'factoryChangeSummaries',
+  'reconcile',
 ] as const satisfies readonly (keyof EngineApi)[];
 
 /**

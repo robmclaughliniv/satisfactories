@@ -23,6 +23,10 @@ import type {
   MembershipPreview,
   UnassignedMachines,
   WorldPointCm,
+  FactoryChangeSummary,
+  ReconcileDecisionsSlice,
+  ReconcileResult,
+  TimedDiff,
 } from '../types';
 import {
   applyManifestSchema,
@@ -615,6 +619,29 @@ export function createEngine(deps: EngineDeps) {
         deriveMs = now() - d0;
       }
       return { ...factoryLinesFrom(linesCache.derived, memberKeys, ref), deriveMs, ms: now() - t0 };
+    },
+
+    // ---- Phase 3: re-import diff and reconciliation (track 0: signatures; track 2 wires them) --
+
+    /**
+     * The current snapshot against the previous one (`ATTACH`), by buildable key, through
+     * `rules.diffSnapshots`. Null when the world has no previous snapshot.
+     */
+    async diffCurrentPrevious(): Promise<TimedDiff | null> {
+      throw new Error('diffCurrentPrevious: not implemented yet (Phase 3 track 2)');
+    },
+
+    /**
+     * Per-factory change summaries for the current snapshot against the previous one, with the
+     * world's factories and lines as `slice` holds them. Empty when there is no previous snapshot.
+     */
+    async factoryChangeSummaries(_slice: ReconcileDecisionsSlice): Promise<FactoryChangeSummary[]> {
+      throw new Error('factoryChangeSummaries: not implemented yet (Phase 3 track 2)');
+    },
+
+    /** `rules.reconcile` on the current snapshot with the decisions `slice`. Never writes. */
+    async reconcile(_slice: ReconcileDecisionsSlice): Promise<ReconcileResult> {
+      throw new Error('reconcile: not implemented yet (Phase 3 track 2)');
     },
 
     async foundationTilesInBBox(snapshotId: string, bbox: BBox) {

@@ -222,3 +222,18 @@ export type FactoryLines = {
   deriveMs: number | null;
   ms: number;
 };
+
+// ---- Phase 3 Track 0: re-import diff and reconciliation ---------------------------------------
+// The shapes live in @satisfactories/model; these are the worker methods' contracts.
+export type {
+  AuditItem,
+  AuditDetail,
+  AuditItemType,
+  FactoryChangeSummary,
+  ReconcileDecisionsSlice,
+  ReconcileResult,
+  SnapshotDiff,
+} from '@satisfactories/model';
+
+/** `diffCurrentPrevious()` plus how long the worker took, ms. */
+export type TimedDiff = import('@satisfactories/model').SnapshotDiff & { ms: number };
