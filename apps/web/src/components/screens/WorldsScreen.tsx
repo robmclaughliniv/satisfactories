@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { initials } from '../../data/gameData';
 import { SAMPLE_WORLD } from '../../data/templates';
 import { useActions, useStore } from '../../state/store';
@@ -13,6 +13,9 @@ import {
   useSaveDrop,
   WorldSaveLine,
 } from '../saveImport/SaveImportPanel';
+import { useDrafts } from '../../drafts/useDrafts';
+
+const DraftsPanel = lazy(() => import('../../drafts/DraftsPanel').then((m) => ({ default: m.DraftsPanel })));
 
 function timeAgo(iso: string): string {
   const ms = Date.now() - new Date(iso).getTime();
@@ -45,6 +48,23 @@ const ghostBtn = {
   fontSize: 11.5,
 } as const;
 
+/** Phase 3 track 1d: opens the world's Drafts list; shows how many it has. */
+function DraftsButton({ worldId, open, onToggle }: { worldId: string; open: boolean; onToggle: () => void }) {
+  const { drafts } = useDrafts(worldId);
+  return (
+    <button
+      onClick={onToggle}
+      data-testid="drafts-button"
+      data-count={drafts.length}
+      aria-expanded={open}
+      title="Save, restore or delete drafts of this world's factories, lines and notes"
+      style={{ ...ghostBtn, ...(open ? { color: '#E7E9ED', borderColor: '#2E343F' } : null) }}
+    >
+      Drafts{drafts.length ? ` ${drafts.length}` : ''}
+    </button>
+  );
+}
+
 export function WorldsScreen() {
   const { st, up, persistence, exportInfo, refreshExportInfo } = useStore();
   const { createWorld, loadSampleWorld, renameWorld, deleteWorld, exportData, importData } = useActions();
@@ -52,6 +72,7 @@ export function WorldsScreen() {
   const [editName, setEditName] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [confirmUnlinkId, setConfirmUnlinkId] = useState<string | null>(null);
+  const [draftsId, setDraftsId] = useState<string | null>(null);
   const { links } = useSaveLinks();
   const { unlinkSave } = useLinkActions();
   const [, setTick] = useState(0);
@@ -238,9 +259,10 @@ export function WorldsScreen() {
             const isEditing = editingId === w.id;
             const isConfirming = confirmDeleteId === w.id;
             const isConfirmingUnlink = confirmUnlinkId === w.id;
+            const draftsOpen = draftsId === w.id;
             return (
+              <div key={w.id} data-testid="world-row" data-world-id={w.id}>
               <div
-                key={w.id}
                 onClick={() => {
                   if (isEditing || isConfirming || isConfirmingUnlink) return;
                   up({ worldId: w.id, screen: 'map', selFactory: null, mapLock: null });
@@ -360,6 +382,7 @@ export function WorldsScreen() {
                   ) : (
                     <>
                       {!readOnly && <RefreshFromSaveButton worldId={w.id} chooser={chooser} />}
+                      {persistence !== 'loading' && <DraftsButton worldId={w.id} open={draftsOpen} onToggle={() => setDraftsId(draftsOpen ? null : w.id)} />}
                       {!readOnly && links[w.id] && (
                         <button
                           onClick={() => {
@@ -391,6 +414,12 @@ export function WorldsScreen() {
                     </>
                   )}
                 </div>
+              </div>
+              {draftsOpen && (
+                <Suspense fallback={null}>
+                  <DraftsPanel worldId={w.id} />
+                </Suspense>
+              )}
               </div>
             );
           })}

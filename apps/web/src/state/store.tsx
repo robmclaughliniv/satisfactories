@@ -737,6 +737,27 @@ export function useActions() {
   const dismissAuditItem = (fingerprint: string) =>
     shapeCommand((d, wid) => [d.envelope('dismissAuditItem', wid, { id: freshId('ad'), fingerprint })]);
 
+  // ---- Phase 3 track 1d: drafts (any world, from the Worlds screen) ---------------------------
+  const saveDraft = (worldId: string, name: string, basedOnSnapshot: string | null) => {
+    const trimmed = name.trim();
+    if (!trimmed) return Promise.resolve(false);
+    return runCommands((d) => [d.envelope('saveDraft', worldId, { id: freshId('dr'), name: trimmed, based_on_snapshot: basedOnSnapshot })]);
+  };
+  const deleteDraft = (worldId: string, draftId: string) => runCommands((d) => [d.envelope('deleteDraft', worldId, { draft_id: draftId })]);
+  /** Restores the draft, then puts the world the screens show back in step with what was restored. */
+  const restoreDraft = async (worldId: string, draftId: string) => {
+    const ok = await runCommands((d) => [d.envelope('restoreDraft', worldId, { draft_id: draftId })]);
+    if (!ok) return false;
+    const restored = worldsFromDecisions(getDecisions().repo.current()).find((w) => w.id === worldId);
+    if (restored) {
+      up((s) => ({
+        worlds: s.worlds.map((w) => (w.id === worldId ? restored : w)),
+        selFactory: s.worldId === worldId && s.selFactory && !restored.factories.some((f) => f.id === s.selFactory) ? null : s.selFactory,
+      }));
+    }
+    return true;
+  };
+
   const openRoute = (editingId?: string, opts?: { readOnly?: boolean }) => {
     if (!world) return;
     if (editingId) {
@@ -1354,6 +1375,9 @@ export function useActions() {
     assignMachinesToLine,
     clearMachineOverrides,
     dismissAuditItem,
+    saveDraft,
+    deleteDraft,
+    restoreDraft,
     openRoute,
     addFlowLeg,
     saveRoute,
