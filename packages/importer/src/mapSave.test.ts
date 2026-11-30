@@ -509,6 +509,31 @@ describe('provisional transport', () => {
     expect(report.provisionalTransport).toEqual({ included: true, missingPaths: [] });
   });
 
+  it('gives a platform between two stations one row, owned by the nearer station (CeedaPak)', () => {
+    const conn = (parent: string, n: number, to?: string) =>
+      component(PLATFORM_CONN, parent, `PlatformConnection${n}`, to ? { mConnectedTo: objProp('mConnectedTo', key(to)) } : {});
+    // Station A — dock 1 — dock 2 — station B: dock 1 is nearer A, dock 2 is nearer B.
+    const objects = [
+      entity(STATION, 'Build_TrainStation_C_A', {}, ['PlatformConnection0', 'PlatformConnection1']),
+      conn('Build_TrainStation_C_A', 0),
+      conn('Build_TrainStation_C_A', 1, 'Build_TrainDockingStation_C_1.PlatformConnection0'),
+      entity(DOCK, 'Build_TrainDockingStation_C_1', {}, ['PlatformConnection0', 'PlatformConnection1']),
+      conn('Build_TrainDockingStation_C_1', 0, 'Build_TrainStation_C_A.PlatformConnection1'),
+      conn('Build_TrainDockingStation_C_1', 1, 'Build_TrainDockingStation_C_2.PlatformConnection0'),
+      entity(DOCK, 'Build_TrainDockingStation_C_2', {}, ['PlatformConnection0', 'PlatformConnection1']),
+      conn('Build_TrainDockingStation_C_2', 0, 'Build_TrainDockingStation_C_1.PlatformConnection1'),
+      conn('Build_TrainDockingStation_C_2', 1, 'Build_TrainStation_C_B.PlatformConnection1'),
+      entity(STATION, 'Build_TrainStation_C_B', {}, ['PlatformConnection0', 'PlatformConnection1']),
+      conn('Build_TrainStation_C_B', 0),
+      conn('Build_TrainStation_C_B', 1, 'Build_TrainDockingStation_C_2.PlatformConnection1'),
+    ] as SaveObjectLike[];
+    const { tables } = run(objects);
+    expect(tables.platform!.map((p) => [p.key, p.station_key, p.index])).toEqual([
+      [key('Build_TrainDockingStation_C_1'), key('Build_TrainStation_C_A'), 1],
+      [key('Build_TrainDockingStation_C_2'), key('Build_TrainStation_C_B'), 1],
+    ]);
+  });
+
   it('leaves tables empty and lists what is missing instead of throwing', () => {
     const objects = railYard().filter((o) => !o.typePath.endsWith('FGRailroadTimeTable'));
     const { tables, report } = run(objects);
