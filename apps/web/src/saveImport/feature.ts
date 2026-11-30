@@ -50,11 +50,14 @@ export function mockBuildables(): number | null {
 /**
  * Phase 3: `?mockFactories=<n>` (with `?mockImport`, local hosts only) adds n wired factory
  * districts to the simulated snapshot, so it has real line suggestions and links; `?mockVariant=b`
- * builds the "later save" variant of them (one Constructor fewer, a Smelter moved).
+ * builds the "later save" variant of them (one Constructor fewer, a Smelter moved), `?mockVariant=c`
+ * the one with more going on (a split, a line gone, a new line, a lone Smelter; see
+ * syntheticFactories.ts).
  */
-export function mockFactories(): { count: number; variant: 'a' | 'b' } | null {
+export function mockFactories(): { count: number; variant: 'a' | 'b' | 'c' } | null {
   if (!mockImportAllowed()) return null;
   const n = Number(params().get('mockFactories'));
   if (!Number.isInteger(n) || n <= 0) return null;
-  return { count: Math.min(n, 400), variant: params().get('mockVariant') === 'b' ? 'b' : 'a' };
+  const v = params().get('mockVariant');
+  return { count: Math.min(n, 400), variant: v === 'b' || v === 'c' ? v : 'a' };
 }
