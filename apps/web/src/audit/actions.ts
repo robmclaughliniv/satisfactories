@@ -122,7 +122,7 @@ export type AuditActionDeps = {
   confirmLine: (item: AuditItem) => void;
   assignMachinesToLine: (lineId: string, keys: string[]) => Promise<boolean>;
   splitLine: (lineId: string, keysA: string[], keysB: string[]) => Promise<boolean>;
-  mergeLines: (lineIds: string[]) => Promise<boolean>;
+  mergeLines: (lineIds: string[], keepKeys?: string[]) => Promise<boolean>;
   archiveLine: (lineId: string) => Promise<boolean>;
   clearMachineOverrides: (factoryId: string, keys: string[]) => Promise<boolean>;
   drawFactoryAt: (center: { x: number; y: number }) => void;
@@ -153,7 +153,7 @@ export async function runAuditAction(action: AuditAction, item: AuditItem, deps:
       return ok(deps.splitLine(d.line_id, [...a.member_keys], rest.flatMap((p) => p.member_keys)));
     }
     case 'merge_lines':
-      return d?.kind === 'lines_merged' ? ok(deps.mergeLines(d.line_ids)) : 'failed';
+      return d?.kind === 'lines_merged' ? ok(deps.mergeLines(d.line_ids, d.member_keys)) : 'failed';
     case 'archive_line':
       return d?.kind === 'line' ? ok(deps.archiveLine(d.line_id)) : 'failed';
     case 'clear_override':

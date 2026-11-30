@@ -7,6 +7,7 @@ import { AUDIT_ITEM_TYPES } from '@satisfactories/model';
 import type { FactoryLine } from '@satisfactories/snapshot-store';
 import { useActions, useStore } from '../state/store';
 import { useLineDecisions } from '../decisions/useLineDecisions';
+import { useFactoryShapes } from '../decisions/useFactoryShapes';
 import { ConfirmLineModal, smallBtn } from '../fromSave/LinesSection';
 import { confirmPayload } from '../fromSave/lineState';
 import { machineDisplayName, recipeDisplayName } from '../map/layers/machinesData';
@@ -55,13 +56,19 @@ function facts(item: AuditItem): string {
 function useAuditDeps(worldId: string, onConfirm: (item: AuditItem) => void): AuditActionDeps {
   const a = useActions();
   const { up } = useStore();
+  const shapes = useFactoryShapes(worldId);
   return {
     confirmLine: onConfirm,
     assignMachinesToLine: a.assignMachinesToLine,
     splitLine: a.splitLine,
     mergeLines: a.mergeLines,
     archiveLine: a.archiveLine,
-    clearMachineOverrides: a.clearMachineOverrides,
+    // Only the overrides that still exist: one cleared elsewhere has nothing left to clear.
+    clearMachineOverrides: (fid, keys) => {
+      const s = shapes.byId[fid];
+      const have = keys.filter((k) => s && (s.include.includes(k) || s.exclude.includes(k)));
+      return have.length ? a.clearMachineOverrides(fid, have) : Promise.resolve(true);
+    },
     setStorageRole: a.setStorageRole,
     confirmLink: a.confirmLink,
     rejectLink: a.rejectLink,
@@ -104,7 +111,6 @@ export function AuditCard({
       data-fingerprint={item.fingerprint}
       style={{ border: `1px solid ${shown ? '#F5882E' : '#20242D'}`, borderRadius: 8, padding: '7px 9px', background: '#0F1116', display: 'flex', flexDirection: 'column', gap: 4 }}
     >
-      <div style={{ fontSize: 9.5, letterSpacing: '.05em', textTransform: 'uppercase', color: '#F5D25B' }}>{AUDIT_TYPE_LABEL[item.type]}</div>
       <div style={{ fontSize: 12, color: '#E7E9ED', lineHeight: 1.35 }}>{item.message}</div>
       {f && <div style={muted}>{f}</div>}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 2 }}>

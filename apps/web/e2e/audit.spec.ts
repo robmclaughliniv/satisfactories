@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 // Phase 3 track 1c: the audit tray, overview and the import modal's "What changed" step, against
 // the mock ReconcileResult / FactoryChangeSummary fixtures (`?mockAudit=1`, local hosts only).
@@ -74,6 +74,20 @@ async function setUp(page: Page) {
   return { canvas, section };
 }
 
+/** Acts on every card in `scope` (Dismiss where offered, else the first action) until none is left. */
+async function clearCards(page: Page, scope: Locator) {
+  for (let guard = 0; guard < 40; guard++) {
+    const cards = scope.getByTestId('audit-card');
+    if ((await cards.count()) === 0) return;
+    const c = cards.first();
+    const fp = (await c.getAttribute('data-fingerprint'))!;
+    const dismiss = c.locator('[data-action="dismiss"]');
+    await ((await dismiss.count()) ? dismiss : c.getByTestId('audit-action').first()).click();
+    await expect(page.locator(`[data-fingerprint="${fp}"]`)).toHaveCount(0);
+  }
+  throw new Error('cards kept coming');
+}
+
 const card = (page: Page, type: string) => page.getByTestId('audit-tray').locator(`[data-testid="audit-card"][data-type="${type}"]`).first();
 
 test('audit tray and overview: one-tap actions per type, dismissals survive a reload', async ({ page }) => {
@@ -87,7 +101,8 @@ test('audit tray and overview: one-tap actions per type, dismissals survive a re
   }
   const trayCount = Number(await tray.getAttribute('data-count'));
   await expect(page.getByTestId('audit-badge')).toHaveAttribute('data-count', String(trayCount + 2));
-  await page.screenshot({ path: test.info().outputPath('audit-tray.png') });
+  await tray.scrollIntoViewIfNeeded();
+  await tray.screenshot({ path: test.info().outputPath('audit-tray.png') });
 
   // Show on map highlights the split line's machines (4 smelters).
   await card(page, 'line_split').getByTestId('audit-show').click();
@@ -144,24 +159,22 @@ test('audit tray and overview: one-tap actions per type, dismissals survive a re
   await expect(page.getByTestId('map-canvas')).not.toHaveAttribute('data-focus-token', '');
   await page.keyboard.press('Escape');
 
-  // Clear the rest from the overview: the empty state.
+  // Clear the rest, outside groups from the overview and the factory's from its tray: the empty state.
   await page.getByTestId('audit-badge').click();
-  for (let guard = 0; guard < 40; guard++) {
-    const cards = overview.getByTestId('audit-card');
-    if ((await cards.count()) === 0) break;
-    const c = cards.first();
-    const fp = (await c.getAttribute('data-fingerprint'))!;
-    const dismiss = c.locator('[data-action="dismiss"]');
-    await ((await dismiss.count()) ? dismiss : c.getByTestId('audit-action').first()).click();
-    await expect(page.locator(`[data-fingerprint="${fp}"]`)).toHaveCount(0);
-  }
-  await expect(overview.getByTestId('audit-empty')).toHaveText('All clear. Nothing to review.');
+  await clearCards(page, overview.getByTestId('audit-outside'));
+  await overview.getByTestId('audit-overview-close').click();
+  await page.locator('[data-map-pin]').first().click();
+  await clearCards(page, page.getByTestId('audit-tray'));
+  await expect(page.getByTestId('audit-tray').getByTestId('audit-empty')).toHaveText('All clear. Nothing to review.');
   await expect(page.getByTestId('audit-badge')).toHaveAttribute('data-count', '0');
+  await page.getByTestId('audit-badge').click();
+  await expect(overview.getByTestId('audit-empty')).toHaveText('All clear. Nothing to review.');
 });
 
 test('re-import shows what changed per factory, then opens the review', async ({ page }) => {
   test.setTimeout(240_000);
   await setUp(page);
+  await page.getByTitle('Worlds', { exact: true }).click();
   await importSave(page, 2);
   const step = page.getByTestId('import-what-changed');
   await expect(step).toHaveAttribute('data-changed', '1');

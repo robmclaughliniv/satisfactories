@@ -120,7 +120,7 @@ describe('audit actions', () => {
     expect(await run('line_split')).toBe('done');
     expect(d.calls.at(-1)).toBe('split ["L1",["a","b"],["c","d"]]');
     expect(await run('lines_merged')).toBe('done');
-    expect(d.calls.at(-1)).toBe('merge [["L1","L2"]]');
+    expect(d.calls.at(-1)).toBe('merge [["L1","L2"],["a","b","c","d","e","f"]]');
     expect(await run('line_empty')).toBe('done');
     expect(d.calls.at(-1)).toBe('archive ["L2"]');
     expect(await run('line_unmatched')).toBe('opened');
