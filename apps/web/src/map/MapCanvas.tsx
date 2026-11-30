@@ -9,7 +9,7 @@ import {
   type LayerSpecification,
   type StyleSpecification,
 } from 'maplibre-gl';
-import { imageCornersMercatorUnit, type PercentPoint } from '@satisfactories/geo';
+import { imageCornersMercatorUnit, worldToMercatorUnit, type PercentPoint } from '@satisfactories/geo';
 import { initials } from '../data/gameData';
 import type { Factory } from '../types';
 import { MONO, SG } from '../components/bits';
@@ -143,6 +143,8 @@ export interface MapCanvasProps {
   onMachineShiftClick?: ((key: string) => void) | null;
   /** Phase 3: arrows between the selected factory's confirmed lines. */
   lineLinks?: readonly LineLinkArrow[] | null;
+  /** Phase 3 track 1c: center here (game cm) whenever `token` changes ("Show on map", "Draw a factory here"). */
+  focusCenter?: { x: number; y: number; token: number } | null;
 }
 
 function pt(e: MouseEvent | TouchEvent) {
@@ -484,6 +486,7 @@ export default function MapCanvas(props: MapCanvasProps) {
     popupExtras = null,
     onMachineShiftClick = null,
     lineLinks = null,
+    focusCenter = null,
   } = props;
   const toolActive = shapeTool.kind !== 'idle';
   const toolActiveRef = useRef(toolActive);
@@ -674,6 +677,13 @@ export default function MapCanvas(props: MapCanvasProps) {
     src?.setData(fc as never);
     if (containerRef.current) containerRef.current.dataset.lineLinks = String(fc.features.filter((f) => f.properties.part === 'shaft').length);
   }, [map, styleReady, lineLinks]);
+  useEffect(() => {
+    if (!map || !focusCenter) return;
+    const rel = clampRel(Math.max(relRef.current, 4));
+    map.easeTo({ center: toLngLat(worldToMercatorUnit(cal, focusCenter)), zoom: relToZoom(rel, zFitRef.current), duration: ZOOM_ANIM_MS, easing: easeOutCubic });
+    if (containerRef.current) containerRef.current.dataset.focusToken = String(focusCenter.token);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, focusCenter?.token]);
   useEffect(() => {
     machineLayerRef.current?.setInteractive(!toolActive);
   }, [toolActive, machineLayerKey, map]);

@@ -1,6 +1,7 @@
 import { RECIPES } from '../data/gameData';
 import { useStore } from '../state/store';
 import { SG } from './bits';
+import { AuditBadge } from '../audit/AuditBadge';
 
 const screenTitle: Record<string, string> = {
   map: 'Map',
@@ -51,6 +52,7 @@ export function Header() {
         <span style={{ fontFamily: SG, fontWeight: 600, fontSize: 13, color: world ? '#E7E9ED' : '#7B828D' }}>{world ? world.name : 'No world'}</span>
         <span style={{ color: '#6B7280', fontSize: 10 }}>▾</span>
       </button>
+      {world && <AuditBadge worldId={world.id} factories={world.factories} />}
       {st.worldMenuOpen && (
         <div
           style={{

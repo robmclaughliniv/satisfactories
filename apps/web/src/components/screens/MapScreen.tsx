@@ -23,6 +23,7 @@ import { shapeProblem, type ShapeTool } from '../../map/shapes';
 import type { MachineEmphasis, PopupExtras } from '../../map/layers/machines';
 import type { LineLinkArrow } from '../../map/lineLinks';
 import { useFactoryLineState } from '../../fromSave/useLineState';
+import { clearAuditMap, getAuditUi, useAuditUi } from '../../audit/uiState';
 import { lineIdOfHighlight, toggleSplitPart, type FactoryLineState, type SplitDraft } from '../../fromSave/lineState';
 import type { FactoryLines, WorldPointCm } from '@satisfactories/snapshot-store';
 
@@ -96,6 +97,9 @@ function useDebouncedMapFocus() {
 const MapCanvas = lazy(() => import('../../map/MapCanvas'));
 // Phase 2.2: the factory's "From save" section (pulls the reference data for display names).
 const FromSavePanel = lazy(() => import('../../fromSave/FromSavePanel'));
+const FactoryAuditTray = lazy(() => import('../../audit/AuditPanels').then((m) => ({ default: m.FactoryAuditTray })));
+/** The audit draw request a map screen already started drawing for (survives a remount). */
+let drawnForToken = 0;
 
 /** The shape tool, with what a finished outline is for. */
 type ToolState =
@@ -291,6 +295,15 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
   const { lines: lockedLines, error: linesError } = useFactoryLines(snapshot, lockedMemberKeys);
   const [lineHighlight, setLineHighlight] = useState<string | null>(null);
   useEffect(() => setLineHighlight(null), [lockedPinId]);
+  // Phase 3 track 1c: "Show on map" / "Draw a factory here" from an audit card.
+  const auditUi = useAuditUi();
+  const auditReq = auditUi.mapRequest && auditUi.mapRequest.worldId === world.id ? auditUi.mapRequest : null;
+  const auditKeys = auditReq && !auditReq.draw && auditReq.keys.length && !lineHighlight ? auditReq.keys : null;
+  useEffect(() => {
+    // selecting another factory (or none) lets go of a card's highlight
+    if (auditReq && !auditReq.draw && auditReq.factoryId !== lockedPinId) clearAuditMap();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lockedPinId]);
   // Phase 3 track 1b: confirmed lines, the split being set up, and arrows between lines.
   const lockedLineState = useFactoryLineState(world.id, lockedFactory ? lockedFactory.id : null, lockedView, lockedLines);
   const [split, setSplit] = useState<SplitDraft | null>(null);
@@ -328,6 +341,13 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
     setFinishProblem(null);
     setTool({ ...next, token: ++toolTokens });
   }, []);
+  useEffect(() => {
+    if (auditReq?.draw && drawnForToken !== auditReq.token) {
+      drawnForToken = auditReq.token;
+      startTool({ kind: 'draw', intent: { kind: 'new' } });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auditReq?.token]);
   const stopTool = useCallback(() => {
     setTool({ kind: 'idle' });
     setDraft(null);
@@ -382,13 +402,16 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
 
   // The selected factory's members bright, the rest dimmed; the floor filter dims the other floors.
   const machineEmphasis: MachineEmphasis | null = useMemo(() => {
-    if (tool.kind !== 'idle' || !lockedView) return null;
+    if (tool.kind !== 'idle') return null;
+    // An audit card's machines, inside a factory or not.
+    if (auditKeys && !splitView) return { members: new Set(auditKeys), offFloor: new Set<string>() };
+    if (!lockedView) return null;
     // A split shows its line, part B ringed blue; a highlighted line narrows the bright set to it.
     const members = new Set(splitView ? splitView.current : highlightedKeys ?? lockedView.membership.members);
     const offFloor = new Set<string>();
     if (floorFilter !== null) for (const k of members) if (lockedView.floors.floorByKey[k] !== floorFilter) offFloor.add(k);
     return { members, offFloor, partB: splitView && split ? new Set(split.b) : undefined };
-  }, [tool.kind, lockedView, floorFilter, highlightedKeys, splitView, split]);
+  }, [tool.kind, lockedView, floorFilter, highlightedKeys, splitView, split, auditKeys]);
 
   // The factory's own members (not narrowed by a highlight), for the popup's buttons.
   const lockedMembers = useMemo(() => (lockedView ? new Set(lockedView.membership.members) : null), [lockedView]);
@@ -420,6 +443,7 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
       if (e.key === 'Escape') {
         if (toolRef.current.kind !== 'idle') stopTool();
         else if (splitRef.current) setSplit(null);
+        else if (getAuditUi().mapRequest) clearAuditMap();
         else clearLock();
       }
     };
@@ -655,6 +679,7 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
                     popupExtras={popupExtras}
                     onMachineShiftClick={onMachineShiftClick}
                     lineLinks={lineArrows}
+                    focusCenter={auditReq?.center ? { ...auditReq.center, token: auditReq.token } : null}
                   />
                 </Suspense>
               )}
@@ -889,6 +914,14 @@ function MapSidebar({
           </div>
         </div>
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '12px 14px' }}>
+          <Suspense fallback={null}>
+            <FactoryAuditTray
+              worldId={world.id}
+              factoryId={f.id}
+              factories={facs}
+              suggestions={fromSave && fromSave.factoryId === f.id ? fromSave.lines?.lines ?? null : null}
+            />
+          </Suspense>
           {fromSave && fromSave.factoryId === f.id && (
             <div style={{ border: '1px solid #1C2130', background: '#0D0F14', borderRadius: 9, padding: '10px 11px', marginBottom: 16 }}>
               <SectionLabel color="#F5D25B" mb={8}>
