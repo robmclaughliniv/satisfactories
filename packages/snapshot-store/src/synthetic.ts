@@ -9,6 +9,7 @@ import {
   type UnknownObjectRow,
 } from '@satisfactories/model';
 import type { BBox, BuildableCategory, SnapshotInput, SnapshotTables } from './types';
+import { appendFactoryDistricts, type FactoryDistrictOptions } from './syntheticFactories';
 
 export type SyntheticSize = {
   buildables: number;
@@ -97,6 +98,8 @@ export type SyntheticOptions = {
   seed?: number;
   /** Bump to produce a new snapshot id for "write again". */
   generation?: number;
+  /** Phase 3: wired factory districts appended after the random rows (see syntheticFactories.ts). */
+  factories?: Omit<FactoryDistrictOptions, 'origin' | 'spacing'> & Partial<Pick<FactoryDistrictOptions, 'origin' | 'spacing'>>;
 };
 
 /**
@@ -230,15 +233,18 @@ export function generateSyntheticSnapshot(opts: SyntheticOptions): SyntheticSnap
     partial_count: buildables.filter((b) => b.partial).length,
   };
 
-  return {
-    snapshot,
-    tables: {
-      buildable: buildables,
-      component: components,
-      edge: edges,
-      foundation_tile: tiles,
-      resource_node: nodes,
-      unknown_object: unknown,
-    },
+  const tables: SnapshotTables = {
+    buildable: buildables,
+    component: components,
+    edge: edges,
+    foundation_tile: tiles,
+    resource_node: nodes,
+    unknown_object: unknown,
   };
+  if (opts.factories && opts.factories.count > 0) {
+    const withFactories = appendFactoryDistricts(tables, opts.factories);
+    snapshot.partial_count = withFactories.buildable!.filter((b) => b.partial).length;
+    return { snapshot, tables: withFactories };
+  }
+  return { snapshot, tables };
 }

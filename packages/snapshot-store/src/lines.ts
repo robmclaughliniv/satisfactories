@@ -8,23 +8,37 @@ import {
   findManifolds,
   lineRates,
   snapshotViewFromRows,
+  suggestLineLinks,
   suggestLines,
+  type Graph,
   type LineSuggestion,
+  type LinkSuggestion,
+  type ManifoldSet,
   type SnapshotView,
 } from '@satisfactories/rules';
-import type { FactoryLine, FactoryLines } from './types';
+import type { FactoryLine, FactoryLines, FactoryStorage } from './types';
 
 /** The snapshot tables the line rules read. */
 export const LINE_TABLES = ['buildable', 'component', 'edge'] as const;
 
-export type DerivedLines = { view: SnapshotView; lines: readonly LineSuggestion[] };
+export type DerivedLines = {
+  view: SnapshotView;
+  graph: Graph;
+  manifolds: ManifoldSet;
+  lines: readonly LineSuggestion[];
+  links: readonly LinkSuggestion[];
+  /** Buildable key → graph node id. */
+  nodeOfKey: ReadonlyMap<string, number>;
+};
 
 /** Graph → manifolds → line suggestions over the whole snapshot (the 2.3 rules, unchanged). */
 export function deriveLines(tables: SnapshotTables, reference: ReferenceDataset): DerivedLines {
   const view = snapshotViewFromRows(tables);
   const graph = buildGraph(view, { reference });
   const manifolds = findManifolds(graph);
-  return { view, lines: suggestLines(graph, manifolds, reference) };
+  const lines = suggestLines(graph, manifolds, reference);
+  const nodeOfKey = new Map([...graph.nodes.values()].map((n) => [n.key, n.id]));
+  return { view, graph, manifolds, lines, links: suggestLineLinks(lines, manifolds, reference, view), nodeOfKey };
 }
 
 const byBigFirst = (a: FactoryLine, b: FactoryLine) =>
@@ -57,10 +71,49 @@ export function factoryLinesFrom(
     const b = d.view.byKey.get(k);
     if (b && b.category === 'production' && !b.recipe_short) idle++;
   }
-  return { lines: lines.sort(byBigFirst), unwired: unwired.sort(byBigFirst), idle };
+  // links with both ends on a line here; storage members on a line's belts or pipes
+  const here = new Set(lines.map((l) => l.fingerprint));
+  const links = d.links
+    .filter((k) => here.has(k.from_line) && here.has(k.to_line))
+    .map((k) => ({
+      fingerprint: k.fingerprint,
+      from_line: k.from_line,
+      to_line: k.to_line,
+      item_short: k.item_short,
+      medium: k.medium,
+      source_rate: k.source_rate,
+      demand_rate: k.demand_rate,
+    }));
+  const outputsOf = new Map<string, string[]>();
+  const inputsOf = new Map<string, string[]>();
+  for (const s of d.lines) {
+    if (!here.has(s.fingerprint)) continue;
+    for (const m of s.output_manifolds) (outputsOf.get(m) ?? outputsOf.set(m, []).get(m)!).push(s.fingerprint);
+    for (const m of s.input_manifolds) (inputsOf.get(m) ?? inputsOf.set(m, []).get(m)!).push(s.fingerprint);
+  }
+  const storage: FactoryStorage[] = [];
+  for (const k of [...members].sort()) {
+    const b = d.view.byKey.get(k);
+    if (!b || b.category !== 'storage') continue;
+    const nodeId = d.nodeOfKey.get(k);
+    const ports = nodeId === undefined ? undefined : d.manifolds.endpointPorts.get(nodeId);
+    if (!ports) continue;
+    const from = [...new Set([...ports.inputs, ...ports.unknown].flatMap((m) => outputsOf.get(m) ?? []))].sort();
+    const to = [...new Set([...ports.outputs, ...ports.unknown].flatMap((m) => inputsOf.get(m) ?? []))].sort();
+    if (from.length === 0 && to.length === 0) continue;
+    storage.push({ key: k, class_short: b.class_short, center: { x: b.x as number, y: b.y as number }, from_lines: from, to_lines: to });
+  }
+  return { lines: lines.sort(byBigFirst), unwired: unwired.sort(byBigFirst), idle, links, storage };
 
   function cut(s: LineSuggestion, inside: string[], outside: number, flags: LineSuggestion['flags'], fingerprint: string): FactoryLine {
     const r = lineRates({ member_keys: inside }, d.view, reference);
+    let cx = 0;
+    let cy = 0;
+    for (const k of inside) {
+      const b = d.view.byKey.get(k)!;
+      cx += b.x as number;
+      cy += b.y as number;
+    }
     return {
       fingerprint,
       recipe_short: s.recipe_short,
@@ -71,6 +124,9 @@ export function factoryLinesFrom(
       flags: [...flags],
       products: r.products,
       powerMW: r.powerMW,
+      input_manifolds: [...s.input_manifolds],
+      output_manifolds: [...s.output_manifolds],
+      center: { x: cx / inside.length, y: cy / inside.length },
     };
   }
 }

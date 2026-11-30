@@ -21,6 +21,9 @@ import { useFactoryLines, useFactorySave, useLivePreview, useResolved, useUnassi
 import { ShapeToolbar, type ShapeIntent } from '../../fromSave/ShapeToolbar';
 import { shapeProblem, type ShapeTool } from '../../map/shapes';
 import type { MachineEmphasis, PopupExtras } from '../../map/layers/machines';
+import type { LineLinkArrow } from '../../map/lineLinks';
+import { useFactoryLineState } from '../../fromSave/useLineState';
+import { lineIdOfHighlight, toggleSplitPart, type FactoryLineState, type SplitDraft } from '../../fromSave/lineState';
 import type { FactoryLines, WorldPointCm } from '@satisfactories/snapshot-store';
 
 function chipStyle(active: boolean): CSSProperties {
@@ -141,6 +144,58 @@ function membershipButtons(
   return root;
 }
 
+/** Phase 3: popup buttons for the selected factory's lines (add / remove, or the split's A / B). */
+function lineButtons(
+  p: { key: string; recipe_short: string | null },
+  state: FactoryLineState,
+  factoryMembers: ReadonlySet<string>,
+  split: SplitDraft | null,
+  act: {
+    assign: (lineId: string, k: string) => void;
+    remove: (lineId: string, k: string) => void;
+    setSplit: (d: SplitDraft) => void;
+  },
+  close: () => void,
+): HTMLElement | null {
+  const root = document.createElement('div');
+  root.className = 'machine-popup-actions';
+  root.dataset.testid = 'machine-popup-lines';
+  const button = (label: string, testid: string, fn: () => void, keepOpen = false) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.dataset.testid = testid;
+    b.addEventListener('click', () => {
+      fn();
+      if (!keepOpen) close();
+    });
+    root.append(b);
+    return b;
+  };
+  const splitLine = split ? state.confirmed.find((v) => v.line.id === split.lineId) : undefined;
+  if (split && splitLine && splitLine.current.includes(p.key)) {
+    const inB = split.b.includes(p.key);
+    const note = document.createElement('span');
+    note.textContent = `Split ${splitLine.line.name}: part ${inB ? 'B' : 'A'}`;
+    root.append(note);
+    button(inB ? 'Put in part A' : 'Put in part B', inB ? 'popup-split-a' : 'popup-split-b', () => act.setSplit(toggleSplitPart(split, p.key, !inB)));
+    return root;
+  }
+  const holder = state.confirmed.find((v) => v.current.includes(p.key));
+  if (holder) {
+    button(`Remove from ${holder.line.name}`, 'popup-line-remove', () => act.remove(holder.line.id, p.key));
+    return root;
+  }
+  if (!factoryMembers.has(p.key)) return null;
+  const candidates = state.confirmed.filter((v) => v.line.recipe_short === p.recipe_short);
+  if (candidates.length === 0) return null;
+  const open = button('Add to line…', 'popup-line-add', () => {
+    open.remove();
+    for (const v of candidates) button(v.line.name, 'popup-line-add-option', () => act.assign(v.line.id, p.key)).dataset.lineId = v.line.id;
+  }, true);
+  return root;
+}
+
 function MapCanvasFallback() {
   return (
     <div
@@ -236,10 +291,37 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
   const { lines: lockedLines, error: linesError } = useFactoryLines(snapshot, lockedMemberKeys);
   const [lineHighlight, setLineHighlight] = useState<string | null>(null);
   useEffect(() => setLineHighlight(null), [lockedPinId]);
-  const highlightedLine = useMemo(() => {
-    if (!lineHighlight || !lockedLines) return null;
-    return [...lockedLines.lines, ...lockedLines.unwired].find((l) => l.fingerprint === lineHighlight) ?? null;
-  }, [lineHighlight, lockedLines]);
+  // Phase 3 track 1b: confirmed lines, the split being set up, and arrows between lines.
+  const lockedLineState = useFactoryLineState(world.id, lockedFactory ? lockedFactory.id : null, lockedView, lockedLines);
+  const [split, setSplit] = useState<SplitDraft | null>(null);
+  const splitRef = useRef(split);
+  splitRef.current = split;
+  useEffect(() => setSplit(null), [lockedPinId]);
+  const splitView = split && lockedLineState ? lockedLineState.confirmed.find((v) => v.line.id === split.lineId) ?? null : null;
+  useEffect(() => {
+    if (split && lockedLineState && !splitView) setSplit(null);
+  }, [split, lockedLineState, splitView]);
+  /** The machines the highlighted suggestion or confirmed line holds, or null. */
+  const highlightedKeys = useMemo(() => {
+    if (!lineHighlight) return null;
+    const lid = lineIdOfHighlight(lineHighlight);
+    if (lid) return lockedLineState?.confirmed.find((v) => v.line.id === lid)?.current ?? null;
+    if (!lockedLines) return null;
+    return [...lockedLines.lines, ...lockedLines.unwired].find((l) => l.fingerprint === lineHighlight)?.member_keys ?? null;
+  }, [lineHighlight, lockedLines, lockedLineState]);
+  const lineArrows: LineLinkArrow[] | null = useMemo(() => {
+    if (!lockedLineState) return null;
+    const out: LineLinkArrow[] = [];
+    for (const k of lockedLineState.links) {
+      if (k.status === 'rejected' || !k.from.center || !k.to.center) continue;
+      out.push({ key: k.key, from: k.from.center, to: k.to.center, status: k.status, medium: k.medium });
+    }
+    return out;
+  }, [lockedLineState]);
+  const onMachineShiftClick = useMemo(
+    () => (split && splitView ? (key: string) => splitView.current.includes(key) && setSplit((d) => (d ? toggleSplitPart(d, key) : d)) : null),
+    [split, splitView],
+  );
 
   const startTool = useCallback((next: { kind: 'draw'; intent: ShapeIntent } | { kind: 'edit'; intent: ShapeIntent; polygon: WorldPointCm[] }) => {
     setDraft(next.kind === 'edit' ? next.polygon : null);
@@ -301,14 +383,15 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
   // The selected factory's members bright, the rest dimmed; the floor filter dims the other floors.
   const machineEmphasis: MachineEmphasis | null = useMemo(() => {
     if (tool.kind !== 'idle' || !lockedView) return null;
-    // A highlighted line suggestion narrows the bright set to its machines.
-    const members = new Set(highlightedLine ? highlightedLine.member_keys : lockedView.membership.members);
+    // A split shows its line, part B ringed blue; a highlighted line narrows the bright set to it.
+    const members = new Set(splitView ? splitView.current : highlightedKeys ?? lockedView.membership.members);
     const offFloor = new Set<string>();
     if (floorFilter !== null) for (const k of members) if (lockedView.floors.floorByKey[k] !== floorFilter) offFloor.add(k);
-    return { members, offFloor };
-  }, [tool.kind, lockedView, floorFilter, highlightedLine]);
+    return { members, offFloor, partB: splitView && split ? new Set(split.b) : undefined };
+  }, [tool.kind, lockedView, floorFilter, highlightedKeys, splitView, split]);
 
-  const lockedMembers = machineEmphasis?.members ?? null;
+  // The factory's own members (not narrowed by a highlight), for the popup's buttons.
+  const lockedMembers = useMemo(() => (lockedView ? new Set(lockedView.membership.members) : null), [lockedView]);
   const popupExtras: PopupExtras | null = useMemo(() => {
     if (!lockedFactory) return null;
     const fac = { id: lockedFactory.id, name: lockedFactory.name };
@@ -317,13 +400,26 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
       exclude: (k: string) => void actions.excludeMachine(fac.id, k),
       clear: (k: string) => void actions.clearMachineOverride(fac.id, k),
     };
-    return (p, close) => membershipButtons(p.key, fac, shapes, lockedMembers, act, close);
-  }, [lockedFactory, shapes, lockedMembers, actions]);
+    const lineAct = {
+      assign: (lineId: string, k: string) => void actions.assignMachineToLine(lineId, k),
+      remove: (lineId: string, k: string) => void actions.removeMachineFromLine(lineId, k),
+      setSplit,
+    };
+    return (p, close) => {
+      const root = membershipButtons(p.key, fac, shapes, lockedMembers, act, close);
+      const lines = lockedLineState && lockedMembers ? lineButtons(p, lockedLineState, lockedMembers, split, lineAct, close) : null;
+      if (!lines) return root;
+      const wrap = document.createElement('div');
+      wrap.append(lines, root);
+      return wrap;
+    };
+  }, [lockedFactory, shapes, lockedMembers, actions, lockedLineState, split]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (toolRef.current.kind !== 'idle') stopTool();
+        else if (splitRef.current) setSplit(null);
         else clearLock();
       }
     };
@@ -557,6 +653,8 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
                     machineEmphasis={machineEmphasis}
                     unassignedKeys={unassignedKeys}
                     popupExtras={popupExtras}
+                    onMachineShiftClick={onMachineShiftClick}
+                    lineLinks={lineArrows}
                   />
                 </Suspense>
               )}
@@ -602,8 +700,11 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
                       onFloorFilter: setFloorFilter,
                       lines: lockedLines,
                       linesError,
-                      selectedLine: highlightedLine ? highlightedLine.fingerprint : null,
+                      selectedLine: highlightedKeys ? lineHighlight : null,
                       onSelectLine: setLineHighlight,
+                      lineState: lockedLineState,
+                      split,
+                      onSplit: setSplit,
                     }
                   : null
               }
@@ -720,6 +821,9 @@ type SidebarFromSave = {
   linesError: string | null;
   selectedLine: string | null;
   onSelectLine: (fingerprint: string | null) => void;
+  lineState: FactoryLineState | null;
+  split: SplitDraft | null;
+  onSplit: (d: SplitDraft | null) => void;
 };
 
 function MapSidebar({
@@ -732,8 +836,9 @@ function MapSidebar({
   fromSave?: SidebarFromSave | null;
 }) {
   const { st, up, openFactory } = useStore();
+  const sidebarActions = useActions();
   const { openLocalInput, openRoute, removeLocalInput, removeRoute, reorderFlows, includeMachine, excludeMachine, clearMachineOverride, setFloorSettings } =
-    useActions();
+    sidebarActions;
   const world = useWorld();
   const facs = world.factories;
   const mfoc = st.mapLock ?? st.mapFocus;
@@ -804,6 +909,10 @@ function MapSidebar({
                   linesError={fromSave.linesError}
                   selectedLine={fromSave.selectedLine}
                   onSelectLine={fromSave.onSelectLine}
+                  lineState={fromSave.lineState}
+                  lineActions={sidebarActions}
+                  split={fromSave.split}
+                  onSplit={fromSave.onSplit}
                   onSetFloorSettings={(s) => void setFloorSettings(f.id, s)}
                   onInclude={(k) => void includeMachine(f.id, k)}
                   onExclude={(k) => void excludeMachine(f.id, k)}

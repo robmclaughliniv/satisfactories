@@ -657,6 +657,65 @@ export function useActions() {
     movePin(fid, p.x, p.y);
   };
 
+  // ---- Phase 3 track 1b: confirmed lines, belt links, storage roles (decisions commands only) --
+  const confirmLine = (p: {
+    factory_id: string;
+    suggestion_fingerprint: string;
+    name: string;
+    section_label: string;
+    member_keys: string[];
+    signature: { recipe_short: string; input_endpoints: string[]; output_endpoints: string[] };
+  }) => shapeCommand((d, wid) => [d.envelope('confirmLine', wid, { id: freshId('ln'), notes: '', ...p })]);
+  const renameLine = (lineId: string, name: string) =>
+    shapeCommand((d, wid) => [d.envelope('renameLine', wid, { line_id: lineId, name })]);
+  const archiveLine = (lineId: string) => shapeCommand((d, wid) => [d.envelope('archiveLine', wid, { line_id: lineId })]);
+  const splitLine = (lineId: string, keysA: string[], keysB: string[]) =>
+    shapeCommand((d, wid) => [
+      d.envelope('splitLine', wid, { line_id: lineId, id_a: freshId('ln'), id_b: freshId('ln'), keys_a: keysA, keys_b: keysB }),
+    ]);
+  const mergeLines = (lineIds: string[]) => shapeCommand((d, wid) => [d.envelope('mergeLines', wid, { line_ids: lineIds })]);
+  const assignMachineToLine = (lineId: string, key: string) =>
+    shapeCommand((d, wid) => [d.envelope('assignMachineToLine', wid, { id: freshId('lo'), machine_key: key, line_id: lineId })]);
+  const removeMachineFromLine = (lineId: string, key: string) =>
+    shapeCommand((d, wid) => [d.envelope('removeMachineFromLine', wid, { id: freshId('lo'), machine_key: key, line_id: lineId })]);
+  const confirmLink = (p: { suggestion_fingerprint: string; from_line: string; to_line: string; item_short: string; medium: 'belt' | 'pipe' }) =>
+    shapeCommand((d, wid) => [
+      d.envelope('confirmLink', wid, {
+        id: freshId('lk'),
+        suggestion_fingerprint: p.suggestion_fingerprint,
+        from: { kind: 'line', id: p.from_line },
+        to: { kind: 'line', id: p.to_line },
+        item_short: p.item_short,
+        medium: p.medium,
+        via_vehicle_key: null,
+        rate_override: null,
+      }),
+    ]);
+  /**
+   * Reject a suggested link. `rejectLink` only flips an existing row, so a suggestion that was never
+   * confirmed gets a row first (confirm then reject, in one batch) and stays rejected.
+   */
+  const rejectLink = (p: { link_id?: string | null; suggestion_fingerprint: string; from_line: string; to_line: string; item_short: string; medium: 'belt' | 'pipe' }) =>
+    shapeCommand((d, wid) => {
+      if (p.link_id) return [d.envelope('rejectLink', wid, { link_id: p.link_id })];
+      const id = freshId('lk');
+      return [
+        d.envelope('confirmLink', wid, {
+          id,
+          suggestion_fingerprint: p.suggestion_fingerprint,
+          from: { kind: 'line', id: p.from_line },
+          to: { kind: 'line', id: p.to_line },
+          item_short: p.item_short,
+          medium: p.medium,
+          via_vehicle_key: null,
+          rate_override: null,
+        }),
+        d.envelope('rejectLink', wid, { link_id: id }),
+      ];
+    });
+  const setStorageRole = (key: string, role: 'pass_through' | 'endpoint') =>
+    shapeCommand((d, wid) => [d.envelope('setStorageRole', wid, { id: freshId('sr'), machine_key: key, role })]);
+
   const openRoute = (editingId?: string, opts?: { readOnly?: boolean }) => {
     if (!world) return;
     if (editingId) {
@@ -1261,6 +1320,16 @@ export function useActions() {
     clearMachineOverride,
     setFloorSettings,
     movePinToShapeCenter,
+    confirmLine,
+    renameLine,
+    archiveLine,
+    splitLine,
+    mergeLines,
+    assignMachineToLine,
+    removeMachineFromLine,
+    confirmLink,
+    rejectLink,
+    setStorageRole,
     openRoute,
     addFlowLeg,
     saveRoute,

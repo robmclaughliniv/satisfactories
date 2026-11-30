@@ -208,6 +208,33 @@ export type FactoryLine = {
   /** Items per minute out of the members here, by item class. */
   products: Record<string, number>;
   powerMW: number;
+  /** Phase 3 (track 1b): the suggestion's manifolds (`confirmLine`'s signature). */
+  input_manifolds: string[];
+  output_manifolds: string[];
+  /** Phase 3: centroid of the members here, game cm (map arrows between lines). */
+  center: { x: number; y: number };
+};
+
+/** Phase 3 (track 1b): a belt or pipe link between two of a factory's line suggestions (`rules.suggestLineLinks`). */
+export type FactoryLineLink = {
+  fingerprint: string;
+  /** Suggestion fingerprints (`FactoryLine.fingerprint`). */
+  from_line: string;
+  to_line: string;
+  item_short: string;
+  medium: 'belt' | 'pipe' | 'mixed';
+  source_rate: number;
+  demand_rate: number;
+};
+
+/** Phase 3 (track 1b): a storage member on a belt or pipe between line suggestions. */
+export type FactoryStorage = {
+  key: string;
+  class_short: string;
+  center: { x: number; y: number };
+  /** Suggestions whose output feeds it, and whose input it feeds (fingerprints, sorted). */
+  from_lines: string[];
+  to_lines: string[];
 };
 
 /** `factoryLines`. */
@@ -218,6 +245,10 @@ export type FactoryLines = {
   unwired: FactoryLine[];
   /** Production members with no recipe set (no suggestion). */
   idle: number;
+  /** Phase 3: links between two of `lines` (both ends here), by from, to, item. */
+  links: FactoryLineLink[];
+  /** Phase 3: storage members fed by one of `lines` or feeding one. */
+  storage: FactoryStorage[];
   /** Worker ms spent on the whole-save derive for this call (null when it was cached). */
   deriveMs: number | null;
   ms: number;
