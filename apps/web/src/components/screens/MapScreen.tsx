@@ -755,6 +755,7 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
               connMap={connMap}
               facById={facById}
               saveBalance={saveBalance}
+              saveShapes={shapes}
               fromSave={
                 lockedFactory && snapshot && (lockedShape?.polygon || lockedShape?.include.length || lockedShape?.exclude.length)
                   ? {
@@ -897,12 +898,15 @@ function MapSidebar({
   facById,
   fromSave,
   saveBalance,
+  saveShapes,
 }: {
   connMap: Record<string, Conn>;
   facById: Record<string, Factory>;
   fromSave?: SidebarFromSave | null;
   /** Roadmap 4.2: the linked save's configured nets; the world panel uses them when present. */
   saveBalance?: SaveBalance | null;
+  /** Factory shapes, so only a factory with save membership uses the save's figures. */
+  saveShapes?: SidebarFromSave['shapes'] | null;
 }) {
   const { st, up, openFactory } = useStore();
   const sidebarActions = useActions();
@@ -923,7 +927,11 @@ function MapSidebar({
     const effAgg = aggregateEffective(world, f);
     // Roadmap 4.2: a factory with a shape in a save-linked world shows the save's figures, as the
     // factory screen does (configured rates).
-    const saveGroup = saveBalance?.factories[f.id] ?? null;
+    // worldBalance has an (empty) entry for every factory, so gate on actual save membership:
+    // a planner-only factory keeps its planner figures.
+    const fShape = saveShapes?.byId[f.id];
+    const hasMembership = !!fShape && (!!fShape.polygon || fShape.include.length > 0 || fShape.exclude.length > 0);
+    const saveGroup = hasMembership ? (saveBalance?.factories[f.id] ?? null) : null;
     const built = !!saveGroup && saveGroup.machines > 0;
     const sm = statusMeta(built && f.status === 'planned' ? 'operational' : f.status);
     const produced = saveGroup
