@@ -16,7 +16,7 @@ const square = (cx: number, cy: number, r: number): WorldPointCm[] => [
   { x: cx - r, y: cy + r },
 ];
 
-const strip = <T extends { deriveMs: unknown; ms: unknown }>({ deriveMs: _d, ms: _m, ...rest }: T) => rest;
+const strip = <T extends { deriveMs: unknown; ms: unknown; names: unknown }>({ deriveMs: _d, ms: _m, names: _n, ...rest }: T) => rest;
 
 describe('worldBalance on a synthetic snapshot', () => {
   it('matches the rules over the same rows and derives once per snapshot', async () => {
@@ -68,6 +68,10 @@ describe('worldBalance on a real save', () => {
     const want = worldBalance({ view, reference: dataset, nodes: tables.resource_node, inventory: tables.inventory_item });
     expect(strip(got).world).toEqual(want.world);
     expect(got.world.byCategory.extractor).toBeGreaterThan(0);
+    for (const k of Object.keys(got.world.items)) expect(got.names[k]).toBeTruthy();
+    for (const src of got.world.sources) expect(got.names[src.id]).toBeTruthy();
+    if (got.names.Desc_LiquidOil_C) expect(got.names.Desc_LiquidOil_C).toBe('Oil');
+    if (got.names.Desc_Water_C) expect(got.names.Desc_Water_C).toBe('Water');
     expect(got.world.generationMW).toBeGreaterThan(0);
     expect(Object.keys(got.world.items).length).toBeGreaterThan(5);
     await ctx.annotate(

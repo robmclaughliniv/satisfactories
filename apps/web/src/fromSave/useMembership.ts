@@ -9,6 +9,7 @@ import type {
   FactoryLines,
   FactoryMembership,
   MembershipPreview,
+  SaveBalance,
   UnassignedMachines,
   WorldPointCm,
 } from '@satisfactories/snapshot-store';
@@ -159,4 +160,29 @@ export function useFactoryLines(handle: SnapshotHandle | null, members: readonly
     );
   }, [handle, members]);
   return { lines, error };
+}
+
+/**
+ * Roadmap 4.2: configured item nets for the whole save, each factory and the unowned machines.
+ * Null while loading or without a snapshot. Recomputed when the shapes change (the worker caches
+ * the save's derive, so later calls are cheap).
+ */
+export function useWorldBalance(handle: SnapshotHandle | null, shapes: WorldShapes, enabled = true): SaveBalance | null {
+  const [b, setB] = useState<SaveBalance | null>(null);
+  const seq = useRef(0);
+  useEffect(() => {
+    const n = ++seq.current;
+    if (!handle || !enabled) {
+      setB(null);
+      return;
+    }
+    handle.store.worldBalance(handle.snapshotId, shapes.inputs).then(
+      (r) => n === seq.current && setB(r),
+      (err) => {
+        console.warn('[balance] worldBalance failed', err);
+        if (n === seq.current) setB(null);
+      },
+    );
+  }, [handle, shapes, enabled]);
+  return b;
 }

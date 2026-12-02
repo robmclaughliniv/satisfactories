@@ -274,6 +274,11 @@ export type TimedDiff = import('@satisfactories/model').SnapshotDiff & { ms: num
  * the machines no factory owns (see `rules.worldBalance` for what is and isn't counted).
  */
 export type SaveBalance = WorldBalance & {
+  /**
+   * Item class → the planner's item name, for every item in `world.items`; and each source's
+   * recipe or building class → its display name.
+   */
+  names: Record<string, string>;
   /** The first call per snapshot derives the save's view (as `factoryLines`); null when cached. */
   deriveMs: number | null;
   ms: number;

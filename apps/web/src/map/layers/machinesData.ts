@@ -81,8 +81,17 @@ export function humanizeClass(cls: string): string {
   return s || cls;
 }
 
+/**
+ * Classes the reference data aliases to another building's entry, but which players see as a
+ * different machine. Without these, "By building" lists two rows with the same name (the HUB's
+ * built-in burner is a Biomass Burner in the reference data).
+ */
+const ALIAS_LABELS: Record<string, string> = {
+  Build_GeneratorIntegratedBiomass_C: 'Biomass Burner (HUB)',
+};
+
 export function machineDisplayName(classShort: string): string {
-  return getBuilding(classShort)?.displayName ?? humanizeClass(classShort);
+  return ALIAS_LABELS[classShort] ?? getBuilding(classShort)?.displayName ?? humanizeClass(classShort);
 }
 
 export function recipeDisplayName(recipeShort: string | null): string | null {

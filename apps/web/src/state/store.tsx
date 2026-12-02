@@ -205,6 +205,9 @@ interface StoreValue {
 
 const WORLD_SCREENS: Screen[] = ['map', 'factory', 'factories', 'rollup', 'snapshot'];
 
+/** The stock tagline of a new factory (the factory screen replaces it with save facts when linked). */
+export const NEW_FACTORY_TAGLINE = 'Newly placed factory.';
+
 const StoreCtx = createContext<StoreValue | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
@@ -551,14 +554,17 @@ export function useActions() {
     up({ factoryModal: { name: '', color: '#F5882E', status: 'planned', tagline: '', tier: 'Mid-sized Factory', tags: '', cover: '' } });
   };
 
-  /** Phase 2.2: "Draw new factory" finished an outline; name it next. */
-  const openCreateFactoryWithShape = (polygon: { x: number; y: number }[]) => {
+  /**
+   * Phase 2.2: "Draw new factory" finished an outline; name it next. Drawn over a linked save's
+   * machines, it starts as Operational: it's already built (Rob's feedback, Dec 1).
+   */
+  const openCreateFactoryWithShape = (polygon: { x: number; y: number }[], opts: { overSave?: boolean } = {}) => {
     up({
       factoryModal: {
-        shape: { polygon },
+        shape: { polygon, overSave: !!opts.overSave },
         name: '',
         color: '#F5882E',
-        status: 'planned',
+        status: opts.overSave ? 'operational' : 'planned',
         tagline: '',
         tier: 'Mid-sized Factory',
         tags: '',
@@ -609,7 +615,8 @@ export function useActions() {
       w.factories.push({
         ...metadata,
         id,
-        tagline: metadata.tagline || 'Newly placed factory.',
+        // A factory drawn over a save describes itself from its machines (factory screen).
+        tagline: metadata.tagline || (shape && m.shape?.overSave ? '' : NEW_FACTORY_TAGLINE),
         x: pin ? Math.round(pin.x * 100) / 100 : 45 + (Math.random() * 10 - 5),
         y: pin ? Math.round(pin.y * 100) / 100 : 45 + (Math.random() * 10 - 5),
         sections: [],

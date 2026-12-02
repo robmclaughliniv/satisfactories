@@ -1,5 +1,7 @@
 import { ProductionLineConnections } from '../ProductionLineConnections';
-import { FactoryFromSave } from '../../fromSave/FactoryFromSave';
+import { FactoryFromSave, FactorySaveLines, useFactoryFromSave, type FactorySaveData } from '../../fromSave/FactoryFromSave';
+import { SaveFactoryBalance } from '../../fromSave/SaveFactoryBalance';
+import type { SaveBalance } from '@satisfactories/snapshot-store';
 import { ResourceBalanceModal, efficiencyLabel } from '../modals/ResourceBalanceModal';
 import { LineEditor } from '../LineEditor';
 import { useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -12,7 +14,7 @@ import {
 import { buildMapConnections, isFactoryDirty } from '@satisfactories/model';
 import { allocationShipments } from '../../model/shipments';
 import { applyFlowOrder, buildFlows } from '../../state/flows';
-import { useActions, useStore, useWorld } from '../../state/store';
+import { NEW_FACTORY_TAGLINE, useActions, useStore, useWorld } from '../../state/store';
 import type { Factory, Row, Section, World } from '../../types';
 import { ExportStationTree, ImportStationTree } from '../ExportStationTree';
 import { AccordionSection, FlowList, FavStar, ItemSquare, MONO, ProducedRow, SG, SectionLabel } from '../bits';
@@ -22,10 +24,16 @@ export function FactoryScreen() {
   const { st, up, factory, openFactory } = useStore();
   const world = useWorld();
   const f = factory(st.selFactory);
+  const saveData = useFactoryFromSave(world?.id, f?.id);
   if (!f) return null;
 
   const agg = aggregate(f);
   const effAgg = useMemo(() => aggregateEffective(world, f), [world, f]);
+  // Roadmap 4.2: a factory with a shape (or overrides) in a save-linked world gets its balance,
+  // power and production lines from the save's machines.
+  const save: FactorySave | null = saveData.linked
+    ? { group: saveData.balance?.factories[f.id] ?? null, names: saveData.balance?.names ?? {} }
+    : null;
   return (
     <SplitLayout
       id="factory"
@@ -34,9 +42,9 @@ export function FactoryScreen() {
       left={{ defaultWidth: 280, minWidth: 200, maxWidth: 420 }}
       right={{ defaultWidth: 262, minWidth: 200, maxWidth: 420 }}
       panes={{
-        left: <IdentityPanel f={f} agg={agg} openFactory={openFactory} world={world} />,
-        main: <ProductionPanel f={f} agg={agg} effAgg={effAgg} />,
-        right: <RightPanel f={f} effAgg={effAgg} />,
+        left: <IdentityPanel f={f} agg={agg} openFactory={openFactory} world={world} save={save} saveData={saveData} />,
+        main: <ProductionPanel f={f} agg={agg} effAgg={effAgg} saveData={saveData} />,
+        right: <RightPanel f={f} effAgg={effAgg} save={save} />,
       }}
     />
   );
@@ -44,18 +52,33 @@ export function FactoryScreen() {
 
 // ===================== identity =====================
 
+/** A save-linked factory's balance (null while the save is read) and the worker's names. */
+type FactorySave = { group: SaveBalance['world'] | null; names: Record<string, string> };
+
 function IdentityPanel({
   f,
   agg,
   openFactory,
   world,
+  save,
+  saveData,
 }: {
   f: Factory;
   agg: ReturnType<typeof aggregate>;
   openFactory: (id: string) => void;
   world: World;
+  save: FactorySave | null;
+  saveData: FactorySaveData;
 }) {
-  const sm = statusMeta(f.status);
+  const built = !!save?.group && save.group.machines > 0;
+  // A factory with built machines in the save isn't "Planned", whatever the stored status says
+  // (factories drawn before this fix were created as Planned). Edit factory still sets it.
+  const sm = statusMeta(built && f.status === 'planned' ? 'operational' : f.status);
+  const tagline =
+    save?.group && (!f.tagline || f.tagline === NEW_FACTORY_TAGLINE)
+      ? `${save.group.machines} machines built in your save${save.group.generationMW > 0 ? `, generating ${fmt(save.group.generationMW)} MW` : ''}.`
+      : f.tagline;
+  const power = save?.group ? save.group.powerMW : agg.power;
   const linked: { name: string; color: string; dir: string; item: string; id: string }[] = [];
   const seen = new Set<string>();
   buildMapConnections(world, allocationShipments(world)).forEach(connection => connection.items.forEach(item => {
@@ -99,12 +122,14 @@ function IdentityPanel({
         </div>
       </div>
       <div style={{ padding: '15px 16px' }}>
-        <div style={{ fontSize: 12.5, color: '#9097A1', lineHeight: 1.5, marginBottom: 15 }}>{f.tagline}</div>
+        <div style={{ fontSize: 12.5, color: '#9097A1', lineHeight: 1.5, marginBottom: 15 }}>{tagline}</div>
 
         <div style={{ display: 'flex', gap: 8, marginBottom: 15 }}>
           <div style={{ flex: 1, background: '#13151A', border: '1px solid #20242D', borderRadius: 9, padding: '10px 11px' }}>
-            <div style={{ fontSize: 10, letterSpacing: '.05em', textTransform: 'uppercase', color: '#5E646E' }}>Power</div>
-            <div style={{ fontFamily: MONO, fontWeight: 600, fontSize: 16, color: '#F5A95B', marginTop: 3 }}>{fmt(agg.power)} MW</div>
+            <div style={{ fontSize: 10, letterSpacing: '.05em', textTransform: 'uppercase', color: '#5E646E' }} title={save?.group ? 'Configured draw of the machines in your save' : undefined}>
+              Power{save?.group ? ' · save' : ''}
+            </div>
+            <div style={{ fontFamily: MONO, fontWeight: 600, fontSize: 16, color: '#F5A95B', marginTop: 3 }}>{fmt(power)} MW</div>
           </div>
           <div style={{ flex: 1, background: '#13151A', border: '1px solid #20242D', borderRadius: 9, padding: '10px 11px' }}>
             <div style={{ fontSize: 10, letterSpacing: '.05em', textTransform: 'uppercase', color: '#5E646E' }}>Type</div>
@@ -138,6 +163,7 @@ function IdentityPanel({
           {linked.length === 0 && <div style={{ fontSize: 11.5, color: '#5E646E', fontStyle: 'italic' }}>No routes connected yet.</div>}
         </div>
         <FactoryFromSave
+          data={saveData}
           worldId={world.id}
           factoryId={f.id}
           factoryName={f.name}
@@ -163,7 +189,17 @@ function chipStyle(color: string, bg: string, border: string): CSSProperties {
   };
 }
 
-function ProductionPanel({ f, agg, effAgg }: { f: Factory; agg: ReturnType<typeof aggregate>; effAgg: ReturnType<typeof aggregateEffective> }) {
+function ProductionPanel({
+  f,
+  agg,
+  effAgg,
+  saveData,
+}: {
+  f: Factory;
+  agg: ReturnType<typeof aggregate>;
+  effAgg: ReturnType<typeof aggregateEffective>;
+  saveData: FactorySaveData;
+}) {
   const { st, up } = useStore();
   const world = useWorld();
   const { setRowCount, removeRow, addSection, renameSection, openRecipePicker, resetFactory, commitFactory, openLocalInput, toggleFactoryItemFavorite, removeSection } = useActions();
@@ -173,7 +209,8 @@ function ProductionPanel({ f, agg, effAgg }: { f: Factory; agg: ReturnType<typeo
   const production = useMemo(() => resourceProduction(f, lineFeeds), [f, lineFeeds]);
   const flows = useMemo(() => buildFlows(world, f), [world, f]);
   const [detailItem, setDetailItem] = useState<string | null>(null);
-  const [acc, setAcc] = useState({ favorites: true, balance: true, lines: true });
+  const [acc, setAcc] = useState({ favorites: true, balance: true, lines: true, saveLines: true });
+  const saveMachines = saveData.view?.membership.summary.total;
   const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
   const [editSectionName, setEditSectionName] = useState('');
   const editInputRef = useRef<HTMLInputElement>(null);
@@ -337,7 +374,9 @@ function ProductionPanel({ f, agg, effAgg }: { f: Factory; agg: ReturnType<typeo
         <div style={{ flex: 1 }}>
           <div style={{ fontFamily: SG, fontWeight: 600, fontSize: 15 }}>Production</div>
           <div style={{ fontSize: 11.5, color: '#6B7280', marginTop: 1 }}>
-            {agg.machines} machines across {f.sections.length} categories
+            {saveData.linked
+              ? `${saveMachines ?? '…'} machines in your save · ${agg.machines} planned`
+              : `${agg.machines} machines across ${f.sections.length} categories`}
           </div>
         </div>
         {dirty && (
@@ -408,9 +447,26 @@ function ProductionPanel({ f, agg, effAgg }: { f: Factory; agg: ReturnType<typeo
         </AccordionSection>
       )}
 
+      {saveData.linked && (
+        <AccordionSection
+          title="Production lines · from save"
+          count={saveMachines !== undefined ? `${saveMachines} machines` : undefined}
+          hint="Confirmed and suggested lines from your save's machines"
+          expanded={acc.saveLines}
+          onToggle={() => setAcc((s) => ({ ...s, saveLines: !s.saveLines }))}
+        >
+          <FactorySaveLines
+            data={saveData}
+            factoryId={f.id}
+            factoryName={f.name}
+            factoryNames={Object.fromEntries(world.factories.map((x) => [x.id, x.name]))}
+          />
+        </AccordionSection>
+      )}
+
       {!lineFeeds.converged && <p role="alert" style={{color:'#E98170'}}>Production has not stabilized. Review circular allocations and input supply.</p>}
       <AccordionSection
-        title="Production lines"
+        title={saveData.linked ? 'Planned lines' : 'Production lines'}
         count={`${agg.machines} machines · ${f.sections.length} categories`}
         expanded={acc.lines}
         onToggle={() => setAcc((s) => ({ ...s, lines: !s.lines }))}
@@ -684,7 +740,7 @@ function ProductionPanel({ f, agg, effAgg }: { f: Factory; agg: ReturnType<typeo
 
 // ===================== right panel: picker or balance =====================
 
-function RightPanel({ f, effAgg }: { f: Factory; effAgg: ReturnType<typeof aggregateEffective> }) {
+function RightPanel({ f, effAgg, save }: { f: Factory; effAgg: ReturnType<typeof aggregateEffective>; save: FactorySave | null }) {
   const { st, up, openFactory } = useStore();
   const world = useWorld();
   const {
@@ -849,6 +905,19 @@ function RightPanel({ f, effAgg }: { f: Factory; effAgg: ReturnType<typeof aggre
       <>
         <div style={{ fontFamily: SG, fontWeight: 600, fontSize: 14, marginBottom: 14 }}>Factory balance</div>
 
+        {save ? (
+          save.group ? (
+            <SaveFactoryBalance
+              group={save.group}
+              names={save.names}
+              favorites={f.favoriteItems ?? []}
+              onToggleFav={(item) => toggleFactoryItemFavorite(f.id, item)}
+            />
+          ) : (
+            <div style={{ fontSize: 11, color: '#5E646E', fontStyle: 'italic', marginBottom: 18 }}>Reading the save…</div>
+          )
+        ) : (
+        <>
         <SectionLabel color="#5BCB86" mb={8}>
           Produced here <span style={{ color: '#5E646E' }}>{produced.length}</span>
         </SectionLabel>
@@ -864,6 +933,13 @@ function RightPanel({ f, effAgg }: { f: Factory; effAgg: ReturnType<typeof aggre
           ))}
           {produced.length === 0 && <div style={{ fontSize: 11, color: '#5E646E', fontStyle: 'italic' }}>Nothing produced yet — add a recipe.</div>}
         </div>
+        </>
+        )}
+        {save && (
+          <div style={{ fontSize: 10, letterSpacing: '.06em', textTransform: 'uppercase', color: '#5E646E', margin: '4px 0 12px', borderTop: '1px solid #1C2027', paddingTop: 12 }}>
+            Planned routes
+          </div>
+        )}
 
         <SectionLabel color="#F5A95B" mb={8}>
           Imports <span style={{ color: '#5E646E' }}>{imports.length}</span>
