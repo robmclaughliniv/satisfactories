@@ -82,6 +82,7 @@ const ENGINE_METHODS = [
   'factoryFloors',
   'unassignedMachines',
   'factoryLines',
+  'worldBalance',
   'diffCurrentPrevious',
   'factoryChangeSummaries',
   'reconcile',

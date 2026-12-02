@@ -27,7 +27,9 @@ export function sortKeys(v: unknown): unknown {
 }
 const writeJson = (p: string, v: unknown) => writeFileSync(p, `${JSON.stringify(sortKeys(v), null, 2)}\n`);
 
-const extractors = readJson<{ extractors: string[] }>(path.join(pkg, 'sources/extra-extractors.json')).extractors;
+const extra = readJson<{ extractors: string[]; extraction?: Record<string, { perMin: number; purity: boolean }> }>(
+  path.join(pkg, 'sources/extra-extractors.json'),
+);
 
 const buildingAliases = readJson<{ aliases: Record<string, string> }>(path.join(pkg, 'sources/building-aliases.json')).aliases;
 
@@ -35,7 +37,8 @@ const dataset = ReferenceDatasetSchema.parse({
   ...fromSatisfactoryTools(readJson(path.join(pkg, 'sources', CURRENT_SOURCE.file)), {
     datasetId: CURRENT_SOURCE.datasetId,
     gameVersion: CURRENT_SOURCE.gameVersion,
-    extraExtractors: extractors,
+    extraExtractors: extra.extractors,
+    extractionOverrides: extra.extraction,
   }),
   buildingAliases,
 });

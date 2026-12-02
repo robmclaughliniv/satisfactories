@@ -26,6 +26,7 @@ import type {
   FactoryChangeSummary,
   ReconcileDecisionsSlice,
   ReconcileResult,
+  SaveBalance,
   TimedDiff,
 } from '../types';
 import {
@@ -51,6 +52,7 @@ import {
   factoryChangeSummaries as rulesChangeSummaries,
   reconcile as rulesReconcile,
   snapshotViewFromRows,
+  worldBalance as rulesWorldBalance,
   worldMembership,
   type SnapshotView,
 } from '@satisfactories/rules';
@@ -206,6 +208,8 @@ export function createEngine(deps: EngineDeps) {
   let unassignedCache: { snapshotId: string; rows: MemberRow[] } | null = null;
   // The whole-save line derive (track 1c): one per snapshot, kept while that snapshot is asked about.
   let linesCache: { snapshotId: string; derived: DerivedLines } | null = null;
+  // Roadmap 4.2: resource nodes and extractor/generator slots of the last snapshot balanced.
+  let balanceCache: { snapshotId: string; inputs: ReturnType<typeof q.balanceInputs> } | null = null;
   // Phase 3: the previous snapshot's line tables (read once through ATTACH), its derive (only the
   // change summaries' line rates need it) and the diff of the current pair.
   // After a write in this session the tables are null: the view and derive carry over from the
@@ -698,6 +702,26 @@ export function createEngine(deps: EngineDeps) {
       const ref = await loadReference();
       const { derived, deriveMs } = await derivedFor(snapshotId, db);
       return { ...factoryLinesFrom(derived, memberKeys, ref), deriveMs, ms: now() - t0 };
+    },
+
+    /**
+     * Roadmap 4.2: configured items/min per item for the save, each factory in `factories` (with
+     * the same membership precedence as `factoryMembership`) and the unowned machines. Reuses the
+     * line derive's view; the first call per snapshot also reads nodes and fuel slots.
+     */
+    async worldBalance(snapshotId: string, factories: FactoryShapeInput[]): Promise<SaveBalance> {
+      const t0 = now();
+      const ref = await loadReference();
+      const db = dbFor(snapshotId);
+      if (!db) {
+        const empty = rulesWorldBalance({ view: { buildables: [], byKey: new Map() }, reference: ref });
+        return { ...empty, deriveMs: null, ms: now() - t0 };
+      }
+      const { derived, deriveMs } = await derivedFor(snapshotId, db);
+      if (balanceCache?.snapshotId !== snapshotId) balanceCache = { snapshotId, inputs: q.balanceInputs(db, snapshotId) };
+      const membership = worldMembership(derived.view, factories);
+      const balance = rulesWorldBalance({ view: derived.view, reference: ref, membership, ...balanceCache.inputs });
+      return { ...balance, deriveMs, ms: now() - t0 };
     },
 
     // ---- Phase 3: re-import diff and reconciliation (track 0: signatures; track 2 wires them) --

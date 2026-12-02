@@ -1,5 +1,5 @@
 import type { BuildableRow } from '@satisfactories/model';
-import type { LineFlag } from '@satisfactories/rules';
+import type { LineFlag, WorldBalance } from '@satisfactories/rules';
 
 export type {
   BuildableRow,
@@ -268,3 +268,13 @@ export type {
 
 /** `diffCurrentPrevious()` plus how long the worker took, ms. */
 export type TimedDiff = import('@satisfactories/model').SnapshotDiff & { ms: number };
+
+/**
+ * Roadmap 4.2 `worldBalance`: configured items/min per item for the whole save, each factory and
+ * the machines no factory owns (see `rules.worldBalance` for what is and isn't counted).
+ */
+export type SaveBalance = WorldBalance & {
+  /** The first call per snapshot derives the save's view (as `factoryLines`); null when cached. */
+  deriveMs: number | null;
+  ms: number;
+};

@@ -23,6 +23,8 @@ export const ItemSchema = z.object({
   stackSize: z.number().int().positive().optional(),
   sinkPoints: z.number().int().nonnegative().optional(),
   category: z.string().optional(),
+  /** Energy when burnt as fuel: MJ per item, or per m³ for fluids. Only on items that burn. */
+  energyMJ: z.number().positive().optional(),
 });
 export type ReferenceItem = z.infer<typeof ItemSchema>;
 
@@ -49,6 +51,23 @@ export type ReferenceRecipe = z.infer<typeof RecipeSchema>;
 export const BuildingCategorySchema = z.enum(['production', 'extraction', 'power']);
 export type BuildingCategory = z.infer<typeof BuildingCategorySchema>;
 
+export const GeneratorFuelSchema = z.object({
+  item: ClassShortSchema,
+  /** Burnt alongside the fuel (water), in m³/min per MW of output (see `GenerationSchema`). */
+  supplement: ClassShortSchema.optional(),
+  /** Waste per fuel item burnt (nuclear). */
+  byproduct: ClassShortSchema.optional(),
+  byproductPerFuel: z.number().positive().optional(),
+});
+export type GeneratorFuel = z.infer<typeof GeneratorFuelSchema>;
+
+export const GenerationSchema = z.object({
+  powerMW: z.number().positive(),
+  fuels: z.array(GeneratorFuelSchema),
+  /** m³/min of a fuel's `supplement` per MW produced (Coal 0.6, Nuclear 0.096). */
+  supplementPerMW: z.number().positive().optional(),
+});
+
 export const BuildingSchema = z.object({
   className: ClassShortSchema,
   displayName: z.string().min(1),
@@ -56,6 +75,13 @@ export const BuildingSchema = z.object({
   /** Consumption at 100% clock. A range for variable-power buildings. Omitted when the source gives none. */
   powerMW: z.union([z.number().positive(), MinMaxMWSchema]).optional(),
   somersloopSlots: z.number().int().nonnegative().optional(),
+  /**
+   * Extractors: output per minute at 100% clock on a normal node (items, or m³ for fluids).
+   * `purity: false` when node purity doesn't apply (Water Extractor).
+   */
+  extraction: z.object({ perMin: z.number().positive(), purity: z.boolean() }).optional(),
+  /** Generators with a fixed output: nameplate MW at 100% clock and the fuels it burns. */
+  generation: GenerationSchema.optional(),
 });
 export type ReferenceBuilding = z.infer<typeof BuildingSchema>;
 
