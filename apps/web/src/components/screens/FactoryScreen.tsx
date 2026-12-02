@@ -75,10 +75,12 @@ function IdentityPanel({
   // (factories drawn before this fix were created as Planned). Edit factory still sets it.
   const sm = statusMeta(built && f.status === 'planned' ? 'operational' : f.status);
   const tagline =
-    save?.group && (!f.tagline || f.tagline === NEW_FACTORY_TAGLINE)
+    save?.group && built && (!f.tagline || f.tagline === NEW_FACTORY_TAGLINE)
       ? `${save.group.machines} machines built in your save${save.group.generationMW > 0 ? `, generating ${fmt(save.group.generationMW)} MW` : ''}.`
       : f.tagline;
   const power = save?.group ? save.group.powerMW : agg.power;
+  // Machines whose draw the reference data doesn't give (e.g. Resource Well Extractors) aren't in the total.
+  const powerUnknown = save?.group?.powerUnknown ?? 0;
   const linked: { name: string; color: string; dir: string; item: string; id: string }[] = [];
   const seen = new Set<string>();
   buildMapConnections(world, allocationShipments(world)).forEach(connection => connection.items.forEach(item => {
@@ -130,6 +132,11 @@ function IdentityPanel({
               Power{save?.group ? ' · save' : ''}
             </div>
             <div style={{ fontFamily: MONO, fontWeight: 600, fontSize: 16, color: '#F5A95B', marginTop: 3 }}>{fmt(power)} MW</div>
+            {powerUnknown > 0 && (
+              <div data-testid="factory-power-unknown" style={{ fontSize: 10.5, color: '#6B7280', marginTop: 2 }}>
+                + {powerUnknown} {powerUnknown === 1 ? 'machine' : 'machines'} with unknown draw
+              </div>
+            )}
           </div>
           <div style={{ flex: 1, background: '#13151A', border: '1px solid #20242D', borderRadius: 9, padding: '10px 11px' }}>
             <div style={{ fontSize: 10, letterSpacing: '.05em', textTransform: 'uppercase', color: '#5E646E' }}>Type</div>

@@ -388,8 +388,18 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
   const commitShape = useCallback(
     (intent: ShapeIntent, polygon: WorldPointCm[]) => {
       stopTool();
-      if (intent.kind === 'new') actions.openCreateFactoryWithShape(polygon, { overSave: !!snapshot });
-      else if (intent.kind === 'attach') void actions.drawShape(intent.factoryId, polygon);
+      if (intent.kind === 'new') {
+        // Drawn around built machines: the factory starts Operational (an empty area stays Planned).
+        if (!snapshot) actions.openCreateFactoryWithShape(polygon);
+        else
+          void snapshot.store
+            .previewMembership(snapshot.snapshotId, polygon)
+            .then(
+              (p) => (p.byCategory.production ?? 0) + (p.byCategory.extractor ?? 0) + (p.byCategory.generator ?? 0) > 0,
+              () => false,
+            )
+            .then((overSave) => actions.openCreateFactoryWithShape(polygon, { overSave }));
+      } else if (intent.kind === 'attach') void actions.drawShape(intent.factoryId, polygon);
       else void actions.editShape(intent.factoryId, polygon);
     },
     [actions, stopTool, snapshot],
@@ -1123,6 +1133,7 @@ function MapSidebar({
     );
   } else {
     let totalPower = 0;
+    let powerUnknown = 0;
     let totalMachines = 0;
     let surplus: { item: string; net: number; cls?: string }[];
     let deficit: { item: string; net: number; cls?: string }[];
@@ -1131,6 +1142,7 @@ function MapSidebar({
       // Roadmap 4.2: a linked world's totals come from the save (configured rates).
       const sum = worldSummary(saveBalance, 6);
       totalPower = sum.powerMW;
+      powerUnknown = sum.powerUnknown;
       totalMachines = sum.machines;
       generationMW = sum.generationMW;
       surplus = sum.surplus;
@@ -1170,6 +1182,11 @@ function MapSidebar({
           <div style={{ flex: 1, padding: '10px 14px', borderRight: '1px solid #161A21' }}>
             <div style={{ fontSize: 9.5, textTransform: 'uppercase', color: '#5E646E' }}>Total draw</div>
             <div style={{ fontFamily: MONO, fontWeight: 600, fontSize: 15, color: '#F5A95B', marginTop: 2 }}>{fmt(totalPower)} MW</div>
+            {powerUnknown > 0 && (
+              <div data-testid="map-power-unknown" style={{ fontSize: 10, color: '#6B7280', marginTop: 2 }}>
+                + {powerUnknown} unknown
+              </div>
+            )}
           </div>
           <div style={{ flex: 1, padding: '10px 14px' }}>
             <div style={{ fontSize: 9.5, textTransform: 'uppercase', color: '#5E646E' }}>Machines</div>

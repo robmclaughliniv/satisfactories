@@ -32,7 +32,7 @@ const balance: SaveBalance = {
     ]),
     b: group({ Desc_OreIron_C: [0, 60], Desc_IronIngot_C: [60, 60] }),
   },
-  unassigned: group({}, [], { sinks: 2, notes: { purity_assumed: 1, contested: 3 } }),
+  unassigned: group({}, [], { sinks: 2, powerUnknown: 2, notes: { purity_assumed: 1, contested: 3 } }),
   names: { Desc_OreIron_C: 'Iron Ore', Desc_IronIngot_C: 'Iron Ingot', Recipe_IngotIron_C: 'Iron Ingot', Build_MinerMk2_C: 'Miner Mk.2' },
   deriveMs: null,
   ms: 1,
@@ -72,6 +72,7 @@ describe('saveBalance', () => {
   it('words the notes plainly', () => {
     expect(balanceNotes(balance.unassigned)).toEqual([
       '1 extractor at normal purity (the save didn\'t say)',
+      '2 machines with unknown power draw, left out of the total',
       '3 machines shared with another factory',
       '2 AWESOME Sinks not counted (they take whatever reaches them)',
     ]);

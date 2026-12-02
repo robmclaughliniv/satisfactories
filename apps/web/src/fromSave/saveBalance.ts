@@ -95,6 +95,7 @@ export function balanceNotes(g: BalanceGroup): string[] {
   if (n.purity_assumed) out.push(`${plural(n.purity_assumed, 'extractor')} at normal purity (the save didn't say)`);
   if (n.resource_unknown) out.push(`${plural(n.resource_unknown, 'extractor')} with no known resource`);
   if (n.fuel_unknown) out.push(`${plural(n.fuel_unknown, 'generator')} with an empty fuel slot`);
+  if (g.powerUnknown) out.push(`${plural(g.powerUnknown, 'machine')} with unknown power draw, left out of the total`);
   if (n.rate_unknown) out.push(`${plural(n.rate_unknown, 'machine')} with no known rate`);
   if (n.no_recipe) out.push(`${plural(n.no_recipe, 'machine')} with no recipe set`);
   if (n.recipe_unknown) out.push(`${plural(n.recipe_unknown, 'machine')} with an unknown recipe`);
