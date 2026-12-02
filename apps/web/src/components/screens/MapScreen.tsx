@@ -8,6 +8,15 @@ import { useActions, useStore, useWorld } from '../../state/store';
 import type { Factory, World } from '../../types';
 import { FlowList, ItemSquare, MONO, ProducedRow, SG, SectionLabel, TransportBadge } from '../bits';
 import { SplitLayout } from '../SplitLayout';
+import { FilterDropdown, FilterHeading, FilterOption, LayerToggle } from '../FilterDropdown';
+import {
+  buildingFilterLabel,
+  factoryFilterActive,
+  factoryFilterLabel,
+  getRememberedLayers,
+  rememberLayers,
+  type MapLayerVisibility,
+} from '../../map/filterBar';
 import type { MapCamera } from '../../map/camera';
 import {
   DEFAULT_MACHINE_CATEGORIES,
@@ -28,23 +37,16 @@ import { clearAuditMap, getAuditUi, useAuditUi } from '../../audit/uiState';
 import { lineIdOfHighlight, toggleSplitPart, type FactoryLineState, type SplitDraft } from '../../fromSave/lineState';
 import type { FactoryLines, WorldPointCm } from '@satisfactories/snapshot-store';
 
-function chipStyle(active: boolean): CSSProperties {
-  return {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 6,
-    padding: '5px 11px',
-    borderRadius: 7,
-    fontSize: 12,
-    cursor: 'pointer',
-    border: `1px solid ${active ? '#33373F' : 'transparent'}`,
-    background: active ? '#181B21' : 'transparent',
-    color: active ? '#E7E9ED' : '#8A909A',
-    // With the machine chips the bar can outgrow the screen: scroll it, never wrap a chip.
-    whiteSpace: 'nowrap',
-    flexShrink: 0,
-  };
-}
+const linkButton: CSSProperties = {
+  background: 'none',
+  border: 'none',
+  padding: 0,
+  color: '#F5A95B',
+  fontSize: 11,
+  cursor: 'pointer',
+};
+
+const NO_SHAPES: readonly { id: string; color: string; polygon: null }[] = [];
 
 export interface Conn {
   key: string;
@@ -239,6 +241,20 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
     setMachineCategories((cur) => {
       const next = cur.includes(c) ? cur.filter((x) => x !== c) : MACHINE_CATEGORY_OPTIONS.map((o) => o.category).filter((x) => x === c || cur.includes(x));
       rememberedMachineCategories = next;
+      return next;
+    });
+  }, []);
+  const setMachineCategoriesTo = useCallback((list: readonly MachineCategory[]) => {
+    const next = MACHINE_CATEGORY_OPTIONS.map((o) => o.category).filter((c) => list.includes(c));
+    rememberedMachineCategories = next;
+    setMachineCategories(next);
+  }, []);
+  // Show/hide switches for the factory icons and outlines, remembered for the session.
+  const [layers, setLayers] = useState<MapLayerVisibility>(getRememberedLayers);
+  const toggleLayer = useCallback((k: keyof MapLayerVisibility) => {
+    setLayers((cur) => {
+      const next = { ...cur, [k]: !cur[k] };
+      rememberLayers(next);
       return next;
     });
   }, []);
@@ -538,7 +554,7 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
     facs.forEach((f) => f.tags.forEach((t) => {
       if (!allTags.includes(t)) allTags.push(t);
     }));
-    return [{ label: 'All tags', key: 'all' }].concat(allTags.slice(0, 5).map((t) => ({ label: t, key: t })));
+    return [{ label: 'All tags', key: 'all' }].concat(allTags.map((t) => ({ label: t, key: t })));
   }, [facs]);
 
   const visible = useMemo(
@@ -587,54 +603,129 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
           overflowY: 'hidden',
         }}
       >
-        {statusFilters.map(([k, lbl]) => (
-          <button key={k} onClick={() => up({ statusFilter: k })} style={chipStyle(st.statusFilter === k)}>
-            <span style={{ width: 6, height: 6, borderRadius: '50%', background: k === 'all' ? '#727A85' : statusMeta(k).color }}></span>
-            {lbl}
-            <span style={{ opacity: 0.55, fontSize: 10 }}>{counts[k] || 0}</span>
-          </button>
-        ))}
-        <div style={{ width: 1, height: 18, background: '#22262F', margin: '0 4px', flexShrink: 0 }}></div>
-        {tagFilters.map((t) => (
-          <button key={t.key} onClick={() => up({ tagFilter: t.key })} style={{ ...chipStyle(st.tagFilter === t.key), gap: undefined }}>
-            {t.label}
-          </button>
-        ))}
+        <LayerToggle
+          testId="layer-toggle-icons"
+          on={layers.icons}
+          onToggle={() => toggleLayer('icons')}
+          label="Icons"
+          title={`${layers.icons ? 'Hide' : 'Show'} all factory icons`}
+          icon={
+            <svg width="12" height="12" viewBox="0 0 12 12">
+              <circle cx="6" cy="6" r="4.5" fill="#F5882E" />
+            </svg>
+          }
+        />
+        <LayerToggle
+          testId="layer-toggle-boundaries"
+          on={layers.boundaries}
+          onToggle={() => toggleLayer('boundaries')}
+          label="Boundaries"
+          title={`${layers.boundaries ? 'Hide' : 'Show'} all factory boundaries`}
+          icon={
+            <svg width="12" height="12" viewBox="0 0 12 12">
+              <path d="M2 2.5 L10 1.5 L10.5 10 L1.5 10.5 Z" fill="#F5882E33" stroke="#F5882E" strokeWidth="1.2" />
+            </svg>
+          }
+        />
+        <div style={{ width: 1, height: 18, background: '#22262F', margin: '0 2px', flexShrink: 0 }}></div>
+        <FilterDropdown
+          id="factories"
+          label="Factories"
+          value={factoryFilterLabel({ key: st.statusFilter, label: statusFilters.find(([k]) => k === st.statusFilter)?.[1] ?? 'All' }, st.tagFilter)}
+          active={factoryFilterActive(st.statusFilter, st.tagFilter)}
+          title="Filter the factories on the map by status and tag"
+        >
+          <FilterHeading>Status</FilterHeading>
+          {statusFilters.map(([k, lbl]) => (
+            <FilterOption
+              key={k}
+              kind="radio"
+              testId={`status-option-${k}`}
+              checked={st.statusFilter === k}
+              onSelect={() => up({ statusFilter: k })}
+              label={lbl}
+              color={k === 'all' ? '#727A85' : statusMeta(k).color}
+              count={counts[k] || 0}
+            />
+          ))}
+          {tagFilters.length > 1 && (
+            <>
+              <FilterHeading>Tags</FilterHeading>
+              {tagFilters.map((t) => (
+                <FilterOption
+                  key={t.key}
+                  kind="radio"
+                  testId={`tag-option-${t.key}`}
+                  checked={st.tagFilter === t.key}
+                  onSelect={() => up({ tagFilter: t.key })}
+                  label={t.label}
+                />
+              ))}
+            </>
+          )}
+        </FilterDropdown>
         {machineInfo && (
-          <>
-            <div style={{ width: 1, height: 18, background: '#22262F', margin: '0 4px', flexShrink: 0 }}></div>
+          <FilterDropdown
+            id="buildings"
+            label="Buildings"
+            value={buildingFilterLabel(machineCategories.length, MACHINE_CATEGORY_OPTIONS.length)}
+            active={machineCategories.length > 0}
+            title="Choose which buildings from the imported save show as dots"
+            width={250}
+          >
+            <FilterHeading
+              action={
+                <span style={{ display: 'flex', gap: 8, textTransform: 'none', letterSpacing: 0 }}>
+                  <button
+                    type="button"
+                    data-testid="buildings-all"
+                    onClick={() => setMachineCategoriesTo(MACHINE_CATEGORY_OPTIONS.map((o) => o.category))}
+                    style={linkButton}
+                  >
+                    All
+                  </button>
+                  <button type="button" data-testid="buildings-none" onClick={() => setMachineCategoriesTo([])} style={linkButton}>
+                    None
+                  </button>
+                </span>
+              }
+            >
+              Building dots
+            </FilterHeading>
             {MACHINE_CATEGORY_OPTIONS.map((o) => {
               const on = machineCategories.includes(o.category);
               return (
-                <button
+                <FilterOption
                   key={o.category}
-                  data-testid={`machine-chip-${o.category}`}
-                  aria-pressed={on}
+                  kind="check"
+                  testId={`machine-chip-${o.category}`}
                   title={`${on ? 'Hide' : 'Show'} ${o.label.toLowerCase()} from the imported save`}
-                  onClick={() => toggleMachineCategory(o.category)}
-                  style={chipStyle(on)}
-                >
-                  <span style={{ width: 6, height: 6, borderRadius: '50%', background: on ? o.color : 'transparent', border: `1px solid ${o.color}` }}></span>
-                  {o.label}
-                  <span style={{ opacity: 0.55, fontSize: 10 }}>{(machineInfo.counts[o.category] ?? 0).toLocaleString('en-US')}</span>
-                </button>
+                  checked={on}
+                  onSelect={() => toggleMachineCategory(o.category)}
+                  label={o.label}
+                  color={o.color}
+                  count={machineInfo.counts[o.category] ?? 0}
+                />
               );
             })}
             {unassigned && (
-              <button
-                data-testid="unassigned-chip"
-                aria-pressed={showUnassigned}
-                title={`${showUnassigned ? 'Hide' : 'Show'} machines that are in no factory`}
-                onClick={() => setShowUnassigned((v) => !v)}
-                style={chipStyle(showUnassigned)}
-              >
-                <span style={{ width: 7, height: 7, borderRadius: '50%', border: '1.5px solid #FF5DA2', background: 'transparent' }}></span>
-                <span data-testid="unassigned-count" data-count={unassigned.keys.length}>
-                  {unassigned.keys.length.toLocaleString('en-US')} unassigned {unassigned.keys.length === 1 ? 'machine' : 'machines'}
-                </span>
-              </button>
+              <>
+                <FilterHeading>Highlight</FilterHeading>
+                <FilterOption
+                  kind="check"
+                  testId="unassigned-chip"
+                  title={`${showUnassigned ? 'Hide' : 'Show'} machines that are in no factory`}
+                  checked={showUnassigned}
+                  onSelect={() => setShowUnassigned((v) => !v)}
+                  label="Unassigned machines"
+                  color="#FF5DA2"
+                  hollow
+                  count={unassigned.keys.length}
+                  countProps={{ 'data-testid': 'unassigned-count', 'data-count': unassigned.keys.length }}
+                />
+              </>
             )}
-          </>
+          </FilterDropdown>
         )}
         <div style={{ flex: 1 }}></div>
         <span data-m-hide="" style={{ fontSize: 11, color: '#6B7280', display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', flexShrink: 0 }}>
@@ -696,7 +787,8 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
                     openCreateFactory={openCreateFactory}
                     machineSource={machineSource}
                     machineCategories={machineCategories}
-                    shapes={visibleShapes}
+                    shapes={layers.boundaries ? visibleShapes : NO_SHAPES}
+                    showPins={layers.icons}
                     shapeTool={shapeTool}
                     onShapeDraft={setDraft}
                     onShapeFinished={onShapeFinished}

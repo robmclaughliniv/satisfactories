@@ -87,12 +87,16 @@ test('a linked world with no factories shows its machines; chips toggle them; a 
   await expect(popup).toContainText('Height');
   await expect(popup.locator('code')).toHaveText(/\S+/);
 
-  // Turning storage on keeps the toggle across a trip to another screen and back.
+  // Turning storage on (in the Buildings dropdown) keeps the toggle across a trip to another
+  // screen and back.
+  await page.getByTestId('filter-buildings').click();
+  await expect(page.getByTestId('filter-buildings-panel')).toBeVisible();
   await page.getByTestId('machine-chip-storage').click();
   await expect(page.getByTestId('machine-chip-storage')).toHaveAttribute('aria-pressed', 'true');
   await page.getByTitle('Worlds', { exact: true }).click();
   await openMap(page);
   await expect(page.getByTestId('machine-chip-storage')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('filter-buildings')).toContainText('5 of 7');
 
   await page.screenshot({ path: test.info().outputPath('map-machines-overview.png') });
 });
@@ -103,6 +107,7 @@ test('a world without a save shows no machine chips and the map as before', asyn
   await expect(page.getByTestId('map-canvas')).toHaveAttribute('data-map-image', 'loaded');
   await expect(page.locator('[data-map-pin]')).toHaveCount(6);
   await expect(page.getByTestId('machine-chip-production')).toHaveCount(0);
+  await expect(page.getByTestId('filter-buildings')).toHaveCount(0);
   await expect(page.getByTestId('map-canvas')).not.toHaveAttribute('data-machines', /.+/);
 });
 

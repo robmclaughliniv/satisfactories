@@ -105,6 +105,65 @@ test('draw a new factory: live count, name it, members match, persists after rel
   await expect(page.getByTestId('map-canvas')).toHaveAttribute('data-shapes', '1');
 });
 
+test('filter bar: icons and boundaries switch off and on, and the dropdowns stay compact', async ({ page }) => {
+  await importLinkedWorld(page);
+  const canvas = await openMap(page);
+  await createShapedFactory(page, 'Toggle Works');
+  await expect(page.locator('[data-map-pin]')).toHaveCount(1);
+
+  // Icons off: no factory pins; the outline stays.
+  await page.getByTestId('layer-toggle-icons').click();
+  await expect(page.getByTestId('layer-toggle-icons')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('[data-map-pin]')).toHaveCount(0);
+  await expect(canvas).toHaveAttribute('data-shapes', '1');
+
+  // Boundaries off: no outlines either; machine dots are untouched.
+  await page.getByTestId('layer-toggle-boundaries').click();
+  await expect(canvas).toHaveAttribute('data-shapes', '0');
+  await expect(canvas).toHaveAttribute('data-machines', 'ready');
+  await page.screenshot({ path: test.info().outputPath('filters-layers-off.png') });
+
+  // Remembered across a trip to another screen, then both back on.
+  await page.getByTitle('Worlds', { exact: true }).click();
+  await openMap(page);
+  await expect(page.getByTestId('layer-toggle-icons')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('layer-toggle-boundaries')).toHaveAttribute('aria-pressed', 'false');
+  await page.getByTestId('layer-toggle-icons').click();
+  await page.getByTestId('layer-toggle-boundaries').click();
+  await expect(page.locator('[data-map-pin]')).toHaveCount(1);
+  await expect(page.getByTestId('map-canvas')).toHaveAttribute('data-shapes', '1');
+
+  // The Factories dropdown filters by status (the new factory is Planned); Escape closes it.
+  await page.getByTestId('filter-factories').click();
+  await expect(page.getByTestId('filter-factories-panel')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('filters-factories-open.png') });
+  await page.getByTestId('status-option-operational').click();
+  await expect(page.locator('[data-map-pin]')).toHaveCount(0);
+  await expect(page.getByTestId('filter-factories')).toContainText('Operational');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('filter-factories-panel')).toBeHidden();
+  await page.getByTestId('filter-factories').click();
+  await page.getByTestId('status-option-all').click();
+  await expect(page.locator('[data-map-pin]')).toHaveCount(1);
+  // A press outside closes it.
+  await page.mouse.click(5, 400);
+  await expect(page.getByTestId('filter-factories-panel')).toBeHidden();
+
+  // Buildings: None hides every dot category, All brings them back.
+  await page.getByTestId('filter-buildings').click();
+  await page.screenshot({ path: test.info().outputPath('filters-buildings-open.png') });
+  await page.getByTestId('buildings-none').click();
+  await expect(page.getByTestId('filter-buildings')).toContainText('None');
+  await page.getByTestId('buildings-all').click();
+  await expect(page.getByTestId('filter-buildings')).toContainText('All');
+  await expect(page.getByTestId('machine-chip-power')).toHaveAttribute('aria-pressed', 'true');
+
+  // The whole bar fits a 1280 px screen without scrolling.
+  const bar = page.locator('[data-m-scrollx]').first();
+  const fits = await bar.evaluate((el) => el.scrollWidth <= el.clientWidth);
+  expect(fits).toBe(true);
+});
+
 test('a brand-new world with no save can draw its first factory from the empty map', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: '＋ New world' }).first().click();
@@ -276,7 +335,9 @@ test('manual floor settings change the floors; floor filter and unassigned layer
   await page.screenshot({ path: test.info().outputPath('shape-floor-filter.png') });
 
   await page.getByTestId('floor-chip-all').click();
+  await page.getByTestId('filter-buildings').click();
   await page.getByTestId('unassigned-chip').click();
+  await page.keyboard.press('Escape');
   const badge = page.getByTestId('unassigned-count');
   await expect(badge).toHaveAttribute('data-count', /^\d+$/);
   expect(Number(await badge.getAttribute('data-count'))).toBeGreaterThan(0);
@@ -374,6 +435,8 @@ test('large linked snapshot: live preview and membership times in the browser', 
     `150k buildables, ${count} members: live preview median ${median(previewMs)} ms (max ${Math.max(...previewMs)}), ` +
       `membership + floors median ${median(membershipMs)} ms (max ${Math.max(...membershipMs)})`,
   );
+  await page.getByTestId('filter-buildings').click();
   await page.getByTestId('unassigned-chip').click();
+  await page.keyboard.press('Escape');
   await expect(page.getByTestId('unassigned-count')).toHaveAttribute('data-count', /^\d+$/);
 });
