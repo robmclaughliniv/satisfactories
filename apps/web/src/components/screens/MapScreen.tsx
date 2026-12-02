@@ -27,7 +27,7 @@ import { useFactoryLineState } from '../../fromSave/useLineState';
 import { clearAuditMap, getAuditUi, useAuditUi } from '../../audit/uiState';
 import { lineIdOfHighlight, toggleSplitPart, type FactoryLineState, type SplitDraft } from '../../fromSave/lineState';
 import type { FactoryLines, SaveBalance, WorldPointCm } from '@satisfactories/snapshot-store';
-import { itemFactoryNetsFromSave, UNASSIGNED_ID, worldSummary } from '../../fromSave/saveBalance';
+import { factoryBalance, itemFactoryNetsFromSave, UNASSIGNED_ID, worldSummary } from '../../fromSave/saveBalance';
 
 function chipStyle(active: boolean): CSSProperties {
   return {
@@ -921,11 +921,17 @@ function MapSidebar({
     const isLocked = lockedFactoryId === f.id;
     const agg = aggregate(f);
     const effAgg = aggregateEffective(world, f);
-    const sm = statusMeta(f.status);
-    const produced = Object.keys(effAgg.per)
-      .filter((i) => effAgg.per[i].out > 0.001)
-      .map((i) => ({ item: i, out: effAgg.per[i].out }))
-      .sort((a, b) => b.out - a.out);
+    // Roadmap 4.2: a factory with a shape in a save-linked world shows the save's figures, as the
+    // factory screen does (configured rates).
+    const saveGroup = saveBalance?.factories[f.id] ?? null;
+    const built = !!saveGroup && saveGroup.machines > 0;
+    const sm = statusMeta(built && f.status === 'planned' ? 'operational' : f.status);
+    const produced = saveGroup
+      ? factoryBalance(saveGroup, saveBalance!.names).produced.map((n) => ({ item: n.item, out: n.produced }))
+      : Object.keys(effAgg.per)
+          .filter((i) => effAgg.per[i].out > 0.001)
+          .map((i) => ({ item: i, out: effAgg.per[i].out }))
+          .sort((a, b) => b.out - a.out);
     const flows = buildFlows(world, f);
     const imports = applyFlowOrder(
       flows.filter((fl) => fl.dir === 'import'),
@@ -949,12 +955,15 @@ function MapSidebar({
         </div>
         <div style={{ display: 'flex', borderBottom: '1px solid #161A21' }}>
           <div style={{ flex: 1, padding: '10px 14px', borderRight: '1px solid #161A21' }}>
-            <div style={{ fontSize: 9.5, letterSpacing: '.05em', textTransform: 'uppercase', color: '#5E646E' }}>Power</div>
-            <div style={{ fontFamily: MONO, fontWeight: 600, fontSize: 15, color: '#F5A95B', marginTop: 2 }}>{fmt(agg.power)} MW</div>
+            <div style={{ fontSize: 9.5, letterSpacing: '.05em', textTransform: 'uppercase', color: '#5E646E' }}>Power{saveGroup ? ' · save' : ''}</div>
+            <div data-testid="map-factory-power" style={{ fontFamily: MONO, fontWeight: 600, fontSize: 15, color: '#F5A95B', marginTop: 2 }}>{fmt(saveGroup ? saveGroup.powerMW : agg.power)} MW</div>
+            {saveGroup && saveGroup.powerUnknown > 0 && (
+              <div style={{ fontSize: 10, color: '#6B7280', marginTop: 2 }}>+ {saveGroup.powerUnknown} unknown</div>
+            )}
           </div>
           <div style={{ flex: 1, padding: '10px 14px' }}>
-            <div style={{ fontSize: 9.5, letterSpacing: '.05em', textTransform: 'uppercase', color: '#5E646E' }}>Machines</div>
-            <div style={{ fontFamily: MONO, fontWeight: 600, fontSize: 15, color: '#E7E9ED', marginTop: 2 }}>{agg.machines}</div>
+            <div style={{ fontSize: 9.5, letterSpacing: '.05em', textTransform: 'uppercase', color: '#5E646E' }}>Machines{saveGroup ? ' · save' : ''}</div>
+            <div data-testid="map-factory-machines" style={{ fontFamily: MONO, fontWeight: 600, fontSize: 15, color: '#E7E9ED', marginTop: 2 }}>{saveGroup ? saveGroup.machines : agg.machines}</div>
           </div>
         </div>
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '12px 14px' }}>
@@ -1005,7 +1014,11 @@ function MapSidebar({
             {produced.map((x) => (
               <ProducedRow key={x.item} name={x.item} rate={'+' + fmt(x.out) + '/m'} />
             ))}
-            {produced.length === 0 && <div style={{ fontSize: 11, color: '#5E646E', fontStyle: 'italic' }}>Nothing produced yet — add a recipe.</div>}
+            {produced.length === 0 && (
+              <div style={{ fontSize: 11, color: '#5E646E', fontStyle: 'italic' }}>
+                {saveGroup ? 'Nothing produced by its machines in your save.' : 'Nothing produced yet — add a recipe.'}
+              </div>
+            )}
           </div>
           <SectionLabel color="#F5A95B" mb={8}>
             Imports <span style={{ color: '#5E646E' }}>{imports.length}</span>

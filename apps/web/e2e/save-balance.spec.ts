@@ -62,6 +62,8 @@ test('a factory drawn over the save shows its lines, balance and details from th
   await importLinkedWorld(page);
   await openMap(page);
   await createShapedFactory(page, 'Balance Works');
+  // The map's factory panel shows the save's machines too, not the empty plan.
+  await expect(page.getByTestId('map-factory-machines')).toHaveText(/^[1-9]\d*$/, { timeout: 30_000 });
   await page.getByRole('button', { name: 'Open factory →' }).click();
 
   // The save's lines are the factory's production lines (centre panel).
