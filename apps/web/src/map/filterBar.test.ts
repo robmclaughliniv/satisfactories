@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_LAYER_VISIBILITY,
+  buildingFilterLabel,
+  factoryFilterActive,
+  factoryFilterLabel,
+  getRememberedLayers,
+  rememberLayers,
+} from './filterBar';
+
+describe('map filter bar labels', () => {
+  it('names the picked status and tag, or All', () => {
+    expect(factoryFilterLabel({ key: 'all', label: 'All' }, 'all')).toBe('All');
+    expect(factoryFilterLabel({ key: 'planned', label: 'Planned' }, 'all')).toBe('Planned');
+    expect(factoryFilterLabel({ key: 'all', label: 'All' }, 'iron')).toBe('iron');
+    expect(factoryFilterLabel({ key: 'operational', label: 'Operational' }, 'iron')).toBe('Operational · iron');
+  });
+
+  it('counts the building categories that are on', () => {
+    expect(buildingFilterLabel(7, 7)).toBe('All');
+    expect(buildingFilterLabel(4, 7)).toBe('4 of 7');
+    expect(buildingFilterLabel(0, 7)).toBe('None');
+  });
+
+  it('marks the factory filter active only when narrowed', () => {
+    expect(factoryFilterActive('all', 'all')).toBe(false);
+    expect(factoryFilterActive('planned', 'all')).toBe(true);
+    expect(factoryFilterActive('all', 'iron')).toBe(true);
+  });
+});
+
+describe('layer visibility', () => {
+  it('starts with icons and boundaries on and remembers changes for the session', () => {
+    expect(getRememberedLayers()).toEqual(DEFAULT_LAYER_VISIBILITY);
+    rememberLayers({ icons: false, boundaries: true });
+    expect(getRememberedLayers()).toEqual({ icons: false, boundaries: true });
+    rememberLayers(DEFAULT_LAYER_VISIBILITY);
+  });
+});

@@ -123,6 +123,8 @@ export interface MapCanvasProps {
   machineCategories?: readonly MachineCategory[];
   /** Phase 2.2: saved factory outlines (world cm), for the factories the filters show. */
   shapes?: readonly { id: string; color: string; polygon: readonly WorldPointCm[] | null }[];
+  /** The filter bar's Icons switch: false hides every factory pin. Defaults to true. */
+  showPins?: boolean;
   /** Phase 2.2: drawing or editing an outline. */
   shapeTool?: ShapeTool;
   /** The outline being drawn or edited changed (world cm), or null when there is none yet. */
@@ -480,6 +482,7 @@ export default function MapCanvas(props: MapCanvasProps) {
     machineSource = null,
     machineCategories,
     shapes,
+    showPins = true,
     shapeTool = IDLE_TOOL,
     machineEmphasis = null,
     unassignedKeys = null,
@@ -926,6 +929,7 @@ export default function MapCanvas(props: MapCanvasProps) {
         }}
       />
       {map &&
+        showPins &&
         visible.map((f) => (
           <PinMarker
             key={f.id}
