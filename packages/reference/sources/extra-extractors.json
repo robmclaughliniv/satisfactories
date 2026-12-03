@@ -1,4 +1,7 @@
 {
-  "note": "Extraction buildables greeny keeps outside its miners list (descriptor class names).",
-  "extractors": ["Desc_FrackingSmasher_C", "Desc_WaterPump_C"]
+  "note": "Extraction buildables greeny keeps outside its miners list (descriptor class names), and extraction rates it leaves at 0 (per minute at 100% clock; purity false when node purity doesn't apply).",
+  "extractors": ["Desc_FrackingSmasher_C", "Desc_WaterPump_C"],
+  "extraction": {
+    "Desc_WaterPump_C": { "perMin": 120, "purity": false }
+  }
 }

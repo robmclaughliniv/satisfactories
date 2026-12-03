@@ -18,6 +18,7 @@ import {
   formatClock,
   formatHeight,
   humanizeClass,
+  machineDisplayName,
   machinePopupModel,
   type ToLngLat,
 } from './machinesData';
@@ -163,5 +164,12 @@ describe('popup model', () => {
     expect(formatBoost(null)).toBeNull();
     expect(formatHeight(0)).toBe('0.0 m');
     expect(formatHeight(123_456)).toBe('1,234.6 m');
+  });
+});
+
+describe('machineDisplayName', () => {
+  it('names the HUB burner apart from a Biomass Burner', () => {
+    expect(machineDisplayName('Build_GeneratorBiomass_Automated_C')).toBe('Biomass Burner');
+    expect(machineDisplayName('Build_GeneratorIntegratedBiomass_C')).toBe('Biomass Burner (HUB)');
   });
 });

@@ -23,7 +23,7 @@ interface SftAmount {
 }
 
 interface SftData {
-  items: Record<string, { className: string; name: string; form: 'solid' | 'liquid' | 'gas'; stackSize: number; sinkPoints: number }>;
+  items: Record<string, { className: string; name: string; form: 'solid' | 'liquid' | 'gas'; stackSize: number; sinkPoints: number; energy?: number }>;
   recipes: Record<
     string,
     {
@@ -48,7 +48,10 @@ interface SftData {
       powerProduction: number;
       sloopSlots: number;
       miningRatePerCycle: number;
+      miningCycleLength?: number;
       allowedResources: string[];
+      supplementalToPowerRatio?: number;
+      fuel?: { item: string; supplementalItem: string | null; byproduct: string | null; byproductAmount: number }[];
       isVehicle: boolean;
     }
   >;
@@ -60,11 +63,49 @@ export interface SatisfactoryToolsOptions {
   gameVersion: string;
   /** Extraction buildables SFTools doesn't mark as miners (descriptor class names). */
   extraExtractors?: string[];
+  /** Extraction rates SFTools leaves at 0 (descriptor class names), e.g. the Water Extractor. */
+  extractionOverrides?: Record<string, { perMin: number; purity: boolean }>;
 }
 
 export const descToBuild = (cls: string): string => (cls.startsWith('Desc_') ? `Build_${cls.slice(5)}` : cls);
 
 const round = (n: number): number => Math.round(n * 1e6) / 1e6;
+
+type SftBuilding = SftData['buildings'][string];
+
+/**
+ * Extraction per minute at 100% clock on a normal node. SFTools gives `miningRatePerCycle` per
+ * `miningCycleLength` seconds, in items for solids and mL for fluids (an extractor whose allowed
+ * resources are all fluids).
+ */
+function extractionOf(descCls: string, b: SftBuilding, category: BuildingCategory, raw: SftData, opts: SatisfactoryToolsOptions) {
+  if (category !== 'extraction') return {};
+  const override = opts.extractionOverrides?.[descCls];
+  if (override) return { extraction: { perMin: override.perMin, purity: override.purity } };
+  const cycle = b.miningCycleLength ?? 0;
+  if (!(b.miningRatePerCycle > 0) || !(cycle > 0)) return {};
+  const fluid = b.allowedResources.length > 0 && b.allowedResources.every((r) => raw.items[r]?.form !== 'solid');
+  const perMin = ((b.miningRatePerCycle / cycle) * 60) / (fluid ? 1000 : 1);
+  return { extraction: { perMin: round(perMin), purity: true } };
+}
+
+/** Fixed-output generators: nameplate MW, fuels, and water per MW (SFTools' ratio is L per MJ). */
+function generationOf(b: SftBuilding, category: BuildingCategory) {
+  if (category !== 'power' || !(b.powerProduction > 0) || !b.fuel?.length) return {};
+  const fuels = b.fuel.map((f) => ({
+    item: f.item,
+    ...(f.supplementalItem ? { supplement: f.supplementalItem } : {}),
+    ...(f.byproduct && f.byproductAmount > 0 ? { byproduct: f.byproduct, byproductPerFuel: round(f.byproductAmount) } : {}),
+  }));
+  const ratio = b.supplementalToPowerRatio ?? 0;
+  return {
+    generation: {
+      powerMW: round(b.powerProduction),
+      fuels,
+      ...(ratio > 0 ? { supplementPerMW: round((ratio * 60) / 1000) } : {}),
+    },
+  };
+}
 
 export function fromSatisfactoryTools(input: unknown, opts: SatisfactoryToolsOptions): ReferenceDataset {
   const raw = (input as { data?: SftData })?.data;
@@ -80,6 +121,7 @@ export function fromSatisfactoryTools(input: unknown, opts: SatisfactoryToolsOpt
       form: it.form,
       ...(it.form === 'solid' && it.stackSize > 0 ? { stackSize: it.stackSize } : {}),
       ...(Number.isInteger(it.sinkPoints) && it.sinkPoints >= 0 ? { sinkPoints: it.sinkPoints } : {}),
+      ...(typeof it.energy === 'number' && it.energy > 0 ? { energyMJ: round(it.energy) } : {}),
     };
   }
 
@@ -137,6 +179,8 @@ export function fromSatisfactoryTools(input: unknown, opts: SatisfactoryToolsOpt
       category,
       ...(powerMW !== undefined ? { powerMW } : {}),
       ...(b.sloopSlots > 0 ? { somersloopSlots: b.sloopSlots } : {}),
+      ...extractionOf(descCls, b, category, raw, opts),
+      ...generationOf(b, category),
     };
   }
 

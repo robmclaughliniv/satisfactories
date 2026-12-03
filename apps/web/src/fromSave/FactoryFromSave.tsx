@@ -1,72 +1,121 @@
-// Phase 2.2 Track 1b: the "From save" section on the factory screen, beside the manual plan
-// (nothing compares the two). Shown when the world has a linked save and the factory a shape or
-// overrides.
+// Phase 2.2 Track 1b: the factory screen's save data. Shown when the world has a linked save and the
+// factory a shape or overrides. Rob's Dec 1 feedback: the save's lines are the factory's production
+// lines (centre panel, `FactorySaveLines`), its balance fills the factory balance (right panel), and
+// the rest (floors, counts by building and recipe, overrides) sits in a collapsed "Save details"
+// section on the left (`FactoryFromSave`). The manual plan is untouched.
 import { Suspense, lazy, useState } from 'react';
 import { useFactoryShapes } from '../decisions/useFactoryShapes';
 import { useSaveLinks } from '../saveImport/useSaveLinks';
 import { useActions } from '../state/store';
-import { useFactoryLines, useFactorySave, useSaveSnapshot } from './useMembership';
+import { useFactoryLines, useFactorySave, useSaveSnapshot, useWorldBalance } from './useMembership';
 import { useFactoryLineState } from './useLineState';
 import type { SplitDraft } from './LinesSection';
 
 const FromSavePanel = lazy(() => import('./FromSavePanel'));
 const FactoryAuditTray = lazy(() => import('../audit/AuditPanels').then((m) => ({ default: m.FactoryAuditTray })));
 
-export function FactoryFromSave({
-  worldId,
-  factoryId,
-  factoryName,
-  factoryNames,
-}: {
-  worldId: string;
+/** Everything the factory screen reads from the save, read once and shared by its three panels. */
+export function useFactoryFromSave(worldId: string | null | undefined, factoryId: string | null | undefined) {
+  const { links } = useSaveLinks();
+  const save = worldId ? (links[worldId] ?? null) : null;
+  const shapes = useFactoryShapes(worldId);
+  const s = factoryId ? shapes.byId[factoryId] : undefined;
+  const relevant = !!s && (!!s.polygon || s.include.length > 0 || s.exclude.length > 0);
+  const snapshot = useSaveSnapshot(save && relevant ? save : null);
+  const { view, error } = useFactorySave(snapshot, factoryId ?? null, shapes);
+  const { lines, error: linesError } = useFactoryLines(snapshot, view ? view.membership.members : null);
+  const lineState = useFactoryLineState(worldId ?? '', factoryId ?? '', view, lines);
+  const balance = useWorldBalance(snapshot, shapes, relevant);
+  const [split, setSplit] = useState<SplitDraft | null>(null);
+  return {
+    save,
+    /** The world has a save and this factory a shape or overrides: the save's data applies. */
+    linked: !!save && relevant,
+    hasShape: !!s?.polygon,
+    floorSettings: s?.floorSettings ?? { mode: 'auto' as const },
+    snapshot,
+    view,
+    error,
+    lines,
+    linesError,
+    lineState,
+    balance,
+    split,
+    setSplit,
+  };
+}
+
+export type FactorySaveData = ReturnType<typeof useFactoryFromSave>;
+
+type PanelProps = {
+  data: FactorySaveData;
   factoryId: string;
   factoryName: string;
   factoryNames: Record<string, string>;
-}) {
-  const { links } = useSaveLinks();
-  const save = links[worldId] ?? null;
-  const shapes = useFactoryShapes(worldId);
-  const s = shapes.byId[factoryId];
-  const relevant = !!s && (!!s.polygon || s.include.length > 0 || s.exclude.length > 0);
-  const snapshot = useSaveSnapshot(save && relevant ? save : null);
-  const { view, error } = useFactorySave(snapshot, factoryId, shapes);
-  const { lines, error: linesError } = useFactoryLines(snapshot, view ? view.membership.members : null);
+};
+
+function usePanelProps({ data, factoryId, factoryName, factoryNames }: PanelProps) {
   const actions = useActions();
   const { includeMachine, excludeMachine, clearMachineOverride, setFloorSettings } = actions;
-  const lineState = useFactoryLineState(worldId, factoryId, view, lines);
-  const [split, setSplit] = useState<SplitDraft | null>(null);
+  return {
+    factoryId,
+    factoryName,
+    view: data.snapshot ? data.view : null,
+    error: data.error,
+    hasShape: data.hasShape,
+    floorSettings: data.floorSettings,
+    factoryNames,
+    onSetFloorSettings: (fs: Parameters<typeof setFloorSettings>[1]) => void setFloorSettings(factoryId, fs),
+    onInclude: (k: string) => void includeMachine(factoryId, k),
+    onExclude: (k: string) => void excludeMachine(factoryId, k),
+    onClearOverride: (k: string) => void clearMachineOverride(factoryId, k),
+    lines: data.lines,
+    linesError: data.linesError,
+    lineState: data.lineState,
+    lineActions: actions,
+    split: data.split,
+    onSplit: data.setSplit,
+  };
+}
+
+const reading = <div style={{ fontSize: 11, color: '#5E646E', fontStyle: 'italic' }}>Reading the save…</div>;
+
+/** Left panel: the audit tray, and the save's details in a collapsed section. */
+export function FactoryFromSave(props: PanelProps & { worldId: string }) {
+  const { data, worldId, factoryId, factoryNames } = props;
+  const panel = usePanelProps(props);
   const factories = Object.entries(factoryNames).map(([id, name]) => ({ id, name }));
   const tray = (
     <Suspense fallback={null}>
-      <FactoryAuditTray worldId={worldId} factoryId={factoryId} factories={factories} suggestions={lines?.lines ?? null} />
+      <FactoryAuditTray worldId={worldId} factoryId={factoryId} factories={factories} suggestions={data.lines?.lines ?? null} />
     </Suspense>
   );
-  if (!save) return null;
-  if (!relevant) return <div style={{ marginTop: 18 }}>{tray}</div>;
+  if (!data.save) return null;
+  if (!data.linked) return <div style={{ marginTop: 18 }}>{tray}</div>;
+  const total = data.view?.membership.summary.total;
   return (
     <div data-testid="factory-from-save" style={{ marginTop: 18 }}>
       {tray}
-      <div style={{ fontSize: 10, letterSpacing: '.06em', textTransform: 'uppercase', color: '#5E646E', marginBottom: 9 }}>From save</div>
-      <Suspense fallback={<div style={{ fontSize: 11, color: '#5E646E', fontStyle: 'italic' }}>Reading the save…</div>}>
-        <FromSavePanel
-          factoryId={factoryId}
-          factoryName={factoryName}
-          view={snapshot ? view : null}
-          error={error}
-          hasShape={!!s.polygon}
-          floorSettings={s.floorSettings}
-          factoryNames={factoryNames}
-          onSetFloorSettings={(fs) => void setFloorSettings(factoryId, fs)}
-          onInclude={(k) => void includeMachine(factoryId, k)}
-          onExclude={(k) => void excludeMachine(factoryId, k)}
-          onClearOverride={(k) => void clearMachineOverride(factoryId, k)}
-          lines={lines}
-          linesError={linesError}
-          lineState={lineState}
-          lineActions={actions}
-          split={split}
-          onSplit={setSplit}
-        />
+      <details data-testid="save-details" className="save-details">
+        <summary style={{ fontSize: 10, letterSpacing: '.06em', textTransform: 'uppercase', color: '#5E646E', cursor: 'pointer', marginBottom: 9 }}>
+          Save details{total !== undefined && <span style={{ color: '#4B515B' }}> · {total} machines</span>}
+        </summary>
+        <Suspense fallback={reading}>
+          <FromSavePanel {...panel} sections="details" />
+        </Suspense>
+      </details>
+    </div>
+  );
+}
+
+/** Centre panel: the save's confirmed and suggested lines, as the factory's production lines. */
+export function FactorySaveLines(props: PanelProps) {
+  const panel = usePanelProps(props);
+  if (!props.data.linked) return null;
+  return (
+    <div data-testid="factory-save-lines">
+      <Suspense fallback={reading}>
+        <FromSavePanel {...panel} sections="lines" />
       </Suspense>
     </div>
   );

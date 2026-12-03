@@ -1,0 +1,96 @@
+import { Buffer } from 'node:buffer';
+import { expect, test, type Page } from '@playwright/test';
+
+// Roadmap 4.2 and Rob's Dec 1 feedback: a factory drawn over the linked save shows the save's
+// lines as its production lines, its balance from the save, its other save data in a collapsed
+// "Save details" section, and starts Operational. The Resources screen reads the save too.
+// The save is the simulated import (`?mockImport=auto`, local hosts only).
+
+test.use({ viewport: { width: 1280, height: 800 } });
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    delete (window as { showOpenFilePicker?: unknown }).showOpenFilePicker;
+    delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker;
+  });
+});
+
+function fakeSave(seed: number, size = 4096) {
+  const buffer = Buffer.alloc(size);
+  for (let i = 0; i < size; i++) buffer[i] = (i * 31 + seed * 7) & 0xff;
+  return { name: `Balance_${seed}.sav`, mimeType: 'application/octet-stream', buffer };
+}
+
+async function importLinkedWorld(page: Page) {
+  await page.goto('/?mockImport=auto');
+  await page.getByTestId('import-sav-button').click();
+  await page.getByTestId('sav-file-input').setInputFiles(fakeSave(11));
+  await expect(page.getByTestId('import-modal')).toHaveAttribute('data-status', 'imported', { timeout: 180_000 });
+  await page.getByTestId('link-new').check();
+  await page.getByTestId('link-confirm').click();
+  await expect(page.getByTestId('import-linked')).toBeVisible();
+  await page.getByTestId('import-close').click();
+  await page.getByText(/^Mock save [0-9A-F]+$/).first().click();
+}
+
+async function openMap(page: Page) {
+  const nav = page.getByTitle('Map', { exact: true });
+  if ((await nav.getAttribute('aria-current')) !== 'page') await nav.click();
+  const canvas = page.getByTestId('map-canvas');
+  await expect(canvas).toHaveAttribute('data-map-image', 'loaded');
+  await expect(canvas).toHaveAttribute('data-machines', 'ready', { timeout: 30_000 });
+  return canvas;
+}
+
+async function createShapedFactory(page: Page, name: string) {
+  const box = (await page.getByTestId('map-canvas').boundingBox())!;
+  const pts = [[0.25, 0.3], [0.6, 0.3], [0.6, 0.75], [0.25, 0.75]].map(([fx, fy]) => ({ x: box.x + box.width * fx, y: box.y + box.height * fy }));
+  await page.getByTestId('draw-new-factory').click();
+  await expect(page.getByTestId('shape-toolbar')).toHaveAttribute('data-mode', 'draw');
+  for (const p of pts) {
+    await page.mouse.move(p.x, p.y, { steps: 4 });
+    await page.mouse.click(p.x, p.y);
+    await page.waitForTimeout(120);
+  }
+  await page.getByTestId('shape-finish').click();
+  await page.locator('#factory-name').fill(name);
+  await page.getByRole('button', { name: 'Place factory' }).click();
+  await expect(page.getByTestId('shape-toolbar')).toHaveAttribute('data-mode', 'idle');
+}
+
+test('a factory drawn over the save shows its lines, balance and details from the save', async ({ page }) => {
+  await importLinkedWorld(page);
+  await openMap(page);
+  await createShapedFactory(page, 'Balance Works');
+  // The map's factory panel shows the save's machines too, not the empty plan.
+  await expect(page.getByTestId('map-factory-machines')).toHaveText(/^[1-9]\d*$/, { timeout: 30_000 });
+  await page.getByRole('button', { name: 'Open factory →' }).click();
+
+  // The save's lines are the factory's production lines (centre panel).
+  const lines = page.getByTestId('factory-save-lines');
+  await expect(lines.getByTestId('suggested-lines')).toBeVisible({ timeout: 30_000 });
+  await expect(lines.getByTestId('from-save')).toHaveAttribute('data-sections', 'lines');
+  await expect(page.getByText('Planned lines')).toBeVisible();
+
+  // Its balance comes from the save, labelled as configured rates.
+  const balance = page.getByTestId('factory-balance-from-save');
+  await expect(balance).toBeVisible({ timeout: 30_000 });
+  await expect(balance).toContainText('not measured throughput');
+
+  // Drawn over built machines: Operational, with a description from the save.
+  await expect(page.getByText('Newly placed factory.')).toHaveCount(0);
+  await expect(page.getByText(/machines built in your save/)).toBeVisible();
+
+  // The rest of the save's data waits in a collapsed section.
+  const details = page.getByTestId('save-details');
+  await expect(details.getByTestId('from-save')).toBeHidden();
+  await details.locator('summary').click();
+  await expect(details.getByTestId('from-save')).toHaveAttribute('data-sections', 'details');
+  await expect(details.getByTestId('from-save')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('factory-from-save.png'), fullPage: true });
+
+  // The Resources screen reads the save.
+  await page.getByTitle('Resources', { exact: true }).click();
+  await expect(page.getByTestId('resources-save-note')).toContainText('not measured throughput', { timeout: 30_000 });
+  await page.screenshot({ path: test.info().outputPath('resources-from-save.png'), fullPage: true });
+});

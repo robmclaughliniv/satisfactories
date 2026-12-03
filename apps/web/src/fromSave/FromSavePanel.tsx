@@ -40,6 +40,11 @@ export type FromSavePanelProps = {
   /** The split being set up (shared with the map, where shift-click moves machines to part B). */
   split?: SplitDraft | null;
   onSplit?: (d: SplitDraft | null) => void;
+  /**
+   * Which parts to show. The map shows `all`; the factory screen shows `lines` in its Production
+   * panel and `details` (counts, floors, overrides) in a collapsed section.
+   */
+  sections?: 'all' | 'lines' | 'details';
 };
 
 const muted: CSSProperties = { fontSize: 11, color: '#5E646E', fontStyle: 'italic' };
@@ -367,7 +372,9 @@ function SuggestedLines({
 }
 
 export default function FromSavePanel(props: FromSavePanelProps) {
-  const { view, error, hasShape, factoryNames, floorFilter = null, onFloorFilter } = props;
+  const { view, error, hasShape, factoryNames, floorFilter = null, onFloorFilter, sections = 'all' } = props;
+  const showDetails = sections !== 'lines';
+  const showLines = sections !== 'details';
   const nameOf = (id: string) => factoryNames[id] ?? 'another factory';
   const [confirming, setConfirming] = useState<FactoryLine | null>(null);
   const { lineState, lineActions } = props;
@@ -399,7 +406,8 @@ export default function FromSavePanel(props: FromSavePanelProps) {
   const includedOnly = m.included.filter((k) => !m.excluded.includes(k));
 
   return (
-    <div data-testid="from-save" data-members={m.summary.total} data-floors={floors.floors.length} data-ms={view.ms.toFixed(1)}>
+    <div data-testid="from-save" data-sections={sections} data-members={m.summary.total} data-floors={floors.floors.length} data-ms={view.ms.toFixed(1)}>
+      {showDetails && <>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 10 }}>
         <span data-testid="from-save-total" style={{ fontFamily: MONO, fontWeight: 600, fontSize: 15, color: '#E7E9ED' }}>
           {m.summary.total.toLocaleString('en-US')}
@@ -450,10 +458,11 @@ export default function FromSavePanel(props: FromSavePanelProps) {
         By recipe <span style={{ color: '#5E646E' }}>{byRecipe.length}</span>
       </SectionLabel>
       <CountList rows={byRecipe} />
+      </>}
 
-      {lineState && lineActions && (
+      {showLines && lineState && lineActions && (
         <>
-          <div style={{ height: 14 }} />
+          {showDetails && <div style={{ height: 14 }} />}
           <SectionLabel color="#F5882E" mb={6}>
             Lines <span style={{ color: '#5E646E' }}>{lineState.confirmed.length}</span>
           </SectionLabel>
@@ -481,12 +490,15 @@ export default function FromSavePanel(props: FromSavePanelProps) {
         />
       )}
 
+      {showLines && <>
       <div style={{ height: 14 }} />
       <SectionLabel color="#5BA8F5" mb={6}>
         Suggested lines {props.lines && <span style={{ color: '#5E646E' }}>{props.lines.lines.length}</span>}
       </SectionLabel>
       <SuggestedLines lines={props.lines} error={props.linesError} selected={props.selectedLine ?? null} onSelect={props.onSelectLine} confirm={confirm} />
+      </>}
 
+      {showDetails && <>
       <div style={{ height: 14 }} />
       <SectionLabel color="#B48CF0" mb={6}>
         Overrides
@@ -551,6 +563,7 @@ export default function FromSavePanel(props: FromSavePanelProps) {
       {m.contested.length + includedOnly.length + m.excluded.length + m.claimedElsewhere.length + m.missing.length === 0 && (
         <div style={muted}>None. Click a machine on the map to add or exclude it.</div>
       )}
+      </>}
     </div>
   );
 }

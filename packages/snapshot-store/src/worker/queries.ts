@@ -7,6 +7,8 @@ import {
   type BuildableRow,
   type EdgeRow,
   type FoundationTileRow,
+  type InventoryItemRow,
+  type ResourceNodeRow,
   type SnapshotRow,
 } from '@satisfactories/model';
 import { FOUNDATION_TILE_CM, fromSqlRow, quoteIdent, tableColumns } from '../columns';
@@ -377,4 +379,26 @@ export function memberRowsByKeys(db: Db, snapshotId: string, keys: readonly stri
     out.push(...memberRows(json));
   }
   return out;
+}
+
+/**
+ * Roadmap 4.2: what `rules.worldBalance` needs beyond the line tables: resource nodes with an
+ * extractor on them, and the output and fuel slots of extractors and generators.
+ */
+export function balanceInputs(db: Db, snapshotId: string): { nodes: ResourceNodeRow[]; inventory: InventoryItemRow[] } {
+  const nodes = select<ResourceNodeRow>(
+    db,
+    'resource_node',
+    'SELECT * FROM resource_node WHERE snapshot_id = ? AND extractor_id IS NOT NULL ORDER BY rowid',
+    [snapshotId],
+  );
+  const inventory = select<InventoryItemRow>(
+    db,
+    'inventory_item',
+    `SELECT i.* FROM inventory_item i JOIN buildable b ON b.id = i.buildable_id
+     WHERE i.snapshot_id = ? AND i.role IN ('output', 'fuel') AND b.category IN ('extractor', 'generator')
+     ORDER BY i.rowid`,
+    [snapshotId],
+  );
+  return { nodes, inventory };
 }

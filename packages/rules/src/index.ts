@@ -45,6 +45,19 @@ export {
 export { derive, deriveFromView, summarize, type Derived, type DerivedSummary } from './derive';
 export { stableHash, hashParts } from './hash';
 export { formatReport } from './report';
+export {
+  worldBalance,
+  machineFlowOf,
+  emptyBalanceGroup,
+  type BalanceGroup,
+  type BalanceInput,
+  type BalanceNote,
+  type BalanceSource,
+  type BalanceSourceKind,
+  type ItemFlow,
+  type MachineFlow,
+  type WorldBalance,
+} from './balance';
 export { worldMembership, type MembershipFactory, type WorldMembership } from './membership';
 export {
   diffSnapshots,

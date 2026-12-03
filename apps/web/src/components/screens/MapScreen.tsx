@@ -27,7 +27,7 @@ import {
 import { startMachineSource, type MachineSourceInfo } from '../../map/machineSource';
 import { useSaveLinks } from '../../saveImport/useSaveLinks';
 import { useFactoryShapes, type WorldShapes } from '../../decisions/useFactoryShapes';
-import { useFactoryLines, useFactorySave, useLivePreview, useResolved, useUnassigned, type FactorySaveView } from '../../fromSave/useMembership';
+import { useFactoryLines, useFactorySave, useLivePreview, useResolved, useUnassigned, useWorldBalance, type FactorySaveView } from '../../fromSave/useMembership';
 import { ShapeToolbar, type ShapeIntent } from '../../fromSave/ShapeToolbar';
 import { shapeProblem, type ShapeTool } from '../../map/shapes';
 import type { MachineEmphasis, PopupExtras } from '../../map/layers/machines';
@@ -35,7 +35,8 @@ import type { LineLinkArrow } from '../../map/lineLinks';
 import { useFactoryLineState } from '../../fromSave/useLineState';
 import { clearAuditMap, getAuditUi, useAuditUi } from '../../audit/uiState';
 import { lineIdOfHighlight, toggleSplitPart, type FactoryLineState, type SplitDraft } from '../../fromSave/lineState';
-import type { FactoryLines, WorldPointCm } from '@satisfactories/snapshot-store';
+import type { FactoryLines, SaveBalance, WorldPointCm } from '@satisfactories/snapshot-store';
+import { factoryBalance, itemFactoryNetsFromSave, UNASSIGNED_ID, worldSummary } from '../../fromSave/saveBalance';
 
 const linkButton: CSSProperties = {
   background: 'none',
@@ -274,6 +275,7 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
   const preview = useLivePreview(snapshot, tool.kind === 'idle' ? null : draft);
   const [showUnassigned, setShowUnassigned] = useState(false);
   const unassigned = useUnassigned(snapshot, shapes);
+  const saveBalance = useWorldBalance(snapshot, shapes);
   const unassignedKeys = useMemo(() => (showUnassigned && unassigned ? new Set(unassigned.keys) : null), [showUnassigned, unassigned]);
 
   const mapLockRef = useRef(st.mapLock);
@@ -402,11 +404,21 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
   const commitShape = useCallback(
     (intent: ShapeIntent, polygon: WorldPointCm[]) => {
       stopTool();
-      if (intent.kind === 'new') actions.openCreateFactoryWithShape(polygon);
-      else if (intent.kind === 'attach') void actions.drawShape(intent.factoryId, polygon);
+      if (intent.kind === 'new') {
+        // Drawn around built machines: the factory starts Operational (an empty area stays Planned).
+        if (!snapshot) actions.openCreateFactoryWithShape(polygon);
+        else
+          void snapshot.store
+            .previewMembership(snapshot.snapshotId, polygon)
+            .then(
+              (p) => (p.byCategory.production ?? 0) + (p.byCategory.extractor ?? 0) + (p.byCategory.generator ?? 0) > 0,
+              () => false,
+            )
+            .then((overSave) => actions.openCreateFactoryWithShape(polygon, { overSave }));
+      } else if (intent.kind === 'attach') void actions.drawShape(intent.factoryId, polygon);
       else void actions.editShape(intent.factoryId, polygon);
     },
-    [actions, stopTool],
+    [actions, stopTool, snapshot],
   );
 
   const onShapeFinished = useCallback(
@@ -834,6 +846,8 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
             <MapSidebar
               connMap={connMap}
               facById={facById}
+              saveBalance={saveBalance}
+              saveShapes={shapes}
               fromSave={
                 lockedFactory && snapshot && (lockedShape?.polygon || lockedShape?.include.length || lockedShape?.exclude.length)
                   ? {
@@ -975,10 +989,16 @@ function MapSidebar({
   connMap,
   facById,
   fromSave,
+  saveBalance,
+  saveShapes,
 }: {
   connMap: Record<string, Conn>;
   facById: Record<string, Factory>;
   fromSave?: SidebarFromSave | null;
+  /** Roadmap 4.2: the linked save's configured nets; the world panel uses them when present. */
+  saveBalance?: SaveBalance | null;
+  /** Factory shapes, so only a factory with save membership uses the save's figures. */
+  saveShapes?: SidebarFromSave['shapes'] | null;
 }) {
   const { st, up, openFactory } = useStore();
   const sidebarActions = useActions();
@@ -997,11 +1017,21 @@ function MapSidebar({
     const isLocked = lockedFactoryId === f.id;
     const agg = aggregate(f);
     const effAgg = aggregateEffective(world, f);
-    const sm = statusMeta(f.status);
-    const produced = Object.keys(effAgg.per)
-      .filter((i) => effAgg.per[i].out > 0.001)
-      .map((i) => ({ item: i, out: effAgg.per[i].out }))
-      .sort((a, b) => b.out - a.out);
+    // Roadmap 4.2: a factory with a shape in a save-linked world shows the save's figures, as the
+    // factory screen does (configured rates).
+    // worldBalance has an (empty) entry for every factory, so gate on actual save membership:
+    // a planner-only factory keeps its planner figures.
+    const fShape = saveShapes?.byId[f.id];
+    const hasMembership = !!fShape && (!!fShape.polygon || fShape.include.length > 0 || fShape.exclude.length > 0);
+    const saveGroup = hasMembership ? (saveBalance?.factories[f.id] ?? null) : null;
+    const built = !!saveGroup && saveGroup.machines > 0;
+    const sm = statusMeta(built && f.status === 'planned' ? 'operational' : f.status);
+    const produced = saveGroup
+      ? factoryBalance(saveGroup, saveBalance!.names).produced.map((n) => ({ item: n.item, out: n.produced }))
+      : Object.keys(effAgg.per)
+          .filter((i) => effAgg.per[i].out > 0.001)
+          .map((i) => ({ item: i, out: effAgg.per[i].out }))
+          .sort((a, b) => b.out - a.out);
     const flows = buildFlows(world, f);
     const imports = applyFlowOrder(
       flows.filter((fl) => fl.dir === 'import'),
@@ -1025,12 +1055,15 @@ function MapSidebar({
         </div>
         <div style={{ display: 'flex', borderBottom: '1px solid #161A21' }}>
           <div style={{ flex: 1, padding: '10px 14px', borderRight: '1px solid #161A21' }}>
-            <div style={{ fontSize: 9.5, letterSpacing: '.05em', textTransform: 'uppercase', color: '#5E646E' }}>Power</div>
-            <div style={{ fontFamily: MONO, fontWeight: 600, fontSize: 15, color: '#F5A95B', marginTop: 2 }}>{fmt(agg.power)} MW</div>
+            <div style={{ fontSize: 9.5, letterSpacing: '.05em', textTransform: 'uppercase', color: '#5E646E' }}>Power{saveGroup ? ' · save' : ''}</div>
+            <div data-testid="map-factory-power" style={{ fontFamily: MONO, fontWeight: 600, fontSize: 15, color: '#F5A95B', marginTop: 2 }}>{fmt(saveGroup ? saveGroup.powerMW : agg.power)} MW</div>
+            {saveGroup && saveGroup.powerUnknown > 0 && (
+              <div style={{ fontSize: 10, color: '#6B7280', marginTop: 2 }}>+ {saveGroup.powerUnknown} unknown</div>
+            )}
           </div>
           <div style={{ flex: 1, padding: '10px 14px' }}>
-            <div style={{ fontSize: 9.5, letterSpacing: '.05em', textTransform: 'uppercase', color: '#5E646E' }}>Machines</div>
-            <div style={{ fontFamily: MONO, fontWeight: 600, fontSize: 15, color: '#E7E9ED', marginTop: 2 }}>{agg.machines}</div>
+            <div style={{ fontSize: 9.5, letterSpacing: '.05em', textTransform: 'uppercase', color: '#5E646E' }}>Machines{saveGroup ? ' · save' : ''}</div>
+            <div data-testid="map-factory-machines" style={{ fontFamily: MONO, fontWeight: 600, fontSize: 15, color: '#E7E9ED', marginTop: 2 }}>{saveGroup ? saveGroup.machines : agg.machines}</div>
           </div>
         </div>
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '12px 14px' }}>
@@ -1081,7 +1114,11 @@ function MapSidebar({
             {produced.map((x) => (
               <ProducedRow key={x.item} name={x.item} rate={'+' + fmt(x.out) + '/m'} />
             ))}
-            {produced.length === 0 && <div style={{ fontSize: 11, color: '#5E646E', fontStyle: 'italic' }}>Nothing produced yet — add a recipe.</div>}
+            {produced.length === 0 && (
+              <div style={{ fontSize: 11, color: '#5E646E', fontStyle: 'italic' }}>
+                {saveGroup ? 'Nothing produced by its machines in your save.' : 'Nothing produced yet — add a recipe.'}
+              </div>
+            )}
           </div>
           <SectionLabel color="#F5A95B" mb={8}>
             Imports <span style={{ color: '#5E646E' }}>{imports.length}</span>
@@ -1208,19 +1245,39 @@ function MapSidebar({
       </>
     );
   } else {
-    const per = rollupWorld(world);
     let totalPower = 0;
+    let powerUnknown = 0;
     let totalMachines = 0;
-    facs.forEach((f) => {
-      const a = aggregate(f);
-      totalPower += a.power;
-      totalMachines += a.machines;
-    });
-    const items = Object.keys(per).map((item) => ({ item, net: per[item].produced - per[item].consumed }));
-    const surplus = items.filter((x) => x.net > 0.001).sort((a, b) => b.net - a.net).slice(0, 6);
-    const deficit = items.filter((x) => x.net < -0.001).sort((a, b) => a.net - b.net).slice(0, 6);
+    let surplus: { item: string; net: number; cls?: string }[];
+    let deficit: { item: string; net: number; cls?: string }[];
+    let generationMW: number | null = null;
+    if (saveBalance) {
+      // Roadmap 4.2: a linked world's totals come from the save (configured rates).
+      const sum = worldSummary(saveBalance, 6);
+      totalPower = sum.powerMW;
+      powerUnknown = sum.powerUnknown;
+      totalMachines = sum.machines;
+      generationMW = sum.generationMW;
+      surplus = sum.surplus;
+      deficit = sum.deficit;
+    } else {
+      const per = rollupWorld(world);
+      facs.forEach((f) => {
+        const a = aggregate(f);
+        totalPower += a.power;
+        totalMachines += a.machines;
+      });
+      const items = Object.keys(per).map((item) => ({ item, net: per[item].produced - per[item].consumed }));
+      surplus = items.filter((x) => x.net > 0.001).sort((a, b) => b.net - a.net).slice(0, 6);
+      deficit = items.filter((x) => x.net < -0.001).sort((a, b) => a.net - b.net).slice(0, 6);
+    }
+    const netsFor = (x: { item: string; cls?: string }, mode: 'surplus' | 'deficit') =>
+      saveBalance && x.cls ? itemFactoryNetsFromSave(saveBalance, x.cls, mode, facs) : itemFactoryNets(world, x.item, mode);
     const toggleNet = (key: string) => setExpandedNet((cur) => (cur === key ? null : key));
     const focusFactory = (id: string) => up({ mapLock: { type: 'factory', id }, mapFocus: { type: 'factory', id } });
+    const focusSaveFactory = (id: string) => {
+      if (id !== UNASSIGNED_ID) focusFactory(id);
+    };
     body = (
       <>
         <div style={{ padding: '14px 16px 12px', borderBottom: '1px solid #161A21' }}>
@@ -1228,11 +1285,21 @@ function MapSidebar({
           <div style={{ fontSize: 11, color: '#7B828D', marginTop: 2 }}>
             {facs.length} factories · {connectionCount(world, allocationShipments(world))} routes
           </div>
+          {saveBalance && (
+            <div data-testid="map-world-from-save" style={{ fontSize: 10.5, color: '#6B7280', marginTop: 4 }}>
+              From save · configured rates{generationMW !== null && generationMW > 0 ? ` · ${fmt(generationMW)} MW generated` : ''}
+            </div>
+          )}
         </div>
         <div style={{ display: 'flex', borderBottom: '1px solid #161A21' }}>
           <div style={{ flex: 1, padding: '10px 14px', borderRight: '1px solid #161A21' }}>
             <div style={{ fontSize: 9.5, textTransform: 'uppercase', color: '#5E646E' }}>Total draw</div>
             <div style={{ fontFamily: MONO, fontWeight: 600, fontSize: 15, color: '#F5A95B', marginTop: 2 }}>{fmt(totalPower)} MW</div>
+            {powerUnknown > 0 && (
+              <div data-testid="map-power-unknown" style={{ fontSize: 10, color: '#6B7280', marginTop: 2 }}>
+                + {powerUnknown} unknown
+              </div>
+            )}
           </div>
           <div style={{ flex: 1, padding: '10px 14px' }}>
             <div style={{ fontSize: 9.5, textTransform: 'uppercase', color: '#5E646E' }}>Machines</div>
@@ -1251,9 +1318,9 @@ function MapSidebar({
                   net={x.net}
                   mode="surplus"
                   expanded={expandedNet === key}
-                  factories={expandedNet === key ? itemFactoryNets(world, x.item, 'surplus') : []}
+                  factories={expandedNet === key ? netsFor(x, 'surplus') : []}
                   onToggle={() => toggleNet(key)}
-                  onFactoryClick={focusFactory}
+                  onFactoryClick={focusSaveFactory}
                 />
               );
             })}
@@ -1270,9 +1337,9 @@ function MapSidebar({
                   net={x.net}
                   mode="deficit"
                   expanded={expandedNet === key}
-                  factories={expandedNet === key ? itemFactoryNets(world, x.item, 'deficit') : []}
+                  factories={expandedNet === key ? netsFor(x, 'deficit') : []}
                   onToggle={() => toggleNet(key)}
-                  onFactoryClick={focusFactory}
+                  onFactoryClick={focusSaveFactory}
                 />
               );
             })}

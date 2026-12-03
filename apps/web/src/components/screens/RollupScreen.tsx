@@ -6,6 +6,8 @@ import { aggregate, localInputByItem, rollupWorld } from '../../state/derive';
 import { useActions, useStore, useWorld } from '../../state/store';
 import { ItemSquare, MONO, SG } from '../bits';
 import { SplitLayout } from '../SplitLayout';
+import { useLinkedBalance } from '../../fromSave/useLinkedBalance';
+import { balanceNotes, saveRollup, UNASSIGNED_ID } from '../../fromSave/saveBalance';
 
 const ResourceMetrics = lazy(() => import('../ResourceMetrics'));
 import { RateBars, ShareBar } from '../ResourceCharts';
@@ -58,10 +60,19 @@ export function RollupScreen() {
   const [sort, setSort] = useState<SortField>('net');
   const [order, setOrder] = useState('desc');
 
-  const per = useMemo(() => rollupWorld(world), [world]);
+  // Roadmap 4.2: a linked world shows the save's configured rates by default; "Plan" is the
+  // manual model, as before.
+  const { linked, balance: saveBalance } = useLinkedBalance(world.id);
+  const [sourcePick, setSourcePick] = useState<'save' | 'plan'>('save');
+  const source = linked && sourcePick === 'save' ? 'save' : 'plan';
+  const fromSave = source === 'save';
+  const per = useMemo(
+    () => (fromSave ? (saveBalance ? saveRollup(saveBalance, world.factories) : {}) : rollupWorld(world)),
+    [fromSave, saveBalance, world],
+  );
   const items = useMemo(() => {
     const capacity = new Map<string, number>();
-    for (const factory of world.factories) {
+    if (!fromSave) for (const factory of world.factories) {
       for (const [item, { out }] of Object.entries(aggregate(factory).per)) {
         capacity.set(item, (capacity.get(item) ?? 0) + out);
       }
@@ -81,7 +92,7 @@ export function RollupScreen() {
         surplus: net > 0.001 ? net : null, deficit: net < -0.001 ? -net : null,
       };
     });
-  }, [per, world]);
+  }, [per, world, fromSave]);
   const directOutputs = new Set(ingredient ? RECIPES
     .filter((recipe) => recipe.inputs.some(({ item }) => item === ingredient))
     .flatMap((recipe) => recipe.outputs.map(({ item }) => item)) : []);
@@ -141,9 +152,41 @@ export function RollupScreen() {
       <div data-m-panel="" data-m-pad="" style={{ flex: 1, minWidth: 0, minHeight: 0, overflowY: 'auto', padding: '22px 26px 60px' }}>
         <div style={{ display: 'flex', alignItems: 'flex-end', gap: 14, marginBottom: 6 }}>
           <h1 style={{ fontFamily: SG, fontWeight: 700, fontSize: 22, margin: 0 }}>Resources</h1>
-          <span style={{ fontSize: 12.5, color: '#6B7280', paddingBottom: 3 }}>Net production across {world.factories.length} factories</span>
+          <span style={{ fontSize: 12.5, color: '#6B7280', paddingBottom: 3 }}>
+            {fromSave ? 'Configured rates from your save' : `Net production across ${world.factories.length} factories`}
+          </span>
+          {linked && (
+            <div role="group" aria-label="Data source" className="resource-source" style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
+              {(['save', 'plan'] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={source === k}
+                  onClick={() => setSourcePick(k)}
+                  style={{
+                    background: source === k ? '#1E222B' : 'transparent',
+                    border: `1px solid ${source === k ? '#3A404C' : '#262B34'}`,
+                    color: source === k ? '#E7E9ED' : '#8A909A',
+                    borderRadius: 6,
+                    padding: '4px 10px',
+                    fontSize: 11.5,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {k === 'save' ? 'From save' : 'Plan'}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-        <div style={{ fontSize: 12.5, color: '#7B828D', marginBottom: 22 }}>What do you have spare, and where is the missing supply coming from?</div>
+        <div style={{ fontSize: 12.5, color: '#7B828D', marginBottom: fromSave ? 6 : 22 }}>What do you have spare, and where is the missing supply coming from?</div>
+        {fromSave && (
+          <div data-testid="resources-save-note" style={{ fontSize: 11.5, color: '#6B7280', marginBottom: 22, lineHeight: 1.5 }}>
+            {saveBalance
+              ? <>What each machine is set to make and use at its clock speed, not measured throughput. Trains, trucks and drones aren't counted yet.{balanceNotes(saveBalance.world).length > 0 && <> Also: {balanceNotes(saveBalance.world).join('; ')}.</>}</>
+              : 'Reading the save…'}
+          </div>
+        )}
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 11 }}>
           <span style={{ color: '#F5A95B', fontSize: 13 }}>★</span>
@@ -360,7 +403,8 @@ export function RollupScreen() {
             <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '12px 14px' }}>
               <RateBars produced={rsb.produced} consumed={rsb.consumed} maxP={maxP} maxC={maxC} />
               <ShareBar title="Production by factory" entries={Object.values(rsb.producers.reduce<Record<string, { id: string; name: string; rate: number }>>((acc, p) => { const entry = acc[p.id] ??= { id: p.id, name: p.name.replace(' (local)', ''), rate: 0 }; entry.rate += p.rate; return acc; }, {}))} />
-              <ShareBar title="Production by recipe" entries={Object.values(rsb.recipes.reduce<Record<string, { id: string; name: string; rate: number }>>((acc, r) => { const entry = acc[r.recipeId] ??= { id: r.recipeId, name: r.name, rate: 0 }; entry.rate += r.rate; return acc; }, {}))} />
+              <ShareBar title={fromSave ? 'Production by recipe or machine' : 'Production by recipe'} entries={Object.values(rsb.recipes.reduce<Record<string, { id: string; name: string; rate: number }>>((acc, r) => { const entry = acc[r.recipeId] ??= { id: r.recipeId, name: r.name, rate: 0 }; entry.rate += r.rate; return acc; }, {}))} />
+              {!fromSave && <>
               <div style={{ fontSize: 10, letterSpacing: '.06em', textTransform: 'uppercase', color: '#F5A95B', marginBottom: 9 }}>Exports</div>
               <div style={{ display: 'grid', gap: 6, marginBottom: 18 }}>
                 {exports.map(({ from, partner, partnerFactoryId, rate, transport, requested }, index) => (
@@ -377,12 +421,13 @@ export function RollupScreen() {
                 ))}
                 {exports.length === 0 && <div style={{ fontSize: 11, color: '#9097A1' }}>No factory exports for this resource.</div>}
               </div>
+              </>}
               <div style={{ fontSize: 10, letterSpacing: '.06em', textTransform: 'uppercase', color: '#5BCB86', marginBottom: 9 }}>Produced by</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 18 }}>
                 {rsb.producers.map((p) => (
                   <div
                     key={p.id + p.name}
-                    onClick={() => openFactory(p.id)}
+                    onClick={() => p.id !== UNASSIGNED_ID && openFactory(p.id)}
                     style={{ display: 'flex', alignItems: 'center', gap: 9, background: '#0C100C', border: '1px solid #1B2A1E', borderRadius: 8, padding: '8px 10px', cursor: 'pointer' }}
                   >
                     <span style={{ width: 8, height: 8, borderRadius: 2, background: p.color, flex: '0 0 auto' }}></span>
@@ -399,7 +444,7 @@ export function RollupScreen() {
                 {rsb.consumers.map((p) => (
                   <div
                     key={p.id + p.name}
-                    onClick={() => openFactory(p.id)}
+                    onClick={() => p.id !== UNASSIGNED_ID && openFactory(p.id)}
                     style={{ display: 'flex', alignItems: 'center', gap: 9, background: '#100C0C', border: '1px solid #2A1B1B', borderRadius: 8, padding: '8px 10px', cursor: 'pointer' }}
                   >
                     <span style={{ width: 8, height: 8, borderRadius: 2, background: p.color, flex: '0 0 auto' }}></span>
