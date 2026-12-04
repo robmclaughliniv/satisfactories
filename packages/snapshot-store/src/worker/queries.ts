@@ -14,7 +14,7 @@ import {
 import { FOUNDATION_TILE_CM, fromSqlRow, quoteIdent, tableColumns } from '../columns';
 import type { Db } from '../sqlite';
 import type { MemberRow } from '../membership';
-import type { BBox, BuildableCategory, BuildablePoint, CategoryCounts } from '../types';
+import type { BBox, BuildableCategory, BuildablePoint, CategoryCounts, DroneLink, NetworkData, NetworkPathPoint, NetworkStop } from '../types';
 
 /** Keys per `IN (...)` list. Well under the bound-parameter limit, and small enough to keep plans index-driven. */
 export const KEY_CHUNK = 500;
@@ -401,4 +401,67 @@ export function balanceInputs(db: Db, snapshotId: string): { nodes: ResourceNode
     [snapshotId],
   );
   return { nodes, inventory };
+}
+
+// ---- Network map layers (transport-map-layers-plan.md) ---------------------------------------
+
+/** Classes drawn as hypertube stops: the entrances (passthroughs and supports are left out). */
+export const HYPERTUBE_STOP_CLASSES = ['Build_PipeHyperStart_C'] as const;
+/** The path table the importer's network pass writes. Older snapshots don't have it. */
+export const TABLE_NETWORK_PATH = 'network_path';
+
+function hasTable(db: Db, name: string): boolean {
+  return Number(db.selectValue("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?", [name] as never)) === 1;
+}
+
+function jsonRows<T>(db: Db, sql: string, bind: unknown[]): T[] {
+  return JSON.parse((db.selectValue(sql, bind as never) as string | null) ?? '[]') as T[];
+}
+
+/**
+ * The Networks layers' data for one snapshot, three small queries. Stations come from `station`
+ * (placed at their buildable), tube entrances from `buildable`, drone pairs from `drone_route`.
+ * Paths are read only when the snapshot file has `network_path`.
+ */
+export function networkData(db: Db, snapshotId: string): NetworkData {
+  const stops: NetworkStop[] = [];
+  for (const [kind, key, name, x, y] of jsonRows<[NetworkStop['kind'], string, string, number, number]>(
+    db,
+    `SELECT json_group_array(json_array(s.type, s.key, s.name, b.x, b.y))
+       FROM station s JOIN ${TABLE_BUILDABLE} b ON b.id = s.buildable_id
+      WHERE s.snapshot_id = ?`,
+    [snapshotId],
+  )) {
+    stops.push({ kind, key, name, x, y });
+  }
+  for (const [key, x, y] of jsonRows<[string, number, number]>(
+    db,
+    `SELECT json_group_array(json_array(key, x, y)) FROM ${TABLE_BUILDABLE}
+      WHERE snapshot_id = ? AND class_short IN (${placeholders(HYPERTUBE_STOP_CLASSES.length)})`,
+    [snapshotId, ...HYPERTUBE_STOP_CLASSES],
+  )) {
+    stops.push({ kind: 'hypertube', key, name: '', x, y });
+  }
+
+  const drones: DroneLink[] = jsonRows<[string, string, number, number, string, number, number]>(
+    db,
+    `SELECT json_group_array(json_array(r.port_key, sa.name, ba.x, ba.y, sb.name, bb.x, bb.y))
+       FROM drone_route r
+       JOIN station sa ON sa.snapshot_id = r.snapshot_id AND sa.key = r.port_key
+       JOIN ${TABLE_BUILDABLE} ba ON ba.id = sa.buildable_id
+       JOIN station sb ON sb.snapshot_id = r.snapshot_id AND sb.key = r.destination_port_key
+       JOIN ${TABLE_BUILDABLE} bb ON bb.id = sb.buildable_id
+      WHERE r.snapshot_id = ?`,
+    [snapshotId],
+  ).map(([key, an, ax, ay, bn, bx, by]) => ({ key, from: { x: ax, y: ay, name: an }, to: { x: bx, y: by, name: bn } }));
+
+  const paths: NetworkPathPoint[] = hasTable(db, TABLE_NETWORK_PATH)
+    ? jsonRows<[NetworkPathPoint['kind'], string, string, string, number]>(
+        db,
+        `SELECT json_group_array(json_array(kind, key, name, coords, length_m)) FROM ${TABLE_NETWORK_PATH} WHERE snapshot_id = ?`,
+        [snapshotId],
+      ).map(([kind, key, name, coords, length_m]) => ({ kind, key, name, coords: JSON.parse(coords) as number[], length_m }))
+    : [];
+
+  return { paths, stops, drones };
 }

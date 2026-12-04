@@ -28,6 +28,7 @@ import type {
   ReconcileResult,
   SaveBalance,
   TimedDiff,
+  NetworkData,
 } from '../types';
 import {
   applyManifestSchema,
@@ -634,6 +635,12 @@ export function createEngine(deps: EngineDeps) {
     async buildablePoints(snapshotId: string, categories: BuildableCategory[]): Promise<BuildablePoint[]> {
       const db = dbFor(snapshotId);
       return db ? q.buildablePoints(db, snapshotId, categories) : [];
+    },
+
+    /** The Networks map layers' data (rail, tubes, truck paths, drones) for one snapshot. */
+    async networkData(snapshotId: string): Promise<NetworkData> {
+      const db = dbFor(snapshotId);
+      return db ? q.networkData(db, snapshotId) : { paths: [], stops: [], drones: [] };
     },
 
     async buildablesByKeys(snapshotId: string, keys: string[]) {
