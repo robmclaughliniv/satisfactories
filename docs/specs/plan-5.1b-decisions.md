@@ -29,3 +29,4 @@ Numbers below are from the 5.1a shadow report on the Northern Stretch sample (`p
 
 - 5.1b ships **with** the 5.2 editors (D3), so the switch can't be clicked before 5.2 lands, whatever is picked here.
 - The groundwork on the 5.1b branch (empty plan stores, backup and report stores, the dry run, the parity tests) doesn't depend on any of these.
+- The golden tests found that the Northern Stretch template reuses one allocation id (`at_rip_modular`) on two lines. The conversion now renames the second one (`at_rip_modular__2`) and lists it in the report. Worlds started from the template likely have the same.

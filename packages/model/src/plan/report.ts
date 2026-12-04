@@ -24,6 +24,8 @@ export type PlanConversionReport = {
   unknown_names: { items: string[]; recipes: string[] };
   empty_sections: Array<{ factory_id: string; name: string }>;
   renamed_sections: Array<{ factory_id: string; from: string; to: string }>;
+  /** Allocation or claim ids v10 used on more than one row: later ones get a `__n` suffix. */
+  renamed_links: Array<{ from: string; to: string; line_id: string }>;
   /** v10 counts that weren't whole machines: rounded up with a matching clock (D4). */
   fractional_counts: Array<{ line_id: string; count: number; machine_count: number; clock: number }>;
   /** Supplies whose v10 transport wasn't Belt or Pipe (kept as `unset`). */
