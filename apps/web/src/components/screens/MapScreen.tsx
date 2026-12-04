@@ -28,8 +28,8 @@ import {
   type MachineCategory,
 } from '../../map/layers/machineCategories';
 import { startMachineSource, type MachineSourceInfo } from '../../map/machineSource';
-import { NETWORK_OPTIONS, networkCounts } from '../../map/layers/networkKinds';
-import { loadNetworkData } from '../../map/networkSource';
+import { HEAVY_NETWORK_KINDS, NETWORK_OPTIONS, networkCounts } from '../../map/layers/networkKinds';
+import { loadHeavyNetwork, loadNetworkData, type HeavyNetwork } from '../../map/networkSource';
 import { useSaveLinks } from '../../saveImport/useSaveLinks';
 import { useFactoryShapes, type WorldShapes } from '../../decisions/useFactoryShapes';
 import { useFactoryLines, useFactorySave, useLivePreview, useResolved, useUnassigned, useWorldBalance, type FactorySaveView } from '../../fromSave/useMembership';
@@ -40,7 +40,14 @@ import type { LineLinkArrow } from '../../map/lineLinks';
 import { useFactoryLineState } from '../../fromSave/useLineState';
 import { clearAuditMap, getAuditUi, useAuditUi } from '../../audit/uiState';
 import { lineIdOfHighlight, toggleSplitPart, type FactoryLineState, type SplitDraft } from '../../fromSave/lineState';
-import type { FactoryLines, NetworkData, NetworkKind, SaveBalance, WorldPointCm } from '@satisfactories/snapshot-store';
+import type {
+  FactoryLines,
+  HeavyNetworkKind,
+  NetworkData,
+  NetworkKind,
+  SaveBalance,
+  WorldPointCm,
+} from '@satisfactories/snapshot-store';
 import { factoryBalance, itemFactoryNetsFromSave, UNASSIGNED_ID, worldSummary } from '../../fromSave/saveBalance';
 
 const linkButton: CSSProperties = {
@@ -265,7 +272,7 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
       return next;
     });
   }, []);
-  // The Networks switches (rail, hypertubes, truck routes, drones): all off at first, remembered
+  // The Networks switches (rail, hypertubes, truck routes, drones, belts, power): all off at first, remembered
   // for the session. The data loads once per snapshot, the first time the map has a snapshot.
   const [networksOn, setNetworksOn] = useState<readonly NetworkKind[]>(getRememberedNetworks);
   const toggleNetwork = useCallback((k: NetworkKind) => {
@@ -292,8 +299,25 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
       alive = false;
     };
   }, [snapshot]);
+  // Belts and power lines are big on a large save, so each loads on its own, the first time its
+  // switch is on for this snapshot (cached after that).
+  const [heavy, setHeavy] = useState<Partial<Record<HeavyNetworkKind, HeavyNetwork>>>({});
+  useEffect(() => setHeavy({}), [snapshot]);
+  useEffect(() => {
+    if (!snapshot) return;
+    let alive = true;
+    for (const kind of HEAVY_NETWORK_KINDS) {
+      if (!networksOn.includes(kind)) continue;
+      void loadHeavyNetwork(snapshot, kind).then((net) => {
+        if (alive) setHeavy((cur) => (cur[kind] === net ? cur : { ...cur, [kind]: net }));
+      });
+    }
+    return () => {
+      alive = false;
+    };
+  }, [snapshot, networksOn]);
   const networkCount = useMemo(() => networkCounts(networkData), [networkData]);
-  const networksProp = useMemo(() => ({ data: networkData, shown: networksOn }), [networkData, networksOn]);
+  const networksProp = useMemo(() => ({ data: networkData, shown: networksOn, heavy }), [networkData, networksOn, heavy]);
   const [tool, setTool] = useState<ToolState>({ kind: 'idle' });
   const toolRef = useRef(tool);
   toolRef.current = tool;
@@ -773,7 +797,7 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
             label="Networks"
             value={networkFilterLabel(networksOn, NETWORK_LABELS)}
             active={networksOn.length > 0}
-            title="Highlight the rail, hypertube, truck and drone networks from the imported save"
+            title="Highlight the rail, hypertube, truck, drone, belt and power networks from the imported save"
             width={230}
           >
             <FilterHeading>From the save</FilterHeading>
