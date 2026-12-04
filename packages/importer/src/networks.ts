@@ -1,11 +1,12 @@
 /**
  * Network geometry for the map's Networks layers (transport-map-layers-plan.md): where rail track,
- * hypertubes and recorded truck paths run. Physical shapes only; which factory feeds which is 4.1's
+ * hypertubes, recorded truck paths, conveyor belts and power lines run. Physical shapes only; which factory feeds which is 4.1's
  * transport links. Drones need nothing here: `drone_route` and the port buildables already place them.
  *
  * - Rail and hypertubes: each piece's `mSplineData` (points with arrive/leave tangents, in the
  *   actor's local space) is put through the actor transform and sampled as a cubic Hermite curve,
  *   the same curve the game draws.
+ * - Belts: the same spline sampling. Power lines: a straight wire between two world points.
  * - Trucks: each `FGDrivingTargetList` walked from `mFirst` via `mNext`; every target point is an
  *   actor with a position. The name comes from the `FGSavedWheeledVehiclePath` sharing the list.
  *
@@ -15,13 +16,13 @@
 import { arrayValues, ref, shortClass, text } from './props';
 import type { SaveObjectLike, SaveTransform, Vec3 } from './saveLike';
 
-export type NetworkKind = 'rail' | 'hypertube' | 'truck';
+export type NetworkKind = 'rail' | 'hypertube' | 'truck' | 'belt' | 'power';
 
 export type NetworkPath = {
   kind: NetworkKind;
   /** The piece's or the target list's instance name. */
   key: string;
-  /** Truck path name; empty for rail and tubes. */
+  /** Truck path name, or the belt's tier ("Mk5"); empty for rail, tubes and power lines. */
   name: string;
   /** Flat `[x0, y0, x1, y1, …]` in world cm, rounded to whole metres. At least two points. */
   coords: number[];
@@ -35,7 +36,8 @@ export type NetworkPath = {
 
 export type NetworksResult = {
   paths: NetworkPath[];
-  /** Pieces or lists that matched a network class but had no usable geometry, by kind. */
+  /** Pieces or lists that matched a network class but had no usable geometry, by kind. Power lines
+   *  that run straight up are left out without counting: they're fine, just invisible from above. */
   skipped: Record<NetworkKind, number>;
 };
 
@@ -43,6 +45,11 @@ export type NetworksResult = {
 const RAIL = /^Build_RailroadTrack(Integrated)?_C$/;
 /** Hypertube pieces (not entrances, supports or passthroughs, which are points). */
 const HYPERTUBE = /^Build_PipeHyper_C$/;
+/** Conveyor belt pieces. Lifts are left out: they run straight up, so from above they're a point. */
+const BELT = /^Build_ConveyorBeltMk(\d+)_C$/;
+/** Power lines. Each holds its two end points in world space (`mWireInstances[].Locations`).
+ *  Decorative light strings (`Build_XmassLightsLine_C`) are left out. */
+const POWER = /^Build_PowerLine_C$/;
 
 /** One sample per this many cm along a curve's chord, at least one segment per spline section. */
 const SAMPLE_STEP_CM = 1000;
@@ -124,7 +131,18 @@ export function sampleSpline(obj: SaveObjectLike): number[] | null {
   return out;
 }
 
-/** Rounds, drops repeated points and builds the row. Null when fewer than two distinct points remain. */
+/** A power line's two ends, world x/y, or null when the wire has none. */
+export function wireEnds(obj: SaveObjectLike): number[] | null {
+  const inst = arrayValues(obj, 'mWireInstances')[0] as { properties?: { Locations?: unknown[] } } | undefined;
+  const locs = (inst?.properties?.Locations ?? []).map((l) => {
+    const v = (l as { value?: unknown })?.value ?? l;
+    return isVec(v) ? v : null;
+  });
+  if (locs.length < 2 || !locs[0] || !locs[1]) return null;
+  return [locs[0].x, locs[0].y, locs[1].x, locs[1].y];
+}
+
+/** Rounds, drops repeated and in-line points and builds the row. Null when fewer than two distinct points remain. */
 export function pathRow(kind: NetworkKind, key: string, name: string, raw: number[]): NetworkPath | null {
   const coords: number[] = [];
   for (let i = 0; i + 1 < raw.length; i += 2) {
@@ -132,6 +150,14 @@ export function pathRow(kind: NetworkKind, key: string, name: string, raw: numbe
     const y = round(raw[i + 1]);
     const n = coords.length;
     if (n >= 2 && coords[n - 2] === x && coords[n - 1] === y) continue;
+    // Drop the previous point when it sits exactly on the line from the one before to this one
+    // (straight runs, common on belts): same drawing, fewer vertices.
+    if (n >= 4) {
+      const ax = coords[n - 4], ay = coords[n - 3], bx = coords[n - 2], by = coords[n - 1];
+      const cross = (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+      const forward = (bx - ax) * (x - bx) + (by - ay) * (y - by) > 0;
+      if (cross === 0 && forward) coords.length = n - 2;
+    }
     coords.push(x, y);
   }
   if (coords.length < 4) return null;
@@ -154,7 +180,7 @@ export function pathRow(kind: NetworkKind, key: string, name: string, raw: numbe
 
 export function mapNetworks(objects: Iterable<SaveObjectLike>, byName: Map<string, SaveObjectLike>): NetworksResult {
   const paths: NetworkPath[] = [];
-  const skipped: Record<NetworkKind, number> = { rail: 0, hypertube: 0, truck: 0 };
+  const skipped: Record<NetworkKind, number> = { rail: 0, hypertube: 0, truck: 0, belt: 0, power: 0 };
   const lists: SaveObjectLike[] = [];
   const pathNameByList = new Map<string, string>();
 
@@ -166,6 +192,24 @@ export function mapNetworks(objects: Iterable<SaveObjectLike>, byName: Map<strin
       const row = raw && pathRow(kind, o.instanceName, '', raw);
       if (row) paths.push(row);
       else skipped[kind]++;
+      continue;
+    }
+    const belt = BELT.exec(cls);
+    if (belt) {
+      const raw = sampleSpline(o);
+      const row = raw && pathRow('belt', o.instanceName, `Mk${belt[1]}`, raw);
+      if (row) paths.push(row);
+      else skipped.belt++;
+      continue;
+    }
+    if (POWER.test(cls)) {
+      const raw = wireEnds(o);
+      if (!raw) skipped.power++;
+      else {
+        // A wire straight up (a tower to its platform) has no length from above: nothing to draw.
+        const row = pathRow('power', o.instanceName, '', raw);
+        if (row) paths.push(row);
+      }
       continue;
     }
     if (cls === 'FGDrivingTargetList') lists.push(o);
@@ -194,7 +238,7 @@ export function mapNetworks(objects: Iterable<SaveObjectLike>, byName: Map<strin
   }
 
   // Stable order: by kind, then key, so re-imports of the same save give the same rows.
-  const order: Record<NetworkKind, number> = { rail: 0, hypertube: 1, truck: 2 };
+  const order: Record<NetworkKind, number> = { rail: 0, hypertube: 1, truck: 2, belt: 3, power: 4 };
   paths.sort((a, b) => order[a.kind] - order[b.kind] || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   return { paths, skipped };
 }

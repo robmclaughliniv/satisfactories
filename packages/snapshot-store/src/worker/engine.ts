@@ -28,7 +28,9 @@ import type {
   ReconcileResult,
   SaveBalance,
   TimedDiff,
+  HeavyNetworkKind,
   NetworkData,
+  NetworkPathPoint,
 } from '../types';
 import {
   applyManifestSchema,
@@ -637,10 +639,16 @@ export function createEngine(deps: EngineDeps) {
       return db ? q.buildablePoints(db, snapshotId, categories) : [];
     },
 
-    /** The Networks map layers' data (rail, tubes, truck paths, drones) for one snapshot. */
+    /** The Networks map layers' data (rail, tubes, truck paths, drones; belts and power counted only). */
     async networkData(snapshotId: string): Promise<NetworkData> {
       const db = dbFor(snapshotId);
-      return db ? q.networkData(db, snapshotId) : { paths: [], stops: [], drones: [] };
+      return db ? q.networkData(db, snapshotId) : { paths: [], stops: [], drones: [], heavyCounts: { belt: 0, power: 0 } };
+    },
+
+    /** Every belt or every power line in one snapshot, for the Networks switch of that name. */
+    async networkPaths(snapshotId: string, kind: HeavyNetworkKind): Promise<NetworkPathPoint[]> {
+      const db = dbFor(snapshotId);
+      return db ? q.networkPaths(db, snapshotId, kind) : [];
     },
 
     async buildablesByKeys(snapshotId: string, keys: string[]) {

@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MutableRefObject } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MutableRefObject } from 'react';
 import { createPortal } from 'react-dom';
 import {
   LngLat,
@@ -46,12 +46,14 @@ import {
   type PopupExtras,
 } from './layers/machines';
 import type { MachineSource } from './machineSource';
-import type { NetworkData, NetworkKind, WorldPointCm } from '@satisfactories/snapshot-store';
+import type { HeavyNetworkKind, NetworkData, NetworkKind, NetworkPathPoint, WorldPointCm } from '@satisfactories/snapshot-store';
 import {
   NETWORK_CLICK_LAYERS,
+  NETWORK_HEAVY_SOURCE,
   NETWORK_LAYERS,
   NETWORK_LINES_SOURCE,
   NETWORK_STOPS_SOURCE,
+  heavyNetworkGeoJSON,
   networkGeoJSON,
   networkPopupText,
 } from './layers/networks';
@@ -154,8 +156,13 @@ export interface MapCanvasProps {
   onMachineShiftClick?: ((key: string) => void) | null;
   /** Phase 3: arrows between the selected factory's confirmed lines. */
   lineLinks?: readonly LineLinkArrow[] | null;
-  /** The Networks switches: the snapshot's rail, tube, truck and drone data and which are on. */
-  networks?: { data: NetworkData | null; shown: readonly NetworkKind[] } | null;
+  /** The Networks switches: the snapshot's rail, tube, truck and drone data, the belts and power
+   *  lines once loaded (null until then), and which switches are on. */
+  networks?: {
+    data: NetworkData | null;
+    heavy?: Partial<Record<HeavyNetworkKind, readonly NetworkPathPoint[] | null>>;
+    shown: readonly NetworkKind[];
+  } | null;
   /** Phase 3 track 1c: center here (game cm) whenever `token` changes ("Show on map", "Draw a factory here"). */
   focusCenter?: { x: number; y: number; token: number } | null;
 }
@@ -288,6 +295,8 @@ function buildStyle(zFit: number, viewMin: number): StyleSpecification {
       [LINE_LINKS_SOURCE]: { type: 'geojson', data: EMPTY_ROUTES },
       [NETWORK_LINES_SOURCE]: { type: 'geojson', data: EMPTY_ROUTES },
       [NETWORK_STOPS_SOURCE]: { type: 'geojson', data: EMPTY_ROUTES },
+      [NETWORK_HEAVY_SOURCE.belt]: { type: 'geojson', data: EMPTY_ROUTES },
+      [NETWORK_HEAVY_SOURCE.power]: { type: 'geojson', data: EMPTY_ROUTES },
     },
     layers,
   };
@@ -710,6 +719,29 @@ export default function MapCanvas(props: MapCanvasProps) {
       containerRef.current.dataset.networkStops = String(stops.features.length);
     }
   }, [map, styleReady, networkData, networkShown]);
+  // Belts and power lines: each built once when loaded, sent to the map when its switch turns on,
+  // and cleared when it turns off. Other switches flipping doesn't touch them.
+  const heavyBelt = networks?.heavy?.belt ?? null;
+  const heavyPower = networks?.heavy?.power ?? null;
+  const beltLines = useMemo(() => (heavyBelt ? heavyNetworkGeoJSON(heavyBelt, cal, toLngLat) : null), [heavyBelt]);
+  const powerLines = useMemo(() => (heavyPower ? heavyNetworkGeoJSON(heavyPower, cal, toLngLat) : null), [heavyPower]);
+  const beltOn = networkShown.split(',').includes('belt');
+  const powerOn = networkShown.split(',').includes('power');
+  const setHeavy = useCallback(
+    (kind: HeavyNetworkKind, fc: { features: unknown[] } | null) => {
+      if (!map) return;
+      (map.getSource(NETWORK_HEAVY_SOURCE[kind]) as GeoJSONSource | undefined)?.setData((fc ?? EMPTY_ROUTES) as never);
+      // Feature counts, for tests.
+      if (containerRef.current) containerRef.current.dataset[kind === 'belt' ? 'networkBelts' : 'networkPower'] = String(fc?.features.length ?? 0);
+    },
+    [map],
+  );
+  useEffect(() => {
+    if (styleReady) setHeavy('belt', beltOn ? beltLines : null);
+  }, [styleReady, setHeavy, beltLines, beltOn]);
+  useEffect(() => {
+    if (styleReady) setHeavy('power', powerOn ? powerLines : null);
+  }, [styleReady, setHeavy, powerLines, powerOn]);
   useEffect(() => {
     if (!map || !focusCenter) return;
     const rel = clampRel(Math.max(relRef.current, 4));

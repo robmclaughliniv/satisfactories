@@ -15,7 +15,7 @@ import {
 import { FOUNDATION_TILE_CM, fromSqlRow, quoteIdent, tableColumns } from '../columns';
 import type { Db } from '../sqlite';
 import type { MemberRow } from '../membership';
-import type { BBox, BuildableCategory, BuildablePoint, CategoryCounts, DroneLink, NetworkData, NetworkPathPoint, NetworkStop } from '../types';
+import type { BBox, BuildableCategory, BuildablePoint, CategoryCounts, DroneLink, HeavyNetworkKind, NetworkData, NetworkPathPoint, NetworkStop } from '../types';
 
 /** Keys per `IN (...)` list. Well under the bound-parameter limit, and small enough to keep plans index-driven. */
 export const KEY_CHUNK = 500;
@@ -449,11 +449,31 @@ export function networkData(db: Db, snapshotId: string): NetworkData {
     [snapshotId],
   ).map(([key, an, ax, ay, bn, bx, by]) => ({ key, from: { x: ax, y: ay, name: an }, to: { x: bx, y: by, name: bn } }));
 
-  const paths: NetworkPathPoint[] = jsonRows<[NetworkPathPoint['kind'], string, string, string, number]>(
-      db,
-      `SELECT json_group_array(json_array(kind, key, name, coords, length_m)) FROM ${TABLE_NETWORK_PATH} WHERE snapshot_id = ?`,
-      [snapshotId],
-  ).map(([kind, key, name, coords, length_m]) => ({ kind, key, name, coords: JSON.parse(coords) as number[], length_m }));
+  const paths = pathRows(db, `snapshot_id = ? AND kind NOT IN (${placeholders(HEAVY_KINDS.length)})`, [snapshotId, ...HEAVY_KINDS]);
 
-  return { paths, stops, drones };
+  const heavyCounts: Record<HeavyNetworkKind, number> = { belt: 0, power: 0 };
+  for (const r of db.selectObjects(
+    `SELECT kind, count(*) AS n FROM ${TABLE_NETWORK_PATH}
+      WHERE snapshot_id = ? AND kind IN (${placeholders(HEAVY_KINDS.length)}) GROUP BY kind`,
+    [snapshotId, ...HEAVY_KINDS],
+  )) {
+    heavyCounts[r.kind as HeavyNetworkKind] = Number(r.n);
+  }
+
+  return { paths, stops, drones, heavyCounts };
+}
+
+const HEAVY_KINDS: readonly HeavyNetworkKind[] = ['belt', 'power'];
+
+function pathRows(db: Db, where: string, params: (string | number)[]): NetworkPathPoint[] {
+  return jsonRows<[NetworkPathPoint['kind'], string, string, string, number]>(
+    db,
+    `SELECT json_group_array(json_array(kind, key, name, json(coords), length_m)) FROM ${TABLE_NETWORK_PATH} WHERE ${where}`,
+    params,
+  ).map(([kind, key, name, coords, length_m]) => ({ kind, key, name, coords: coords as unknown as number[], length_m }));
+}
+
+/** Every belt or every power line in a snapshot (the heavy Networks kinds, loaded on their own). */
+export function networkPaths(db: Db, snapshotId: string, kind: HeavyNetworkKind): NetworkPathPoint[] {
+  return pathRows(db, 'snapshot_id = ? AND kind = ?', [snapshotId, kind]);
 }

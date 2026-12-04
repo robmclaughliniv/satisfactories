@@ -4,7 +4,7 @@
  * `Location`, `ArriveTangent` and `LeaveTangent` vectors in the actor's local space.
  */
 import { describe, expect, it } from 'vitest';
-import { hermite, mapNetworks, pathRow, rotate, sampleSpline } from './networks';
+import { hermite, mapNetworks, pathRow, rotate, sampleSpline, wireEnds } from './networks';
 import type { SaveObjectLike } from './saveLike';
 import { entity, key, objProp } from './test/fixtures';
 
@@ -15,6 +15,10 @@ const TUBE_START = '/Game/FactoryGame/Buildable/Factory/PipeHyperStart/Build_Pip
 const TARGET = '/Game/FactoryGame/Buildable/Vehicle/BP_VehicleTargetPoint.BP_VehicleTargetPoint_C';
 const LIST = '/Script/FactoryGame.FGDrivingTargetList';
 const SAVED_PATH = '/Script/FactoryGame.FGSavedWheeledVehiclePath';
+const BELT5 = '/Game/FactoryGame/Buildable/Factory/ConveyorBeltMk5/Build_ConveyorBeltMk5.Build_ConveyorBeltMk5_C';
+const LIFT5 = '/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk5/Build_ConveyorLiftMk5.Build_ConveyorLiftMk5_C';
+const POWER_LINE = '/Game/FactoryGame/Buildable/Factory/PowerLine/Build_PowerLine.Build_PowerLine_C';
+const LIGHTS = '/Game/FactoryGame/Events/Christmas/Buildings/XmassLightsLine/Build_XmassLightsLine.Build_XmassLightsLine_C';
 
 const v = (x: number, y: number, z = 0) => ({ x, y, z });
 const vecProp = (name: string, value: { x: number; y: number; z: number }) => ({ type: 'StructProperty', name, value });
@@ -23,6 +27,15 @@ const splinePoint = (loc: ReturnType<typeof v>, arrive: ReturnType<typeof v>, le
   properties: { Location: vecProp('Location', loc), ArriveTangent: vecProp('ArriveTangent', arrive), LeaveTangent: vecProp('LeaveTangent', leave) },
 });
 const spline = (...pts: ReturnType<typeof splinePoint>[]) => ({ mSplineData: { type: 'StructArrayProperty', name: 'mSplineData', values: pts } });
+
+/** A power line's `mWireInstances`: one instance with two world locations. */
+const wireProps = (a: ReturnType<typeof v>, b: ReturnType<typeof v>) => ({
+  mWireInstances: {
+    type: 'StructArrayProperty',
+    name: 'mWireInstances',
+    values: [{ type: 'WireInstance', properties: { Locations: [vecProp('Locations', a), vecProp('Locations', b)] } }],
+  },
+});
 
 /** A straight piece along +x: tangents equal the chord, so the Hermite curve is the line itself. */
 const straight = (cls: string, id: string, lengthCm: number, at = v(0, 0)) =>
@@ -83,6 +96,11 @@ describe('pathRow', () => {
     expect([row.min_x, row.min_y, row.max_x, row.max_y]).toEqual([0, 0, 1000, 2000]);
   });
 
+  it('drops points that sit on a straight run, but keeps a turn back', () => {
+    expect(pathRow('belt', 'k', '', [0, 0, 1000, 0, 2000, 0, 2000, 500])!.coords).toEqual([0, 0, 2000, 0, 2000, 500]);
+    expect(pathRow('belt', 'k', '', [0, 0, 2000, 0, 1000, 0])!.coords).toEqual([0, 0, 2000, 0, 1000, 0]);
+  });
+
   it('is null when everything rounds onto one point', () => {
     expect(pathRow('rail', 'k', '', [0, 0, 20, 20])).toBeNull();
   });
@@ -102,7 +120,35 @@ describe('mapNetworks', () => {
       ['rail', 30],
       ['hypertube', 15],
     ]);
-    expect(skipped).toEqual({ rail: 0, hypertube: 0, truck: 0 });
+    expect(skipped).toEqual({ rail: 0, hypertube: 0, truck: 0, belt: 0, power: 0 });
+  });
+
+  it('reads belts with their tier and power lines from their two wire ends, but not lifts or light strings', () => {
+    const wire = (cls: string, id: string, a: ReturnType<typeof v>, b: ReturnType<typeof v>) =>
+      entity(cls, id, wireProps(a, b), [], a);
+    const objs = [
+      straight(BELT5, 'Build_ConveyorBeltMk5_C_1', 1200, v(0, 9000)),
+      entity(LIFT5, 'Build_ConveyorLiftMk5_C_1', {}, [], v(0, 9000)),
+      wire(POWER_LINE, 'Build_PowerLine_C_1', v(0, 0, 300), v(3000, 4000, 500)),
+      wire(LIGHTS, 'Build_XmassLightsLine_C_1', v(0, 0), v(1000, 0)),
+      entity(POWER_LINE, 'Build_PowerLine_C_2'),
+      wire(POWER_LINE, 'Build_PowerLine_C_3', v(500, 500, 0), v(500, 500, 2800)),
+    ];
+    const { paths, skipped } = mapNetworks(objs, byNameOf(objs));
+    expect(paths.map((p) => [p.kind, p.name, p.coords, p.length_m])).toEqual([
+      ['belt', 'Mk5', [0, 9000, 1200, 9000], 12],
+      ['power', '', [0, 0, 3000, 4000], 50],
+    ]);
+    expect(skipped).toMatchObject({ belt: 0, power: 1 });
+  });
+
+  it('wireEnds reads both struct-wrapped and bare locations', () => {
+    expect(wireEnds(entity(POWER_LINE, 'w', wireProps(v(1, 2), v(3, 4))))).toEqual([1, 2, 3, 4]);
+    const bare = entity(POWER_LINE, 'w2', {
+      mWireInstances: { type: 'StructArrayProperty', name: 'mWireInstances', values: [{ type: 'WireInstance', properties: { Locations: [v(5, 6), v(7, 8)] } }] },
+    });
+    expect(wireEnds(bare)).toEqual([5, 6, 7, 8]);
+    expect(wireEnds(entity(POWER_LINE, 'w3'))).toBeNull();
   });
 
   it('counts a piece with no spline as skipped', () => {

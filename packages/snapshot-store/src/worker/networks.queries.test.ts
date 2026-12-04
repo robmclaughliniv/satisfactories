@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateSyntheticSnapshot } from '../synthetic';
 import { loadedSnapshotDb } from '../test/helpers';
-import { networkData } from './queries';
+import { networkData, networkPaths } from './queries';
 
 describe('networkData', () => {
   it('reads paths and places stations, tube entrances and drone pairs', async () => {
@@ -17,6 +17,9 @@ describe('networkData', () => {
     const drone_route = [{ snapshot_id: sid, port_key: a.key, destination_port_key: b.key }];
     const network_path = [
       { snapshot_id: sid, kind: 'truck' as const, key: 'L1', name: 'Coal run', coords: '[0,0,1000,0]', length_m: 10, min_x: 0 as never, min_y: 0 as never, max_x: 1000 as never, max_y: 0 as never },
+      { snapshot_id: sid, kind: 'belt' as const, key: 'B1', name: 'Mk5', coords: '[0,0,500,0]', length_m: 5, min_x: 0 as never, min_y: 0 as never, max_x: 500 as never, max_y: 0 as never },
+      { snapshot_id: sid, kind: 'belt' as const, key: 'B2', name: 'Mk6', coords: '[0,100,500,100]', length_m: 5, min_x: 0 as never, min_y: 100 as never, max_x: 500 as never, max_y: 100 as never },
+      { snapshot_id: sid, kind: 'power' as const, key: 'P1', name: '', coords: '[0,0,0,3000]', length_m: 30, min_x: 0 as never, min_y: 0 as never, max_x: 0 as never, max_y: 3000 as never },
     ];
     const { db } = await loadedSnapshotDb(g.snapshot, { ...g.tables, buildable, station, drone_route, network_path });
 
@@ -31,7 +34,13 @@ describe('networkData', () => {
     );
     expect(got.stops).toHaveLength(4);
     expect(got.drones).toEqual([{ key: a.key, from: { x: a.x, y: a.y, name: 'Coal port' }, to: { x: b.x, y: b.y, name: 'Base port' } }]);
-    expect(networkData(db, 'nope')).toEqual({ paths: [], stops: [], drones: [] });
+    expect(got.heavyCounts).toEqual({ belt: 2, power: 1 });
+    expect(networkPaths(db, sid, 'belt').map((p) => [p.key, p.name, p.coords])).toEqual(
+      expect.arrayContaining([['B1', 'Mk5', [0, 0, 500, 0]], ['B2', 'Mk6', [0, 100, 500, 100]]]),
+    );
+    expect(networkPaths(db, sid, 'power')).toEqual([{ kind: 'power', key: 'P1', name: '', coords: [0, 0, 0, 3000], length_m: 30 }]);
+    expect(networkPaths(db, 'nope', 'belt')).toEqual([]);
+    expect(networkData(db, 'nope')).toEqual({ paths: [], stops: [], drones: [], heavyCounts: { belt: 0, power: 0 } });
 
     db.close();
   });

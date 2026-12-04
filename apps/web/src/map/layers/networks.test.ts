@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { NetworkData } from '@satisfactories/snapshot-store';
 import { MAP_CALIBRATION } from '../calibration';
-import { networkCounts, networkGeoJSON, networkPopupText } from './networks';
+import { heavyNetworkGeoJSON, isHeavyNetwork, networkCounts, networkGeoJSON, networkPopupText } from './networks';
 
 const toLngLat = (m: { u: number; v: number }) => [m.u, m.v] as [number, number];
 
@@ -18,6 +18,7 @@ const data: NetworkData = {
     { kind: 'drone', key: 'p1', name: 'Coal port', x: 0, y: 0 },
   ],
   drones: [{ key: 'p1', from: { x: 0, y: 0, name: 'Coal port' }, to: { x: 60000, y: 80000, name: 'Base' } }],
+  heavyCounts: { belt: 3, power: 0 },
 };
 
 describe('networkGeoJSON', () => {
@@ -43,10 +44,33 @@ describe('networkGeoJSON', () => {
   });
 });
 
+describe('heavyNetworkGeoJSON', () => {
+  it('builds one line per belt or power line, skipping single points; empty before loading', () => {
+    const belts = [
+      { kind: 'belt' as const, key: 'b1', name: 'Mk5', coords: [0, 0, 1200, 0], length_m: 12 },
+      { kind: 'belt' as const, key: 'b2', name: 'Mk6', coords: [0, 0], length_m: 0 },
+    ];
+    const fc = heavyNetworkGeoJSON(belts, MAP_CALIBRATION, toLngLat);
+    expect(fc.features.map((f) => [f.properties.key, f.properties.name, f.geometry.coordinates.length])).toEqual([['b1', 'Mk5', 2]]);
+    expect(heavyNetworkGeoJSON(null, MAP_CALIBRATION, toLngLat).features).toEqual([]);
+  });
+
+  it('marks belts and power as the kinds loaded on their own', () => {
+    expect(['rail', 'hypertube', 'truck', 'drone', 'belt', 'power'].filter((k) => isHeavyNetwork(k as never))).toEqual(['belt', 'power']);
+  });
+});
+
 describe('networkCounts', () => {
   it('counts lines and stops per network, zero without data', () => {
-    expect(networkCounts(null)).toEqual({ rail: 0, hypertube: 0, truck: 0, drone: 0 });
-    expect(networkCounts({ ...data, stops: data.stops.filter((s) => s.kind !== ('train' as never)) })).toEqual({ rail: 2, hypertube: 2, truck: 1, drone: 2 });
+    expect(networkCounts(null)).toEqual({ rail: 0, hypertube: 0, truck: 0, drone: 0, belt: 0, power: 0 });
+    expect(networkCounts({ ...data, stops: data.stops.filter((s) => s.kind !== ('train' as never)) })).toEqual({
+      rail: 2,
+      hypertube: 2,
+      truck: 1,
+      drone: 2,
+      belt: 3, // belts and power lines are counted by the store, not loaded with the rest
+      power: 0,
+    });
   });
 });
 
@@ -57,5 +81,7 @@ describe('networkPopupText', () => {
     expect(networkPopupText({ kind: 'rail', name: 'North' })).toBe('Rail: North');
     expect(networkPopupText({ kind: 'hypertube', name: '', length_m: 50 })).toBe('Hypertubes (50 m)');
     expect(networkPopupText({ kind: 'hypertube', name: '' })).toBeNull();
+    expect(networkPopupText({ kind: 'belt', name: 'Mk5', length_m: 12 })).toBe('Belt Mk5 (12 m)');
+    expect(networkPopupText({ kind: 'power', name: '', length_m: 30 })).toBe('Power line (30 m)');
   });
 });

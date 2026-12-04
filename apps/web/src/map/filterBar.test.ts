@@ -42,7 +42,7 @@ describe('layer visibility', () => {
 });
 
 describe('Networks dropdown', () => {
-  const labels = { rail: 'Rail', hypertube: 'Hypertubes', truck: 'Truck routes', drone: 'Drones' } as const;
+  const labels = { rail: 'Rail', hypertube: 'Hypertubes', truck: 'Truck routes', drone: 'Drones', belt: 'Belts', power: 'Power' } as const;
   it('starts with every network off and remembers the switches for the session', () => {
     expect(getRememberedNetworks()).toEqual([]);
     rememberNetworks(['rail', 'drone']);
