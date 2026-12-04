@@ -105,7 +105,8 @@ All keyed `[world_id+id]` like the v1 tables. All go into drafts, checkpoints an
 | `clock` | fraction 0.01–2.5 | Default 1.0. One clock for the whole line (D4) |
 | `boost` | multiplier ≥ 1 | Default 1. Somersloops; hidden in the UI until wanted (D4) |
 | `actual_line_id` | string \| null | Confirmed save `line.id` this line is meant to be (D10) |
-| `status` | `active` \| `archived` | Archived lines drop out of flows and Compare |
+| `status` | `active` \| `needs_review` \| `archived` | `needs_review` = the migration couldn't resolve its recipe. `needs_review` and `archived` lines drop out of flows and Compare |
+| `review_note` | string | Why it needs review, with the original v10 name |
 | `notes` | string | |
 | `created_at`, `updated_at` | ISO | |
 
@@ -126,7 +127,7 @@ One row = one planned flow of one item at a fixed requested rate.
 |---|---|---|
 | `id`, `world_id` | string | Allocation id kept; claims get `src_<rowId>_<n>` |
 | `from` | endpoint | See below |
-| `to` | endpoint | |
+| `to` | endpoint \| null | Null only while `status = needs_review` (an unresolved v10 target) |
 | `item_short` | string | |
 | `rate` | items/min | The request, as typed |
 | `medium` | `belt` \| `pipe` \| `train` \| `truck` \| `drone` \| `unset` | |
@@ -139,6 +140,8 @@ One row = one planned flow of one item at a fixed requested rate.
 - `line` → a `planned_line`
 - `supply` → a `planned_supply` (only as `from`)
 - `factory` → a factory's **shared inbound pool** for that item. As `to` on a line's output = an export to that factory. As `from` into a line of the same factory = a claim on that factory's imports. As `from` on another factory = a factory-level shipment (v10 routes, which carry unclaimed local supply).
+
+A `to` of null is allowed only on a `needs_review` link: the item and rate are kept, the original target text is in `review_note`, and the link adds nothing to flows until someone picks a real endpoint.
 
 This keeps v10's "factory inputs are shared supply" rule (`AGENTS.md`) without new concepts.
 
@@ -214,10 +217,10 @@ Why: the function is exercised on Rob's real worlds for weeks before anything is
 
 ### 5.2 Field rules (in order)
 
-1. **Keys.** `recipeId` → `recipe_short`, item names → `item_short` via `legacyNameToClass`. An unknown name keeps the line but marks it `needs_review` with the original name in `review_note`. It is never dropped.
+1. **Keys.** `recipeId` → `recipe_short`, item names → `item_short` via `legacyNameToClass`. An unknown name keeps the line but sets `planned_line.status = needs_review` with the original name in `review_note` (§3.1). It is never dropped.
 2. **Sections.** Each section's rows → `planned_line` with `section_label = section.name`, `sort` = row index. `factory.section_order` = section names in order, **including empty sections**. Duplicate names get " (2)".
 3. **Rows.** `machine_count = count`, `clock = 1`, `boost = 1`, `status = active`. `destinations` must be `[]` (run `upgradeProduction` first, as `migratePersisted` already does).
-4. **Allocations.** `line` → `{line} → {line}`; `factory` → `{line} → {factory}` with `medium` from `transport` (`Unset` or absent → `unset`); `review` → same, `status = needs_review`, `review_note` from `targetId`/`reviewFor`. Rate kept.
+4. **Allocations.** `line` → `{line} → {line}`; `factory` → `{line} → {factory}` with `medium` from `transport` (`Unset` or absent → `unset`); `review` → same, `status = needs_review`, `review_note` from `targetId`/`reviewFor`. If `targetId` isn't a real line or factory id (placeholder text such as "Choose an export factory"), `to = null` (§3.3). Item and rate kept.
 5. **Claims (sources).** `local` → `{supply: localInputId} → {line}`; `import` → `{factory: own id} → {line}`. Rate kept (v10 guarantees one after `upgradeProduction`).
 6. **Local inputs** → `planned_supply`, `extractor = null`.
 7. **Routes.** If `hasFactoryAllocation(from, to, item)` is true, the route is metadata today: **no second flow**. If the matching allocation link's medium is `unset`, it takes the route's medium; the route's rate goes into the report. Otherwise → `{factory: from} → {factory: to}`, `origin = v10_route` (D7).
@@ -268,10 +271,10 @@ Both sides use **configured (nameplate) rates**. The plan's feed efficiency is s
 
 | Level | Plan side | Actual side | Needs matching? |
 |---|---|---|---|
-| **Recipe, per factory** | Σ over active planned lines with that `recipe_short`: machine-equivalents (`count × clock × boost`) and items/min | 4.2 `BalanceGroup.sources` with `kind = recipe`, same `id`: machines and rates, plus machine-equivalents from members' clocks | No |
+| **Recipe, per factory** | Σ over active planned lines with that `recipe_short`: machine-equivalents (`machine_count × clock`) and items/min (boost shows only in the rates) | 4.2 `BalanceGroup.sources` with `kind = recipe`, same `id`: machines and rates, plus machine-equivalents from members' clocks | No |
 | **Item, per factory** | `planFlows` produced / consumed | 4.2 `items` | No |
 | **Supply, per factory** | `planned_supply` by item | 4.2 `sources` with `kind = extractor` by item | No |
-| **Line** | One planned line | Its `actual_line_id` save line: member count, Σ clock × boost, rates | Yes (D10) |
+| **Line** | One planned line | Its `actual_line_id` save line: member count, Σ clock (machine-equivalents), rates (boost shows only in the rates) | Yes (D10) |
 | **Power** | `planFlows` MW | 4.2 `powerMW` (generators excluded, as approved) | No |
 | **In-factory links** | `{line} → {line}` | Confirmed save `link` between the matched save lines | Yes; presence and medium only (save links have no rate) |
 | **Transport** | Stations, routes, factory → factory links | Not available until 4.1 | Shown as "not checked yet" |
