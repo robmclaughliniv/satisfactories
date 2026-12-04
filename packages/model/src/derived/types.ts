@@ -43,7 +43,11 @@ export type AuditItemType =
   | 'ambiguous_storage'
   | 'link_unconfirmed'
   /** D-P3a (Phase 3): a confirmed link whose endpoint line is gone, archived or has no current members. */
-  | 'link_orphaned';
+  | 'link_orphaned'
+  /** Phase 4.1: a train, truck or drone route between factories (or stations) that isn't a link yet. */
+  | 'transport_link_unconfirmed'
+  /** Phase 4.1: a confirmed train, truck or drone link whose factory, station or route is gone. */
+  | 'transport_link_orphaned';
 
 /** Every audit type, in the order the tray groups them. */
 export const AUDIT_ITEM_TYPES: readonly AuditItemType[] = [
@@ -52,7 +56,9 @@ export const AUDIT_ITEM_TYPES: readonly AuditItemType[] = [
   'line_empty',
   'line_unmatched',
   'link_orphaned',
+  'transport_link_orphaned',
   'link_unconfirmed',
+  'transport_link_unconfirmed',
   'orphaned_override',
   'ambiguous_storage',
   'unwired_machine',
@@ -112,6 +118,26 @@ export type AuditDetail =
       item_short: string;
       medium: 'belt' | 'pipe';
       reason?: 'line_missing' | 'line_archived' | 'line_empty';
+    }
+  | {
+      /** Phase 4.1: a train, truck or drone link between factories (or stations outside any factory). */
+      kind: 'transport_link';
+      link_id?: string;
+      /** The route suggestions behind it (`t_…`), sorted. */
+      suggestion_fingerprints?: string[];
+      from: LinkEndpoint;
+      to: LinkEndpoint;
+      from_name: string;
+      to_name: string;
+      item_short: string;
+      medium: 'train' | 'truck' | 'drone';
+      /** The platforms, truck stations or drone ports at both ends (for "Show on map"). */
+      terminal_keys?: string[];
+      /** One vehicle that runs the route (the first by key); null when none is known. */
+      via_vehicle_key: string | null;
+      /** Measured items per minute over the route's trips (drones only). */
+      measured_rate?: number | null;
+      reason?: 'factory_missing' | 'station_missing' | 'route_missing';
     };
 
 export type AuditItem = {
@@ -181,7 +207,7 @@ export type FactoryChangeSummary = {
  */
 export type ReconcileDecisionsSlice = {
   world_id: string;
-  factories: { id: string; polygon: { x: number; y: number }[] | null; include: string[]; exclude: string[] }[];
+  factories: { id: string; polygon: { x: number; y: number }[] | null; include: string[]; exclude: string[]; /** For audit messages. */ name?: string }[];
   lines: {
     id: string;
     factory_id: string;

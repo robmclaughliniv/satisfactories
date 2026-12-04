@@ -33,7 +33,7 @@ export type AuditTimings = {
 export function sliceFromDecisions(worldId: string, w: WorldDecisions): ReconcileDecisionsSlice {
   return {
     world_id: worldId,
-    factories: shapesFromRows(w.factories, w.membership_overrides).inputs,
+    factories: shapesFromRows(w.factories, w.membership_overrides).inputs.map((f) => ({ ...f, name: w.factories.find((r) => r.id === f.id)?.name })),
     lines: w.lines.map((l) => ({ id: l.id, factory_id: l.factory_id, name: l.name, recipe_short: l.recipe_short, member_keys: [...l.member_keys], status: l.status })),
     line_overrides: w.line_overrides.map((o) => ({ machine_key: o.machine_key, line_id: o.line_id, kind: o.kind })),
     links: w.links.map((k) => ({ id: k.id, from: k.from, to: k.to, item_short: k.item_short, medium: k.medium, status: k.status })),

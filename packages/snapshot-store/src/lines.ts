@@ -10,16 +10,31 @@ import {
   snapshotViewFromRows,
   suggestLineLinks,
   suggestLines,
+  suggestTransportLinks,
   type Graph,
   type LineSuggestion,
   type LinkSuggestion,
   type ManifoldSet,
   type SnapshotView,
+  type TransportSuggestion,
 } from '@satisfactories/rules';
 import type { FactoryLine, FactoryLines, FactoryStorage } from './types';
 
-/** The snapshot tables the line rules read. */
-export const LINE_TABLES = ['buildable', 'component', 'edge'] as const;
+/**
+ * The snapshot tables the line rules read. Phase 4.1 adds the transport tables and inventories
+ * (terminal cargo) for the train, truck and drone suggestions.
+ */
+export const LINE_TABLES = [
+  'buildable',
+  'component',
+  'edge',
+  'inventory_item',
+  'station',
+  'platform',
+  'vehicle',
+  'vehicle_route_station',
+  'drone_route',
+] as const;
 
 export type DerivedLines = {
   view: SnapshotView;
@@ -27,6 +42,8 @@ export type DerivedLines = {
   manifolds: ManifoldSet;
   lines: readonly LineSuggestion[];
   links: readonly LinkSuggestion[];
+  /** Train, truck and drone routes (Phase 4.1). */
+  transport: readonly TransportSuggestion[];
   /** Buildable key → graph node id. */
   nodeOfKey: ReadonlyMap<string, number>;
 };
@@ -38,7 +55,9 @@ export function deriveLines(tables: SnapshotTables, reference: ReferenceDataset)
   const manifolds = findManifolds(graph);
   const lines = suggestLines(graph, manifolds, reference);
   const nodeOfKey = new Map([...graph.nodes.values()].map((n) => [n.key, n.id]));
-  return { view, graph, manifolds, lines, links: suggestLineLinks(lines, manifolds, reference, view), nodeOfKey };
+  const links = suggestLineLinks(lines, manifolds, reference, view);
+  const transport = suggestTransportLinks(view, lines, manifolds, reference);
+  return { view, graph, manifolds, lines, links, transport, nodeOfKey };
 }
 
 const byBigFirst = (a: FactoryLine, b: FactoryLine) =>

@@ -24,6 +24,7 @@ import {
 import { hashWorld, type Dispatcher } from '@satisfactories/decisions-store';
 import { buildBackupEnvelope, saveBackupToFile } from '../model/backup';
 import { pickFile, saveBytes } from '../model/files';
+import type { TransportLinkPayload } from '../audit/actions';
 import {
   ACTIVE_WORLD_KEY,
   bootDecisions,
@@ -812,6 +813,28 @@ export function useActions() {
         d.envelope('rejectLink', wid, { link_id: id }),
       ];
     });
+  // ---- Phase 4.1: train, truck and drone links (factory or station ends) -----------------------
+  const transportLinkEnvelope = (d: Dispatcher, wid: string, id: string, p: TransportLinkPayload) =>
+    d.envelope('confirmLink', wid, {
+      id,
+      suggestion_fingerprint: p.suggestion_fingerprint,
+      from: p.from,
+      to: p.to,
+      item_short: p.item_short,
+      medium: p.medium,
+      via_vehicle_key: p.via_vehicle_key,
+      rate_override: null,
+    });
+  const confirmTransportLink = (p: TransportLinkPayload) => shapeCommand((d, wid) => [transportLinkEnvelope(d, wid, freshId('lk'), p)]);
+  const confirmTransportLinks = (ps: TransportLinkPayload[]) =>
+    ps.length ? shapeCommand((d, wid) => ps.map((p) => transportLinkEnvelope(d, wid, freshId('lk'), p))) : Promise.resolve(true);
+  /** Same as `rejectLink`: a route never confirmed gets a row first, then is rejected. */
+  const rejectTransportLink = (p: TransportLinkPayload & { link_id?: string | null }) =>
+    shapeCommand((d, wid) => {
+      if (p.link_id) return [d.envelope('rejectLink', wid, { link_id: p.link_id })];
+      const id = freshId('lk');
+      return [transportLinkEnvelope(d, wid, id, p), d.envelope('rejectLink', wid, { link_id: id })];
+    });
   const setStorageRole = (key: string, role: 'pass_through' | 'endpoint') =>
     shapeCommand((d, wid) => [d.envelope('setStorageRole', wid, { id: freshId('sr'), machine_key: key, role })]);
   // ---- Phase 3 track 1c: audit tray one-tap actions (several machines in one batch) -----------
@@ -1483,6 +1506,9 @@ export function useActions() {
     dismissAuditItem,
     confirmLines,
     confirmLinks,
+    confirmTransportLink,
+    confirmTransportLinks,
+    rejectTransportLink,
     saveDraft,
     deleteDraft,
     restoreDraft,
