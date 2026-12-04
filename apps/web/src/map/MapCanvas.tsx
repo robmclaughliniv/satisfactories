@@ -37,7 +37,15 @@ import {
 } from './geojson';
 import { fromLngLat, toLngLat } from './maplibre';
 import { lineLinksGeoJSON, type LineLinkArrow } from './lineLinks';
-import { warmMapImageCache } from './offline';
+import { warmMapImageCache, warmMapTileCache } from './offline';
+import {
+  BASEMAP_TILESET,
+  maplibreTileTemplate,
+  offlineTileUrls,
+  placePyramid,
+  rewriteTileRequest,
+  tileSizeForPixelRatio,
+} from './tiles';
 import {
   MACHINE_CIRCLE_LAYER_ID,
   addMachineLayer,
@@ -92,6 +100,9 @@ import { ringToWorld, shapesGeoJSON, worldToRing, type ShapeTool } from './shape
 
 const cal = MAP_CALIBRATION;
 const IMAGE_RECT = imageUnitRect(cal);
+/** Where the hi-res tile pyramid sits in MapLibre's grid; null (image only) for a non-square calibration. */
+const PYRAMID = placePyramid(IMAGE_RECT, BASEMAP_TILESET.levels);
+const MAP_TILES = 'map-tiles';
 const lngLatOfPercent = (p: PercentPoint) => percentToLngLat(cal, p, toLngLat);
 
 const EMPTY_ROUTES = { type: 'FeatureCollection' as const, features: [] };
@@ -233,6 +244,18 @@ function buildStyle(zFit: number, viewMin: number): StyleSpecification {
       // The old CSS filter: saturate(.78) brightness(.62) contrast(1.04).
       paint: { 'raster-saturation': -0.22, 'raster-brightness-max': 0.62, 'raster-contrast': 0.04, 'raster-fade-duration': 0 },
     },
+    // The hi-res tiles over the 2400 px image, same look. They fade in as they arrive; until then
+    // (or offline, or if the tileset isn't uploaded) the image underneath shows.
+    ...(PYRAMID
+      ? [
+          {
+            id: MAP_TILES,
+            type: 'raster',
+            source: MAP_TILES,
+            paint: { 'raster-saturation': -0.22, 'raster-brightness-max': 0.62, 'raster-contrast': 0.04, 'raster-fade-duration': 150 },
+          } satisfies LayerSpecification,
+        ]
+      : []),
     { id: 'map-vignette', type: 'raster', source: 'map-vignette', paint: { 'raster-fade-duration': 0 } },
     // Phase 2.2: factory outlines, under the machine dots (which go in before the routes).
     {
@@ -304,6 +327,19 @@ function buildStyle(zFit: number, viewMin: number): StyleSpecification {
     version: 8,
     sources: {
       'map-image': { type: 'image', url: new URL(MAP_IMAGE_URL, window.location.href).href, coordinates },
+      ...(PYRAMID
+        ? {
+            [MAP_TILES]: {
+              type: 'raster' as const,
+              tiles: [maplibreTileTemplate(window.location.origin)],
+              tileSize: tileSizeForPixelRatio(window.devicePixelRatio || 1),
+              minzoom: PYRAMID.minzoom,
+              maxzoom: PYRAMID.maxzoom,
+              // Only ask for tiles over the image: [west, south, east, north].
+              bounds: [coordinates[0][0], coordinates[2][1], coordinates[2][0], coordinates[0][1]] as [number, number, number, number],
+            },
+          }
+        : {}),
       'map-vignette': { type: 'image', url: vignetteDataUrl(), coordinates },
       routes: { type: 'geojson', data: EMPTY_ROUTES },
       [SHAPES_SOURCE]: { type: 'geojson', data: EMPTY_ROUTES },
@@ -576,6 +612,11 @@ export default function MapCanvas(props: MapCanvasProps) {
       maxZoom: relToZoom(MAX_REL_ZOOM, z0),
       renderWorldCopies: false,
       attributionControl: false,
+      // The tile source's template URL → the pyramid tile's real URL (see tiles.ts).
+      transformRequest: (url, resourceType) => {
+        if (resourceType !== 'Tile' || !PYRAMID) return { url };
+        return { url: rewriteTileRequest(url, PYRAMID) ?? url };
+      },
       dragRotate: false,
       pitchWithRotate: false,
       touchPitch: false,
@@ -632,12 +673,27 @@ export default function MapCanvas(props: MapCanvasProps) {
         if (src) container.dataset.imageMs = (performance.now() - src.startedAt).toFixed(0);
       }
     });
+    if (PYRAMID) {
+      m.on('sourcedata', (e) => {
+        if (e.sourceId === MAP_TILES && e.isSourceLoaded && e.tile) container.dataset.mapTiles = 'loaded';
+      });
+    }
+    // A missing or failed tile is not an error worth a console line per tile: the 2400 px image
+    // shows through. Everything else keeps MapLibre's default (log it).
+    m.on('error', (e) => {
+      if ((e as { sourceId?: string }).sourceId === MAP_TILES) {
+        if (container.dataset.mapTiles !== 'loaded') container.dataset.mapTiles = 'error';
+        return;
+      }
+      console.error(e.error);
+    });
     container.dataset.zoomed = relRef.current > 1.001 ? 'true' : 'false';
 
     setZFit(z0);
     setViewMin(Math.min(w, h));
     setMap(m);
     warmMapImageCache(MAP_IMAGE_URL);
+    if (PYRAMID) warmMapTileCache(offlineTileUrls(window.location.origin));
 
     return () => {
       // Read the live camera so navigating away mid-gesture keeps the painted view, as before.
@@ -1083,6 +1139,26 @@ export default function MapCanvas(props: MapCanvasProps) {
           />
         ))}
       <ZoomControls rel={rel} onStep={stepZoom} onReset={resetCamera} />
+      {PYRAMID && BASEMAP_TILESET.attribution && (
+        <div
+          data-testid="map-attribution"
+          style={{
+            position: 'absolute',
+            left: 10,
+            bottom: 6,
+            maxWidth: 'calc(100% - 150px)',
+            fontFamily: MONO,
+            fontSize: 9.5,
+            lineHeight: 1.3,
+            color: 'rgba(214,218,226,.5)',
+            textShadow: '0 1px 2px rgba(0,0,0,.8)',
+            pointerEvents: 'none',
+            zIndex: 5,
+          }}
+        >
+          {BASEMAP_TILESET.attribution}
+        </div>
+      )}
       <button
         onClick={openCreateFactory}
         style={{

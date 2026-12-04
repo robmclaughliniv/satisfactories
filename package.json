@@ -9,6 +9,10 @@
     "build": "pnpm --filter @satisfactories/model check && pnpm --filter @satisfactories/geo check && pnpm --filter @satisfactories/snapshot-store check && pnpm --filter @satisfactories/decisions-store check && pnpm --filter @satisfactories/reference check && pnpm --filter @satisfactories/sav-parser check && pnpm --filter @satisfactories/fixtures check && pnpm --filter @satisfactories/importer check && pnpm --filter @satisfactories/rules check && pnpm --filter web build",
     "preview": "pnpm --filter web preview",
     "test:e2e": "pnpm --filter web test:e2e",
-    "fixtures:fetch": "node scripts/fetch-fixtures.mjs"
+    "fixtures:fetch": "node scripts/fetch-fixtures.mjs",
+    "map:tiles": "node scripts/build-map-tiles.mjs"
+  },
+  "devDependencies": {
+    "sharp": "0.34.5"
   }
 }

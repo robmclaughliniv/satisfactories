@@ -3,4 +3,6 @@ packages:
   - "packages/*"
 allowBuilds:
   esbuild: true
+  # Ships prebuilt binaries (@img/sharp-*); no install script needed.
+  sharp: false
   workbox-build: true

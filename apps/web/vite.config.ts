@@ -94,6 +94,31 @@ export default defineConfig({
               cacheableResponse: { statuses: [200] },
             },
           },
+          // The hi-res base-map tiles (src/map/tiles.ts), served from /tiles/<tileset id>/{z}/{y}/{x}.webp. Not
+          // precached (they aren't in the build). Levels 0–3 (85 tiles, the whole map at fit) get a cache of
+          // their own that src/map/offline.ts fills once, so offline still shows the whole map; deeper tiles are
+          // cached as you look at them, capped. Only real WebP responses are kept, so a missing tile that the
+          // SPA host answers with index.html never lands in the cache. A new tileset has a new id, so CacheFirst
+          // never serves stale art.
+          {
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/tiles\/[^/]+\/[0-3]\/\d+\/\d+\.webp$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'map-tiles-low-v1',
+              expiration: { maxEntries: 400 },
+              cacheableResponse: { statuses: [200], headers: { 'content-type': 'image/webp' } },
+            },
+          },
+          {
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/tiles\/[^/]+\/\d+\/\d+\/\d+\.webp$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'map-tiles-v1',
+              // About 3 KB a tile on average (most are sea), so a few tens of MB at most.
+              expiration: { maxEntries: 4000, purgeOnQuotaError: true },
+              cacheableResponse: { statuses: [200], headers: { 'content-type': 'image/webp' } },
+            },
+          },
         ],
         // Take control on first install so that first visit's map image is cached (src/map/offline.ts). Updates
         // still wait for the prompt: a waiting worker only activates (and claims) after the user picks Reload.

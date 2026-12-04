@@ -16,3 +16,43 @@ export function warmMapImageCache(url: string): void {
     { once: true },
   );
 }
+
+/**
+ * The hi-res tiles' low levels (`offlineTileUrls`, 85 small files) are what lets the whole map show
+ * sharp-ish offline. They aren't precached (they aren't in the build; they live in the bucket), so
+ * fetch them once through the service worker, which keeps them in their own cache (vite.config.ts).
+ * Runs once per tileset per browser, in idle time, and only when a service worker controls the page
+ * (now or after the first install's `controllerchange`).
+ */
+export function warmMapTileCache(urls: string[]): void {
+  const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined;
+  if (!sw || urls.length === 0) return;
+  const key = `satisfactories.tilesWarmed:${new URL(urls[0]).pathname.split('/')[2] ?? ''}`;
+  try {
+    if (localStorage.getItem(key)) return;
+  } catch {
+    // Storage blocked: warm anyway, the requests are cheap and cached.
+  }
+  const run = () => {
+    const idle = (window as { requestIdleCallback?: (cb: () => void) => void }).requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 2000));
+    idle(() => {
+      void (async () => {
+        let ok = 0;
+        // A few at a time so the warm-up never competes with the tiles on screen.
+        for (let i = 0; i < urls.length; i += 6) {
+          const batch = await Promise.all(urls.slice(i, i + 6).map((u) => fetch(u).then((r) => r.ok && (r.headers.get('content-type') ?? '').startsWith('image/'), () => false)));
+          ok += batch.filter(Boolean).length;
+        }
+        if (ok === urls.length) {
+          try {
+            localStorage.setItem(key, String(Date.now()));
+          } catch {
+            // Not remembered: it runs again next time, which is harmless.
+          }
+        }
+      })();
+    });
+  };
+  if (sw.controller) run();
+  else sw.addEventListener('controllerchange', run, { once: true });
+}

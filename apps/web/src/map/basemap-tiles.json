@@ -1,0 +1,11 @@
+{
+  "id": "relief-16384",
+  "levels": 6,
+  "tileSize": 256,
+  "path": "{z}/{y}/{x}.webp",
+  "attribution": "Map art © Coffee Stain Studios (Satisfactory 1.2) · relief tiles via SatisfactoryMapRenderer",
+  "source": {
+    "url": "https://raw.githubusercontent.com/Tunefish92/SatisfactoryMapRenderer/51bc5e3ddb7605f4ca7fbb228965e1bbb17e5df0/gamedata/relief.jpg",
+    "sha256": "aecf3c09fb48a0daf642c2aa59eba0a43ac6d47541dceb21a1d624b3b2833d05"
+  }
+}
