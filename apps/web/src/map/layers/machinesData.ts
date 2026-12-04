@@ -4,6 +4,7 @@ import { getBuilding, getRecipe } from '@satisfactories/reference';
 import { worldToMercatorUnit, type Calibration, type MercatorUnitPoint } from '@satisfactories/geo';
 import type { BuildablePoint } from '@satisfactories/snapshot-store';
 import { MACHINE_CATEGORY_OPTIONS, isMachineCategory, type MachineCategory } from './machineCategories';
+import type { ExtractorNodeInfo } from './resourceKinds';
 
 export * from './machineCategories';
 
@@ -57,6 +58,9 @@ export type MachinePopupModel = {
   title: string;
   categoryLabel: string;
   recipe: string | null;
+  /** Extractors: what the node under it holds, and its purity. */
+  resource: string | null;
+  purity: string | null;
   clock: string | null;
   boost: string | null;
   height: string;
@@ -115,12 +119,14 @@ export function formatHeight(zCm: number): string {
   return `${metres.format(zCm / 100)} m`;
 }
 
-export function machinePopupModel(p: BuildablePoint): MachinePopupModel {
+export function machinePopupModel(p: BuildablePoint, node: ExtractorNodeInfo | null = null): MachinePopupModel {
   const opt = MACHINE_CATEGORY_OPTIONS.find((o) => o.category === p.category);
   return {
     title: machineDisplayName(p.class_short),
     categoryLabel: opt?.label ?? p.category,
     recipe: recipeDisplayName(p.recipe_short),
+    resource: node?.resource ?? null,
+    purity: node ? (node.purity ?? node.purityNote ?? null) : null,
     clock: formatClock(p.clock),
     boost: formatBoost(p.production_boost),
     height: formatHeight(p.z),

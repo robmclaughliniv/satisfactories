@@ -4,13 +4,15 @@
   "version": "0.1.0",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./world-nodes": "./src/worldNodes.ts"
   },
   "scripts": {
     "build:data": "tsx scripts/build-reference.ts",
     "docs:report": "tsx scripts/docs-report.ts",
     "test": "vitest run",
-    "check": "tsc --noEmit"
+    "check": "tsc --noEmit",
+    "build:world-nodes": "tsx scripts/build-world-nodes.ts"
   },
   "dependencies": {
     "zod": "^4.4.3"

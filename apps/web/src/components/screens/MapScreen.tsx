@@ -15,9 +15,12 @@ import {
   factoryFilterLabel,
   getRememberedLayers,
   getRememberedNetworks,
+  getRememberedNodeFilter,
   networkFilterLabel,
+  nodeFilterLabel,
   rememberLayers,
   rememberNetworks,
+  rememberNodeFilter,
   type MapLayerVisibility,
 } from '../../map/filterBar';
 import type { MapCamera } from '../../map/camera';
@@ -30,6 +33,17 @@ import {
 import { startMachineSource, type MachineSourceInfo } from '../../map/machineSource';
 import { HEAVY_NETWORK_KINDS, NETWORK_OPTIONS, networkCounts } from '../../map/layers/networkKinds';
 import { loadHeavyNetwork, loadNetworkData, type HeavyNetwork } from '../../map/networkSource';
+import { loadResourceNodes } from '../../map/resourceNodeSource';
+import {
+  NODE_PURITIES,
+  PURITY_LABEL,
+  RESOURCE_KINDS,
+  RESOURCE_OPTIONS,
+  resourceCounts,
+  resourceLabel,
+  type NodeFilter,
+  type NodePurity,
+} from '../../map/layers/resourceKinds';
 import { useSaveLinks } from '../../saveImport/useSaveLinks';
 import { useFactoryShapes, type WorldShapes } from '../../decisions/useFactoryShapes';
 import { useFactoryLines, useFactorySave, useLivePreview, useResolved, useUnassigned, useWorldBalance, type FactorySaveView } from '../../fromSave/useMembership';
@@ -45,6 +59,7 @@ import type {
   HeavyNetworkKind,
   NetworkData,
   NetworkKind,
+  ResourceNodePoint,
   SaveBalance,
   WorldPointCm,
 } from '@satisfactories/snapshot-store';
@@ -282,6 +297,16 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
       return next;
     });
   }, []);
+  // The Nodes dropdown (resource nodes): every node on at first, remembered for the session.
+  const [nodeFilter, setNodeFilterState] = useState<NodeFilter>(getRememberedNodeFilter);
+  const setNodeFilter = useCallback((f: (cur: NodeFilter) => NodeFilter) => {
+    setNodeFilterState((cur) => {
+      const next = f(cur);
+      rememberNodeFilter(next);
+      return next;
+    });
+  }, []);
+  const toggleIn = <T,>(list: readonly T[], v: T): T[] => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const actions = useActions();
   const { openCreateFactory, movePin } = actions;
   const { hoverPin, hoverRoute, setHoverPin, setHoverRoute } = useDebouncedMapFocus();
@@ -317,6 +342,19 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
     };
   }, [snapshot, networksOn]);
   const networkCount = useMemo(() => networkCounts(networkData), [networkData]);
+  // Resource nodes load with the snapshot either way: the extractor popups read them too.
+  const [nodeData, setNodeData] = useState<ResourceNodePoint[] | null>(null);
+  useEffect(() => {
+    setNodeData(null);
+    if (!snapshot) return;
+    let alive = true;
+    void loadResourceNodes(snapshot).then((d) => alive && setNodeData(d));
+    return () => {
+      alive = false;
+    };
+  }, [snapshot]);
+  const nodeCount = useMemo(() => resourceCounts(nodeData), [nodeData]);
+  const nodesProp = useMemo(() => ({ data: nodeData, filter: nodeFilter }), [nodeData, nodeFilter]);
   const networksProp = useMemo(() => ({ data: networkData, shown: networksOn, heavy }), [networkData, networksOn, heavy]);
   const [tool, setTool] = useState<ToolState>({ kind: 'idle' });
   const toolRef = useRef(tool);
@@ -820,6 +858,71 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
             })}
           </FilterDropdown>
         )}
+        {snapshot && (
+          <FilterDropdown
+            id="nodes"
+            label="Nodes"
+            value={nodeFilterLabel(nodeFilter, RESOURCE_KINDS.length, resourceLabel)}
+            active={nodeFilter.resources.length > 0 && nodeFilter.purities.length > 0}
+            title="Show the resource nodes from the imported save, by resource and purity"
+            width={240}
+          >
+            <FilterHeading
+              action={
+                <span style={{ display: 'flex', gap: 8, textTransform: 'none', letterSpacing: 0 }}>
+                  <button type="button" data-testid="nodes-all" onClick={() => setNodeFilter((f) => ({ ...f, resources: RESOURCE_KINDS }))} style={linkButton}>
+                    All
+                  </button>
+                  <button type="button" data-testid="nodes-none" onClick={() => setNodeFilter((f) => ({ ...f, resources: [] }))} style={linkButton}>
+                    None
+                  </button>
+                </span>
+              }
+            >
+              Resource
+            </FilterHeading>
+            {RESOURCE_OPTIONS.map((o) => {
+              const on = nodeFilter.resources.includes(o.resource);
+              const n = nodeCount[o.resource] ?? 0;
+              const none = nodeData !== null && n === 0;
+              return (
+                <FilterOption
+                  key={o.resource}
+                  kind="check"
+                  testId={`node-chip-${o.resource}`}
+                  title={none ? `This save has no ${o.label} nodes` : `${on ? 'Hide' : 'Show'} ${o.label} nodes`}
+                  checked={on}
+                  disabled={none && !on}
+                  onSelect={() => setNodeFilter((f) => ({ ...f, resources: toggleIn(f.resources, o.resource) }))}
+                  label={o.label}
+                  color={o.color}
+                  count={nodeData ? n : undefined}
+                />
+              );
+            })}
+            <FilterHeading>Purity</FilterHeading>
+            {NODE_PURITIES.map((p: NodePurity) => (
+              <FilterOption
+                key={p}
+                kind="check"
+                testId={`node-purity-${p}`}
+                title={`${nodeFilter.purities.includes(p) ? 'Hide' : 'Show'} ${PURITY_LABEL[p].toLowerCase()} nodes`}
+                checked={nodeFilter.purities.includes(p)}
+                onSelect={() => setNodeFilter((f) => ({ ...f, purities: toggleIn(f.purities, p) }))}
+                label={PURITY_LABEL[p]}
+              />
+            ))}
+            <FilterHeading>Extractors</FilterHeading>
+            <FilterOption
+              kind="check"
+              testId="node-hide-occupied"
+              title="Hide nodes that already have an extractor on them"
+              checked={nodeFilter.hideOccupied}
+              onSelect={() => setNodeFilter((f) => ({ ...f, hideOccupied: !f.hideOccupied }))}
+              label="Only free nodes"
+            />
+          </FilterDropdown>
+        )}
         <div style={{ flex: 1 }}></div>
         <span data-m-hide="" style={{ fontSize: 11, color: '#6B7280', display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', flexShrink: 0 }}>
           <span style={{ width: 14, height: 0, borderTop: '2px dashed #F5A95B' }}></span>Hover a route to inspect its flow
@@ -883,6 +986,7 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
                     shapes={layers.boundaries ? visibleShapes : NO_SHAPES}
                     showPins={layers.icons}
                     networks={networksProp}
+                    resourceNodes={nodesProp}
                     shapeTool={shapeTool}
                     onShapeDraft={setDraft}
                     onShapeFinished={onShapeFinished}
