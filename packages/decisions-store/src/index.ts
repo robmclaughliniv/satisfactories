@@ -1,4 +1,25 @@
-export { DecisionsDb, DECISIONS_DB_NAME, GLOBAL_SCOPE, type StoredCommand, type CheckpointRow } from './db';
+export {
+  DecisionsDb,
+  DECISIONS_DB_NAME,
+  GLOBAL_SCOPE,
+  DECISIONS_DEXIE_SCHEMA_DEFAULT,
+  PLAN_STORES,
+  NewerSchemaError,
+  requirePlanSchema,
+  type DecisionsSchema,
+  type DecisionsDbOptions,
+  type StoredCommand,
+  type CheckpointRow,
+} from './db';
+export {
+  readPlanRows,
+  replacePlanRows,
+  deletePlanRows,
+  writeBackupV1,
+  readBackupsV1,
+  putPlanMigrationReport,
+  readPlanMigrationReport,
+} from './planStore';
 export {
   createRepository,
   DispatchError,
