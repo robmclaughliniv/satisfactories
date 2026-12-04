@@ -46,7 +46,8 @@ import {
   type PopupExtras,
 } from './layers/machines';
 import type { MachineSource } from './machineSource';
-import type { HeavyNetworkKind, NetworkData, NetworkKind, NetworkPathPoint, WorldPointCm } from '@satisfactories/snapshot-store';
+import type { HeavyNetworkKind, NetworkData, NetworkKind, WorldPointCm } from '@satisfactories/snapshot-store';
+import type { HeavyNetwork } from './networkSource';
 import {
   NETWORK_CLICK_LAYERS,
   NETWORK_HEAVY_SOURCE,
@@ -160,7 +161,7 @@ export interface MapCanvasProps {
    *  lines once loaded (null until then), and which switches are on. */
   networks?: {
     data: NetworkData | null;
-    heavy?: Partial<Record<HeavyNetworkKind, readonly NetworkPathPoint[] | null>>;
+    heavy?: Partial<Record<HeavyNetworkKind, HeavyNetwork | null>>;
     shown: readonly NetworkKind[];
   } | null;
   /** Phase 3 track 1c: center here (game cm) whenever `token` changes ("Show on map", "Draw a factory here"). */
@@ -719,12 +720,12 @@ export default function MapCanvas(props: MapCanvasProps) {
       containerRef.current.dataset.networkStops = String(stops.features.length);
     }
   }, [map, styleReady, networkData, networkShown]);
-  // Belts and power lines: each built once when loaded, sent to the map when its switch turns on,
+  // Belts and power lines (with the poles as dots): each built once when loaded, sent to the map when its switch turns on,
   // and cleared when it turns off. Other switches flipping doesn't touch them.
   const heavyBelt = networks?.heavy?.belt ?? null;
   const heavyPower = networks?.heavy?.power ?? null;
-  const beltLines = useMemo(() => (heavyBelt ? heavyNetworkGeoJSON(heavyBelt, cal, toLngLat) : null), [heavyBelt]);
-  const powerLines = useMemo(() => (heavyPower ? heavyNetworkGeoJSON(heavyPower, cal, toLngLat) : null), [heavyPower]);
+  const beltLines = useMemo(() => (heavyBelt ? heavyNetworkGeoJSON(heavyBelt.paths, cal, toLngLat) : null), [heavyBelt]);
+  const powerLines = useMemo(() => (heavyPower ? heavyNetworkGeoJSON(heavyPower.paths, cal, toLngLat, heavyPower.poles) : null), [heavyPower]);
   const beltOn = networkShown.split(',').includes('belt');
   const powerOn = networkShown.split(',').includes('power');
   const setHeavy = useCallback(

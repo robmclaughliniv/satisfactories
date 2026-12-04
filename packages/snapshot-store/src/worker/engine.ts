@@ -31,6 +31,7 @@ import type {
   HeavyNetworkKind,
   NetworkData,
   NetworkPathPoint,
+  NetworkStop,
 } from '../types';
 import {
   applyManifestSchema,
@@ -649,6 +650,12 @@ export function createEngine(deps: EngineDeps) {
     async networkPaths(snapshotId: string, kind: HeavyNetworkKind): Promise<NetworkPathPoint[]> {
       const db = dbFor(snapshotId);
       return db ? q.networkPaths(db, snapshotId, kind) : [];
+    },
+
+    /** Power poles, wall outlets and towers in one snapshot, the dots of the Power switch. */
+    async powerPoles(snapshotId: string): Promise<NetworkStop[]> {
+      const db = dbFor(snapshotId);
+      return db ? q.powerPoles(db, snapshotId) : [];
     },
 
     async buildablesByKeys(snapshotId: string, keys: string[]) {

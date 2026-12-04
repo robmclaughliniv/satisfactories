@@ -55,6 +55,18 @@ describe('heavyNetworkGeoJSON', () => {
     expect(heavyNetworkGeoJSON(null, MAP_CALIBRATION, toLngLat).features).toEqual([]);
   });
 
+  it('adds power poles as dots after the lines', () => {
+    const lines = [{ kind: 'power' as const, key: 'w1', name: '', coords: [0, 0, 3000, 4000], length_m: 50 }];
+    const poles = [{ kind: 'power' as const, key: 'p1', name: 'Power pole Mk1', x: 0, y: 0 }];
+    const fc = heavyNetworkGeoJSON(lines, MAP_CALIBRATION, toLngLat, poles);
+    expect(fc.features.map((f) => [f.geometry.type, f.properties.key])).toEqual([
+      ['LineString', 'w1'],
+      ['Point', 'p1'],
+    ]);
+    expect(fc.features[1].properties).toMatchObject({ kind: 'power', name: 'Power pole Mk1', pole: true });
+    expect(heavyNetworkGeoJSON(null, MAP_CALIBRATION, toLngLat, poles).features).toEqual([]);
+  });
+
   it('marks belts and power as the kinds loaded on their own', () => {
     expect(['rail', 'hypertube', 'truck', 'drone', 'belt', 'power'].filter((k) => isHeavyNetwork(k as never))).toEqual(['belt', 'power']);
   });
@@ -83,5 +95,6 @@ describe('networkPopupText', () => {
     expect(networkPopupText({ kind: 'hypertube', name: '' })).toBeNull();
     expect(networkPopupText({ kind: 'belt', name: 'Mk5', length_m: 12 })).toBe('Belt Mk5 (12 m)');
     expect(networkPopupText({ kind: 'power', name: '', length_m: 30 })).toBe('Power line (30 m)');
+    expect(networkPopupText({ kind: 'power', name: 'Wall outlet Mk2', pole: true })).toBe('Wall outlet Mk2');
   });
 });

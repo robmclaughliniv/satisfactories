@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateSyntheticSnapshot } from '../synthetic';
 import { loadedSnapshotDb } from '../test/helpers';
-import { networkData, networkPaths } from './queries';
+import { networkData, networkPaths, powerPoleName, powerPoles } from './queries';
 
 describe('networkData', () => {
   it('reads paths and places stations, tube entrances and drone pairs', async () => {
@@ -40,8 +40,45 @@ describe('networkData', () => {
     );
     expect(networkPaths(db, sid, 'power')).toEqual([{ kind: 'power', key: 'P1', name: '', coords: [0, 0, 0, 3000], length_m: 30 }]);
     expect(networkPaths(db, 'nope', 'belt')).toEqual([]);
+    expect(powerPoles(db, 'nope')).toEqual([]);
     expect(networkData(db, 'nope')).toEqual({ paths: [], stops: [], drones: [], heavyCounts: { belt: 0, power: 0 } });
 
     db.close();
+  });
+});
+
+describe('powerPoles', () => {
+  it('reads poles, wall outlets and towers as power dots, not other power buildings', async () => {
+    const g = generateSyntheticSnapshot({ saveIdentifier: 'p', preset: 'small' });
+    const sid = g.snapshot.id;
+    const [a, b, c, d] = g.tables.buildable!.slice(0, 4);
+    const as: Record<string, [string, string]> = {
+      [a.key]: ['Build_PowerPoleMk2_C', 'power'],
+      [b.key]: ['Build_PowerPoleWallDouble_C', 'power'],
+      [c.key]: ['Build_PowerStorageMk1_C', 'power'],
+      [d.key]: ['Build_PowerTowerPlatform_C', 'power'],
+    };
+    const buildable = g.tables.buildable!.map((r) =>
+      as[r.key] ? { ...r, class_short: as[r.key][0], category: as[r.key][1] as never } : r.category === 'power' ? { ...r, category: 'other' as never } : r,
+    );
+    const { db } = await loadedSnapshotDb(g.snapshot, { ...g.tables, buildable });
+    expect(powerPoles(db, sid)).toEqual(
+      expect.arrayContaining([
+        { kind: 'power', key: a.key, name: 'Power pole Mk2', x: a.x, y: a.y },
+        { kind: 'power', key: b.key, name: 'Double wall outlet Mk1', x: b.x, y: b.y },
+        { kind: 'power', key: d.key, name: 'Power tower platform', x: d.x, y: d.y },
+      ]),
+    );
+    expect(powerPoles(db, sid)).toHaveLength(3);
+    db.close();
+  });
+
+  it('names each kind of pole', () => {
+    expect(['Build_PowerPoleMk1_C', 'Build_PowerPoleWallMk3_C', 'Build_PowerTower_C', 'Build_PowerPoleThing_C'].map(powerPoleName)).toEqual([
+      'Power pole Mk1',
+      'Wall outlet Mk3',
+      'Power tower',
+      'Power pole',
+    ]);
   });
 });

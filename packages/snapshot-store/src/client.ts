@@ -75,6 +75,7 @@ const ENGINE_METHODS = [
   'buildablePoints',
   'networkData',
   'networkPaths',
+  'powerPoles',
   'buildablesByKeys',
   'edgesTouching',
   'foundationTilesInBBox',

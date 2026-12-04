@@ -29,7 +29,7 @@ import {
 } from '../../map/layers/machineCategories';
 import { startMachineSource, type MachineSourceInfo } from '../../map/machineSource';
 import { HEAVY_NETWORK_KINDS, NETWORK_OPTIONS, networkCounts } from '../../map/layers/networkKinds';
-import { loadHeavyNetwork, loadNetworkData } from '../../map/networkSource';
+import { loadHeavyNetwork, loadNetworkData, type HeavyNetwork } from '../../map/networkSource';
 import { useSaveLinks } from '../../saveImport/useSaveLinks';
 import { useFactoryShapes, type WorldShapes } from '../../decisions/useFactoryShapes';
 import { useFactoryLines, useFactorySave, useLivePreview, useResolved, useUnassigned, useWorldBalance, type FactorySaveView } from '../../fromSave/useMembership';
@@ -45,7 +45,6 @@ import type {
   HeavyNetworkKind,
   NetworkData,
   NetworkKind,
-  NetworkPathPoint,
   SaveBalance,
   WorldPointCm,
 } from '@satisfactories/snapshot-store';
@@ -302,15 +301,15 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
   }, [snapshot]);
   // Belts and power lines are big on a large save, so each loads on its own, the first time its
   // switch is on for this snapshot (cached after that).
-  const [heavy, setHeavy] = useState<Partial<Record<HeavyNetworkKind, readonly NetworkPathPoint[]>>>({});
+  const [heavy, setHeavy] = useState<Partial<Record<HeavyNetworkKind, HeavyNetwork>>>({});
   useEffect(() => setHeavy({}), [snapshot]);
   useEffect(() => {
     if (!snapshot) return;
     let alive = true;
     for (const kind of HEAVY_NETWORK_KINDS) {
       if (!networksOn.includes(kind)) continue;
-      void loadHeavyNetwork(snapshot, kind).then((paths) => {
-        if (alive) setHeavy((cur) => (cur[kind] === paths ? cur : { ...cur, [kind]: paths }));
+      void loadHeavyNetwork(snapshot, kind).then((net) => {
+        if (alive) setHeavy((cur) => (cur[kind] === net ? cur : { ...cur, [kind]: net }));
       });
     }
     return () => {

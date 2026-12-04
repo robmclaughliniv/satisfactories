@@ -477,3 +477,25 @@ function pathRows(db: Db, where: string, params: (string | number)[]): NetworkPa
 export function networkPaths(db: Db, snapshotId: string, kind: HeavyNetworkKind): NetworkPathPoint[] {
   return pathRows(db, 'snapshot_id = ? AND kind = ?', [snapshotId, kind]);
 }
+
+/** A pole's label from its class: "Power pole Mk2", "Double wall outlet Mk1", "Power tower". */
+export function powerPoleName(classShort: string): string {
+  const m = /^Build_Power(PoleWallDouble|PoleWall|Pole|TowerPlatform|Tower)(?:Mk(\d+))?_C$/.exec(classShort);
+  if (!m) return 'Power pole';
+  const base = { PoleWallDouble: 'Double wall outlet', PoleWall: 'Wall outlet', Pole: 'Power pole', TowerPlatform: 'Power tower platform', Tower: 'Power tower' }[m[1]]!;
+  return m[1].startsWith('Tower') ? base : `${base} Mk${m[2] ?? '1'}`;
+}
+
+/**
+ * Power poles, wall outlets and power towers in a snapshot, drawn as dots with the Power switch.
+ * They are `power` buildables, so this reads the map's covering index only.
+ */
+export function powerPoles(db: Db, snapshotId: string): NetworkStop[] {
+  return jsonRows<[string, string, number, number]>(
+    db,
+    `SELECT json_group_array(json_array(key, class_short, x, y)) FROM ${TABLE_BUILDABLE}
+      WHERE snapshot_id = ? AND category = 'power'
+        AND (class_short LIKE 'Build_PowerPole%' OR class_short LIKE 'Build_PowerTower%')`,
+    [snapshotId],
+  ).map(([key, cls, x, y]) => ({ kind: 'power', key, name: powerPoleName(cls), x, y }));
+}

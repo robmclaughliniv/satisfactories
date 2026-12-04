@@ -3,7 +3,7 @@
 // Pure GeoJSON builders (no MapLibre), then the layer specs MapCanvas puts in its style.
 // Offline map: line and circle layers only, no text.
 import { worldToMercatorUnit, type Calibration } from '@satisfactories/geo';
-import type { HeavyNetworkKind, NetworkData, NetworkKind, NetworkPathPoint } from '@satisfactories/snapshot-store';
+import type { HeavyNetworkKind, NetworkData, NetworkKind, NetworkPathPoint, NetworkStop } from '@satisfactories/snapshot-store';
 import type { LayerSpecification } from 'maplibre-gl';
 import type { LngLatTuple, ToLngLat } from '../geojson';
 import { NETWORK_COLOR, NETWORK_OPTIONS } from './networkKinds';
@@ -68,14 +68,33 @@ export function networkGeoJSON(
   return { lines: { type: 'FeatureCollection', features: lines }, stops: { type: 'FeatureCollection', features: stops } };
 }
 
-/** One heavy network (all belts or all power lines) as line features; empty when `paths` is null. */
-export function heavyNetworkGeoJSON(paths: readonly NetworkPathPoint[] | null, cal: Calibration, toLngLat: ToLngLat): NetworkLineCollection {
-  const features: LineFeature[] = [];
+/** A heavy network's source: its lines, plus the power poles as dots (`pole: true`). */
+export type HeavyNetworkCollection = { type: 'FeatureCollection'; features: (LineFeature | PoleFeature)[] };
+type PoleFeature = {
+  type: 'Feature';
+  geometry: { type: 'Point'; coordinates: LngLatTuple };
+  properties: { kind: NetworkKind; key: string; name: string; pole: true };
+};
+
+/** One heavy network (all belts, or all power lines and poles); empty when `paths` is null. */
+export function heavyNetworkGeoJSON(
+  paths: readonly NetworkPathPoint[] | null,
+  cal: Calibration,
+  toLngLat: ToLngLat,
+  poles: readonly NetworkStop[] = [],
+): HeavyNetworkCollection {
+  const ll = (x: number, y: number) => toLngLat(worldToMercatorUnit(cal, { x, y }));
+  const features: (LineFeature | PoleFeature)[] = [];
   for (const p of paths ?? []) {
     if (p.coords.length < 4) continue;
     const coordinates: LngLatTuple[] = [];
-    for (let i = 0; i + 1 < p.coords.length; i += 2) coordinates.push(toLngLat(worldToMercatorUnit(cal, { x: p.coords[i], y: p.coords[i + 1] })));
+    for (let i = 0; i + 1 < p.coords.length; i += 2) coordinates.push(ll(p.coords[i], p.coords[i + 1]));
     features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates }, properties: { kind: p.kind, key: p.key, name: p.name, length_m: p.length_m } });
+  }
+  if (paths) {
+    for (const s of poles) {
+      features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: ll(s.x, s.y) }, properties: { kind: s.kind, key: s.key, name: s.name, pole: true } });
+    }
   }
   return { type: 'FeatureCollection', features };
 }
@@ -90,6 +109,7 @@ export const NETWORK_LAYERS: LayerSpecification[] = [
     id: 'network-power',
     type: 'line',
     source: NETWORK_HEAVY_SOURCE.power,
+    filter: ['==', ['geometry-type'], 'LineString'],
     layout: { 'line-cap': 'round' },
     paint: { 'line-color': NETWORK_COLOR.power, 'line-width': 1, 'line-opacity': 0.75 },
   },
@@ -99,6 +119,19 @@ export const NETWORK_LAYERS: LayerSpecification[] = [
     source: NETWORK_HEAVY_SOURCE.belt,
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': NETWORK_COLOR.belt, 'line-width': 1.4, 'line-opacity': 0.85 },
+  },
+  // Power poles: small dots (a big base has thousands), above the wires they join.
+  {
+    id: 'network-power-poles',
+    type: 'circle',
+    source: NETWORK_HEAVY_SOURCE.power,
+    filter: ['==', ['geometry-type'], 'Point'],
+    paint: {
+      'circle-radius': 2,
+      'circle-color': NETWORK_COLOR.power,
+      'circle-stroke-color': '#0B0C0F',
+      'circle-stroke-width': 0.6,
+    },
   },
   // a dark casing under rail and tubes so the bright line reads on the map image
   {
@@ -147,15 +180,16 @@ export const NETWORK_LAYERS: LayerSpecification[] = [
 ] as LayerSpecification[];
 
 /** Layer ids a click can land on, for the small popup. */
-export const NETWORK_CLICK_LAYERS = ['network-stops', 'network-solid', 'network-truck', 'network-drone', 'network-belt', 'network-power'];
+export const NETWORK_CLICK_LAYERS = ['network-stops', 'network-solid', 'network-truck', 'network-drone', 'network-belt', 'network-power', 'network-power-poles'];
 
 /** One line of popup text for a clicked network feature, or null when there's nothing to say. */
-export function networkPopupText(p: { kind?: string; name?: string; to?: string; length_m?: number }): string | null {
+export function networkPopupText(p: { kind?: string; name?: string; to?: string; length_m?: number; pole?: boolean }): string | null {
   const label = NETWORK_OPTIONS.find((o) => o.kind === p.kind)?.label ?? 'Network';
   const len = typeof p.length_m === 'number' && p.length_m > 0 ? `${p.length_m.toLocaleString('en-US')} m` : '';
   if (p.kind === 'drone' && p.to) return `Drone route: ${p.name || 'Unnamed port'} → ${p.to}${len ? ` (${len})` : ''}`;
   if (p.kind === 'truck' && p.name && len) return `Truck route: ${p.name} (${len})`;
   if (p.kind === 'belt') return `Belt${p.name ? ` ${p.name}` : ''}${len ? ` (${len})` : ''}`;
+  if (p.kind === 'power' && p.pole) return p.name || 'Power pole';
   if (p.kind === 'power') return `Power line${len ? ` (${len})` : ''}`;
   if (p.name) return `${label}: ${p.name}`;
   return len ? `${label} (${len})` : null;
