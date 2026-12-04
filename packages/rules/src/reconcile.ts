@@ -1,5 +1,6 @@
 import {
   AUDIT_ITEM_TYPES,
+  type LinkEndpoint,
   type AuditDetail,
   type AuditItem,
   type AuditItemType,
@@ -11,6 +12,7 @@ import { deriveFromView, type Derived } from './derive';
 import { cmp, hashParts } from './hash';
 import type { LineSuggestion } from './lines';
 import { worldMembership, type WorldMembership } from './membership';
+import { suggestTransportLinks, type TransportSuggestion } from './transport';
 import type { SnapshotView } from './view';
 
 // ---- Phase 3 matching rules (approved; handoff "Core rules"). Exported and tested. -------------
@@ -30,7 +32,7 @@ export type ReconcileInput = ReconcileDecisionsSlice & {
   view: SnapshotView;
   reference: ReferenceDataset;
   /** The snapshot's derive, when the caller already has it (the worker caches one per snapshot). */
-  derived?: Pick<Derived, 'graph' | 'manifolds' | 'lines' | 'links'>;
+  derived?: Pick<Derived, 'graph' | 'manifolds' | 'lines' | 'links'> & { transport?: TransportSuggestion[] };
   /** Precomputed membership for these factories (optional, same reason). */
   membership?: WorldMembership;
 };
@@ -382,6 +384,86 @@ export function reconcile(input: ReconcileInput): ReconcileResult {
       to_line_id: link.to.id,
       item_short: link.item_short,
       medium: link.medium,
+      reason,
+    });
+  }
+
+  // ---- transport links (Phase 4.1) ------------------------------------------------------------
+  // Routes run terminal → terminal; a link runs factory → factory. A terminal belongs to the
+  // factory that owns it (or its train station); outside every factory it is its own station end.
+  type End = LinkEndpoint;
+  const transport = derived.transport ?? suggestTransportLinks(view, derived.lines, derived.manifolds, reference);
+  const factoryName = new Map(input.factories.map((f) => [f.id, f.name ?? '']));
+  const endOf = (terminal: string, station: string): End => {
+    const f = membership.owners.get(terminal)?.[0] ?? membership.owners.get(station)?.[0];
+    return f ? { kind: 'factory', id: f } : { kind: 'station', id: station };
+  };
+  const endKey = (e: End) => `${e.kind}:${e.id}`;
+  const transportKey = (from: End, to: End, item: string, medium: string) => [endKey(from), endKey(to), item, medium].join('\u0001');
+  type Route = { from: End; to: End; from_name: string; to_name: string; item: string; medium: TransportSuggestion['medium']; fps: string[]; terminals: Set<string>; vehicles: Set<string>; rate: number | null };
+  const routes = new Map<string, Route>();
+  for (const t of transport) {
+    const from = endOf(t.from_terminal, t.from_station);
+    const to = endOf(t.to_terminal, t.to_station);
+    if (endKey(from) === endKey(to)) continue; // inside one factory (or one station): not a link
+    const key = transportKey(from, to, t.item_short, t.medium);
+    let r = routes.get(key);
+    if (!r) {
+      const stationLabel = (name: string) => name.replace(/\s+#\d+$/, '');
+      const label = (e: End, name: string) => (e.kind === 'factory' ? factoryName.get(e.id) || 'a factory' : stationLabel(name) || `a ${t.medium} station`);
+      r = { from, to, from_name: label(from, t.from_name), to_name: label(to, t.to_name), item: t.item_short, medium: t.medium, fps: [], terminals: new Set(), vehicles: new Set(), rate: null };
+      routes.set(key, r);
+    }
+    r.fps.push(t.fingerprint);
+    r.terminals.add(t.from_terminal).add(t.to_terminal);
+    for (const v of t.vehicle_keys) r.vehicles.add(v);
+    if (t.measured_rate !== null) r.rate = (r.rate ?? 0) + t.measured_rate;
+  }
+  const knownTransport = new Set(
+    input.links.filter((l) => l.medium === 'train' || l.medium === 'truck' || l.medium === 'drone').map((l) => transportKey(l.from, l.to, l.item_short, l.medium)),
+  );
+  const factoryOfEnds = (a: End, b: End) => (a.kind === 'factory' ? a.id : b.kind === 'factory' ? b.id : undefined);
+  const byMedium = { train: 'train', truck: 'truck', drone: 'drone' } as const;
+  for (const [key, r] of [...routes].sort((a, b) => cmp(a[0], b[0]))) {
+    if (knownTransport.has(key)) continue;
+    const rate = r.rate !== null ? ` (about ${Math.round(r.rate)}/min)` : '';
+    push('transport_link_unconfirmed', factoryOfEnds(r.from, r.to), [`from:${endKey(r.from)}`, `to:${endKey(r.to)}`, r.item, r.medium], `${r.from_name} sends ${itemName(r.item)} to ${r.to_name} by ${byMedium[r.medium]}${rate}`, {
+      kind: 'transport_link',
+      suggestion_fingerprints: [...r.fps].sort(cmp),
+      from: r.from,
+      to: r.to,
+      from_name: r.from_name,
+      to_name: r.to_name,
+      item_short: r.item,
+      medium: r.medium,
+      terminal_keys: [...r.terminals].sort(cmp),
+      via_vehicle_key: [...r.vehicles].sort(cmp)[0] ?? null,
+      measured_rate: r.rate,
+    });
+  }
+  const factoryIds = new Set(input.factories.map((f) => f.id));
+  const stationKeys = new Set(view.transport.stations.map((s) => s.key));
+  for (const link of [...input.links].sort((a, b) => cmp(a.id, b.id))) {
+    if (link.status !== 'confirmed') continue;
+    if (link.medium !== 'train' && link.medium !== 'truck' && link.medium !== 'drone') continue;
+    const ends = [link.from, link.to];
+    let reason: 'factory_missing' | 'station_missing' | 'route_missing' | null = null;
+    if (ends.some((e) => e.kind === 'factory' && !factoryIds.has(e.id))) reason = 'factory_missing';
+    else if (ends.some((e) => e.kind === 'station' && !stationKeys.has(e.id))) reason = 'station_missing';
+    else if (!routes.has(transportKey(link.from, link.to, link.item_short, link.medium))) reason = 'route_missing';
+    if (!reason) continue;
+    const name = (e: End) => (e.kind === 'factory' ? factoryName.get(e.id) || (factoryIds.has(e.id) ? 'a factory' : 'a removed factory') : 'a station');
+    const what = reason === 'route_missing' ? `no ${link.medium} runs it in this save` : reason === 'factory_missing' ? 'a factory was removed' : 'a station is gone';
+    push('transport_link_orphaned', factoryOfEnds(link.from, link.to), [link.id, reason], `${name(link.from)} → ${name(link.to)} (${itemName(link.item_short)} by ${link.medium}): ${what}`, {
+      kind: 'transport_link',
+      link_id: link.id,
+      from: link.from,
+      to: link.to,
+      from_name: name(link.from),
+      to_name: name(link.to),
+      item_short: link.item_short,
+      medium: link.medium,
+      via_vehicle_key: null,
       reason,
     });
   }

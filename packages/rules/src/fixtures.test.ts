@@ -1,10 +1,12 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import type { ReconcileDecisionsSlice } from '@satisfactories/model';
 import { FIXTURES_META_DIR, localFixtures, upstreamFixtures } from '@satisfactories/fixtures';
 import { dataset } from '@satisfactories/reference';
 import { deriveFromView, summarize, type DerivedSummary } from './derive';
 import { formatReport } from './report';
+import { reconcile } from './reconcile';
 import { snapshotViewFromRows } from './view';
 import { importSaveFile } from './test/importSave';
 
@@ -111,6 +113,40 @@ describe("rules on Rob's local saves (fixtures/local/)", () => {
     });
     expect(t.drone_route).toHaveLength(22);
     expect(t.drone_route!.filter((d) => d.trip_seconds !== null)).toHaveLength(20);
+  });
+
+  it('Phase 4.1 acceptance: CeedaPak suggests its train, truck and drone links, and confirmed ones survive a re-import', async (ctx) => {
+    const ceeda = local.find((f) => /ceeda/i.test(f.name));
+    if (!ceeda) return ctx.skip('no CeedaPak save in fixtures/local/');
+    const first = (await importSaveFile(ceeda.path)).tables;
+    const base: Omit<ReconcileDecisionsSlice, 'links'> = { world_id: 'w', factories: [], lines: [], line_overrides: [], storage_roles: [], dismissals: [] };
+    const audit = (t: typeof first, links: ReconcileDecisionsSlice['links']) =>
+      reconcile({ ...base, links, view: snapshotViewFromRows(t), reference: dataset }).auditItems.filter((i) => i.type.startsWith('transport_link'));
+
+    const items = audit(first, []);
+    const byMedium = (m: string) => items.filter((i) => i.detail?.kind === 'transport_link' && i.detail.medium === m);
+    // Every train route in the save (spike round 3 §2), one per station pair.
+    const pairs = (m: string) => [...new Set(byMedium(m).map((i) => (i.detail?.kind === 'transport_link' ? `${i.detail.from_name} → ${i.detail.to_name}` : '')))].sort();
+    expect(pairs('train')).toEqual([
+      'GS - Coal 2 OUT → Iris - Coal IN 2',
+      'GS - Coal OUT → Iris - Coal IN 1',
+      'GS - Limestone OUT 1 → Iris - Limestone IN 1',
+      'GS - SAM OUT → Iris - SAM IN',
+      'TTS - Coal 1 → ST - Coal IN 1',
+      'TTS - Quartz 1 → ST - Quartz IN',
+    ]);
+    expect(byMedium('truck').length).toBeGreaterThan(0);
+    expect(byMedium('drone').length).toBeGreaterThan(0);
+    expect(items.every((i) => i.type === 'transport_link_unconfirmed')).toBe(true);
+    await ctx.annotate(`CeedaPak transport: ${byMedium('train').length} train, ${byMedium('truck').length} truck, ${byMedium('drone').length} drone`);
+
+    // Confirm them all, then import the same save again (a fresh snapshot with the same keys).
+    const links = items.map((i, n) => {
+      const d = i.detail as Extract<NonNullable<typeof i.detail>, { kind: 'transport_link' }>;
+      return { id: `lk${n}`, from: d.from, to: d.to, item_short: d.item_short, medium: d.medium, status: 'confirmed' as const };
+    });
+    const again = (await importSaveFile(ceeda.path)).tables;
+    expect(audit(again, links)).toEqual([]);
   });
 
   it('performance: a full derive on CeedaPak takes under 2 s in Node', async (ctx) => {

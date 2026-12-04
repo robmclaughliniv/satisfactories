@@ -55,8 +55,10 @@ describe('reconcile on fixture saves (empty decisions)', () => {
       const line = `${fixture.name}: ${view.buildables.length} buildables; empty decisions → ${fmt(empty)} (${empty.stats.ms.toFixed(0)} ms); one whole-save factory → ${fmt(whole)} (${whole.stats.ms.toFixed(0)} ms); self-diff ${diffMs.toFixed(0)} ms`;
       await ctx.annotate(line);
       console.log(line);
-      // nothing is inside a factory with no factories, so only unassigned_machine can show
-      expect(Object.entries(empty.stats.byType).filter(([t, n]) => t !== 'unassigned_machine' && n > 0)).toEqual([]);
+      // nothing is inside a factory with no factories, so only unassigned_machine can show, plus
+      // train/truck/drone routes between stations (those need no factory, Phase 4.1)
+      const ok = new Set(['unassigned_machine', 'transport_link_unconfirmed']);
+      expect(Object.entries(empty.stats.byType).filter(([t, n]) => !ok.has(t) && n > 0)).toEqual([]);
       expect(whole.stats.byType.unassigned_machine).toBe(0);
       expect(diff.added.length + diff.removed.length + diff.changed.length).toBe(0);
       expect(empty.stats.ms).toBeLessThan(1000);

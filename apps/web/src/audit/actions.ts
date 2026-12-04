@@ -1,6 +1,6 @@
 // Phase 3 track 1c: the one-tap actions on an audit card, by item type, and what each one
 // dispatches. Pure apart from `runAuditAction`, which only calls the commands it is handed.
-import type { AuditItem, AuditItemType } from '@satisfactories/model';
+import type { AuditItem, AuditItemType, LinkEndpoint } from '@satisfactories/model';
 
 export type AuditActionId =
   | 'confirm_line'
@@ -35,6 +35,8 @@ export const AUDIT_TYPE_LABEL: Record<AuditItemType, string> = {
   line_unmatched: 'New line found',
   link_orphaned: 'Link lost a line',
   link_unconfirmed: 'Link to confirm',
+  transport_link_orphaned: 'Train, truck or drone link lost its route',
+  transport_link_unconfirmed: 'Train, truck or drone link to confirm',
   orphaned_override: 'Override for a missing machine',
   ambiguous_storage: 'Storage between lines',
   unwired_machine: 'Not on belts or pipes',
@@ -90,6 +92,12 @@ export function auditActions(item: AuditItem, lineName: (id: string) => string |
         : [dismiss()];
     case 'link_orphaned':
       return d?.kind === 'link' && d.link_id ? [{ id: 'remove_link', label: 'Remove link', primary: true }, dismiss()] : [dismiss()];
+    case 'transport_link_unconfirmed':
+      return d?.kind === 'transport_link' && d.suggestion_fingerprints?.length
+        ? [{ id: 'confirm_link', label: 'Confirm link', primary: true }, { id: 'reject_link', label: 'Reject link' }]
+        : [dismiss()];
+    case 'transport_link_orphaned':
+      return d?.kind === 'transport_link' && d.link_id ? [{ id: 'remove_link', label: 'Remove link', primary: true }, dismiss()] : [dismiss()];
   }
 }
 
@@ -113,6 +121,8 @@ export function auditFocus(item: AuditItem, currentLineMembers: Record<string, s
       return { keys: [d.machine_key], center: null };
     case 'link':
       return { keys: [...(currentLineMembers[d.from_line_id] ?? []), ...(currentLineMembers[d.to_line_id] ?? [])], center: null };
+    case 'transport_link':
+      return { keys: d.terminal_keys ?? [], center: null };
   }
 }
 
@@ -129,8 +139,32 @@ export type AuditActionDeps = {
   setStorageRole: (key: string, role: 'pass_through' | 'endpoint') => Promise<boolean>;
   confirmLink: (p: { suggestion_fingerprint: string; from_line: string; to_line: string; item_short: string; medium: 'belt' | 'pipe' }) => Promise<boolean>;
   rejectLink: (p: { link_id?: string | null; suggestion_fingerprint: string; from_line: string; to_line: string; item_short: string; medium: 'belt' | 'pipe' }) => Promise<boolean>;
+  confirmTransportLink: (p: TransportLinkPayload) => Promise<boolean>;
+  rejectTransportLink: (p: TransportLinkPayload & { link_id?: string | null }) => Promise<boolean>;
   dismissAuditItem: (fingerprint: string) => Promise<boolean>;
 };
+
+/** A train, truck or drone link as the audit tray confirms or rejects it (Phase 4.1). */
+export type TransportLinkPayload = {
+  suggestion_fingerprint: string;
+  from: LinkEndpoint;
+  to: LinkEndpoint;
+  item_short: string;
+  medium: 'train' | 'truck' | 'drone';
+  via_vehicle_key: string | null;
+};
+
+function transportPayload(d: Extract<NonNullable<AuditItem['detail']>, { kind: 'transport_link' }>): TransportLinkPayload {
+  return {
+    // A link groups one or more routes; the first one's fingerprint names it in the command log.
+    suggestion_fingerprint: d.suggestion_fingerprints?.[0] ?? '',
+    from: d.from,
+    to: d.to,
+    item_short: d.item_short,
+    medium: d.medium,
+    via_vehicle_key: d.via_vehicle_key,
+  };
+}
 
 /**
  * Runs an action. Resolves `'done'` when its command was written, `'opened'` when it only opened
@@ -167,11 +201,17 @@ export async function runAuditAction(action: AuditAction, item: AuditItem, deps:
       return d?.kind === 'storage' ? ok(deps.setStorageRole(d.machine_key, action.id === 'storage_endpoint' ? 'endpoint' : 'pass_through')) : 'failed';
     case 'confirm_link':
     case 'reject_link': {
+      if (d?.kind === 'transport_link') {
+        if (!d.suggestion_fingerprints?.length) return 'failed';
+        const p = transportPayload(d);
+        return ok(action.id === 'confirm_link' ? deps.confirmTransportLink(p) : deps.rejectTransportLink({ ...p, link_id: d.link_id ?? null }));
+      }
       if (d?.kind !== 'link' || !d.suggestion_fingerprint) return 'failed';
       const p = { suggestion_fingerprint: d.suggestion_fingerprint, from_line: d.from_line_id, to_line: d.to_line_id, item_short: d.item_short, medium: d.medium };
       return ok(action.id === 'confirm_link' ? deps.confirmLink(p) : deps.rejectLink({ ...p, link_id: d.link_id ?? null }));
     }
     case 'remove_link':
+      if (d?.kind === 'transport_link') return d.link_id ? ok(deps.rejectTransportLink({ ...transportPayload(d), link_id: d.link_id })) : 'failed';
       return d?.kind === 'link' && d.link_id
         ? ok(deps.rejectLink({ link_id: d.link_id, suggestion_fingerprint: d.suggestion_fingerprint ?? '', from_line: d.from_line_id, to_line: d.to_line_id, item_short: d.item_short, medium: d.medium }))
         : 'failed';
@@ -184,6 +224,7 @@ export async function runAuditAction(action: AuditAction, item: AuditItem, deps:
 export const BULK_ACCEPT: Partial<Record<AuditItemType, { noun: [string, string]; verb: string }>> = {
   line_unmatched: { noun: ['new line', 'new lines'], verb: 'Confirm' },
   link_unconfirmed: { noun: ['link', 'links'], verb: 'Confirm' },
+  transport_link_unconfirmed: { noun: ['link', 'links'], verb: 'Confirm' },
 };
 
 /** The suggestion a "New line found" item stands for, enough for `confirmLine`'s payload. */
@@ -211,10 +252,11 @@ export function bulkAcceptable(items: readonly AuditItem[]): AuditItem[] {
   const seen = new Set<string>();
   return items.filter((i) => {
     const d = i.detail;
-    const key = d?.kind === 'suggestion' || d?.kind === 'link' ? d.suggestion_fingerprint : undefined;
+    const key = d?.kind === 'suggestion' || d?.kind === 'link' ? d.suggestion_fingerprint : d?.kind === 'transport_link' ? i.fingerprint : undefined;
     const ok =
       (i.type === 'line_unmatched' && d?.kind === 'suggestion' && !!i.factory_id) ||
-      (i.type === 'link_unconfirmed' && d?.kind === 'link' && !!d.suggestion_fingerprint);
+      (i.type === 'link_unconfirmed' && d?.kind === 'link' && !!d.suggestion_fingerprint) ||
+      (i.type === 'transport_link_unconfirmed' && d?.kind === 'transport_link' && !!d.suggestion_fingerprints?.length);
     // One command per suggestion, however many items name it.
     if (!ok || !key || seen.has(`${i.type}:${key}`)) return false;
     seen.add(`${i.type}:${key}`);
@@ -252,6 +294,17 @@ export function bulkLinkPayloads(items: readonly AuditItem[]): ConfirmLinkPayloa
     const d = i.detail;
     if (i.type !== 'link_unconfirmed' || d?.kind !== 'link' || !d.suggestion_fingerprint) continue;
     out.push({ suggestion_fingerprint: d.suggestion_fingerprint, from_line: d.from_line_id, to_line: d.to_line_id, item_short: d.item_short, medium: d.medium });
+  }
+  return out;
+}
+
+/** `confirmTransportLink` payloads for "Accept all" on train, truck and drone links. */
+export function bulkTransportLinkPayloads(items: readonly AuditItem[]): TransportLinkPayload[] {
+  const out: TransportLinkPayload[] = [];
+  for (const i of bulkAcceptable(items)) {
+    const d = i.detail;
+    if (i.type !== 'transport_link_unconfirmed' || d?.kind !== 'transport_link') continue;
+    out.push(transportPayload(d));
   }
   return out;
 }

@@ -5,6 +5,7 @@ import { idleMachines, LINE_FLAGS, suggestLines, type LineFlag, type LineSuggest
 import { suggestLineLinks, type LinkSuggestion } from './links';
 import { findManifolds, type ManifoldSet } from './manifolds';
 import { machineRates } from './rates';
+import { suggestTransportLinks, type TransportSuggestion } from './transport';
 import { snapshotViewFromRows, type SnapshotView } from './view';
 
 export type Derived = {
@@ -13,6 +14,8 @@ export type Derived = {
   manifolds: ManifoldSet;
   lines: LineSuggestion[];
   links: LinkSuggestion[];
+  /** Train, truck and drone routes as suggested links (Phase 4.1). */
+  transport: TransportSuggestion[];
   idle: string[];
 };
 
@@ -22,7 +25,8 @@ export function deriveFromView(view: SnapshotView, reference: ReferenceDataset):
   const manifolds = findManifolds(graph);
   const lines = suggestLines(graph, manifolds, reference);
   const links = suggestLineLinks(lines, manifolds, reference, view);
-  return { view, graph, manifolds, lines, links, idle: idleMachines(graph) };
+  const transport = suggestTransportLinks(view, lines, manifolds, reference);
+  return { view, graph, manifolds, lines, links, transport, idle: idleMachines(graph) };
 }
 
 export function derive(tables: SnapshotTables, reference: ReferenceDataset): Derived {

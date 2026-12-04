@@ -1,11 +1,25 @@
 import type {
   BuildableRow,
   ComponentRow,
+  DroneRouteRow,
   EdgeRow,
   FoundationTileRow,
   InventoryItemRow,
+  PlatformRow,
   SnapshotTables,
+  StationRow,
+  VehicleRouteStationRow,
+  VehicleRow,
 } from '@satisfactories/model';
+
+/** The transport tables (snapshot schema v4), as given. Empty when the snapshot has none. */
+export type TransportView = {
+  stations: readonly StationRow[];
+  platforms: readonly PlatformRow[];
+  vehicles: readonly VehicleRow[];
+  routeStations: readonly VehicleRouteStationRow[];
+  droneRoutes: readonly DroneRouteRow[];
+};
 
 /**
  * Snapshot rows plus the lookup maps every rule needs, built once. Rules take this and never
@@ -21,6 +35,7 @@ export type SnapshotView = {
   edges: readonly EdgeRow[];
   inventory: readonly InventoryItemRow[];
   foundationTiles: readonly FoundationTileRow[];
+  transport: TransportView;
   byKey: ReadonlyMap<string, BuildableRow>;
   byId: ReadonlyMap<number, BuildableRow>;
   componentsById: ReadonlyMap<number, ComponentRow>;
@@ -69,6 +84,13 @@ export function snapshotViewFromRows(tables: SnapshotTables): SnapshotView {
     edges,
     inventory: tables.inventory_item ?? [],
     foundationTiles: tables.foundation_tile ?? [],
+    transport: {
+      stations: tables.station ?? [],
+      platforms: tables.platform ?? [],
+      vehicles: tables.vehicle ?? [],
+      routeStations: tables.vehicle_route_station ?? [],
+      droneRoutes: tables.drone_route ?? [],
+    },
     byKey,
     byId,
     componentsById,

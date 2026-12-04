@@ -187,6 +187,7 @@ export function FilterOption({
   title,
   testId,
   countProps,
+  disabled,
 }: {
   kind: 'radio' | 'check';
   checked: boolean;
@@ -200,6 +201,8 @@ export function FilterOption({
   testId?: string;
   /** Extra attributes for the count (tests read `data-count`). */
   countProps?: Record<string, string | number>;
+  /** Greyed out and not clickable (e.g. a network the save doesn't have). */
+  disabled?: boolean;
 }) {
   return (
     <button
@@ -208,6 +211,7 @@ export function FilterOption({
       data-testid={testId}
       title={title}
       onClick={onSelect}
+      disabled={disabled}
       style={{
         display: 'flex',
         alignItems: 'center',
@@ -218,7 +222,8 @@ export function FilterOption({
         border: 'none',
         background: checked ? '#1A1E25' : 'transparent',
         color: checked ? '#E7E9ED' : '#9AA1AC',
-        cursor: 'pointer',
+        cursor: disabled ? 'default' : 'pointer',
+        opacity: disabled ? 0.4 : 1,
         textAlign: 'left',
         fontSize: 12,
       }}

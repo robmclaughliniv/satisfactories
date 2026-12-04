@@ -2,6 +2,8 @@
 // switches for the factory icons and the factory outlines. Pure helpers, so the labels and the
 // session memory can be unit tested without React or MapLibre.
 
+import type { NetworkKind } from '@satisfactories/snapshot-store';
+
 /** What the map draws besides the machine dots. Both on when the map opens. */
 export interface MapLayerVisibility {
   /** Factory pins (the TE/T2 markers). */
@@ -37,4 +39,20 @@ export function buildingFilterLabel(on: number, total: number): string {
 /** Whether any factory filter is narrowed (the button shows as active). */
 export function factoryFilterActive(status: string, tag: string): boolean {
   return status !== 'all' || tag !== 'all';
+}
+
+// ---- Networks dropdown (transport-map-layers-plan.md) ------------------------------------------
+
+/** The Networks switches that are on. All off when the map first opens; remembered for the session. */
+let rememberedNetworks: readonly NetworkKind[] = [];
+export const getRememberedNetworks = (): readonly NetworkKind[] => rememberedNetworks;
+export function rememberNetworks(on: readonly NetworkKind[]): void {
+  rememberedNetworks = [...on];
+}
+
+/** The Networks dropdown's button text: "Off", the one network that is on, or how many are. */
+export function networkFilterLabel(on: readonly NetworkKind[], labels: Record<NetworkKind, string>): string {
+  if (on.length === 0) return 'Off';
+  if (on.length === 1) return labels[on[0]];
+  return `${on.length} on`;
 }

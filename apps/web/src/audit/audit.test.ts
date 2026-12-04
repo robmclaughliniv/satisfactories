@@ -57,6 +57,8 @@ function deps(): AuditActionDeps & { calls: string[] } {
     setStorageRole: rec('storage'),
     confirmLink: rec('confirmLink'),
     rejectLink: rec('rejectLink'),
+    confirmTransportLink: rec('confirmTransportLink'),
+    rejectTransportLink: rec('rejectTransportLink'),
     dismissAuditItem: rec('dismiss'),
   };
 }
@@ -136,6 +138,12 @@ describe('audit actions', () => {
     expect(d.calls.at(-1)).toMatch(/^confirmLink .*k_mock_link/);
     expect(await run('link_orphaned')).toBe('done');
     expect(d.calls.at(-1)).toMatch(/^rejectLink .*"link_id":"k1"/);
+    expect(await run('transport_link_unconfirmed')).toBe('done');
+    expect(d.calls.at(-1)).toMatch(/^confirmTransportLink .*"suggestion_fingerprint":"t_mock_train".*"medium":"train"/);
+    expect(await run('transport_link_unconfirmed', 1)).toBe('done');
+    expect(d.calls.at(-1)).toMatch(/^rejectTransportLink .*"link_id":null/);
+    expect(await run('transport_link_orphaned')).toBe('done');
+    expect(d.calls.at(-1)).toMatch(/^rejectTransportLink .*"link_id":"lk_mock_drone"/);
     expect(await run('unwired_machine')).toBe('done');
     expect(d.calls.at(-1)).toMatch(/^dismiss \["a_mock_/);
   });

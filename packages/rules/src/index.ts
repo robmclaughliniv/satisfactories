@@ -3,7 +3,7 @@
  * reference data to derived-view pieces. Suggestions only: nothing here writes decisions.
  * No imports from apps/web, snapshot-store or the DOM.
  */
-export { snapshotViewFromRows, type SnapshotView } from './view';
+export { snapshotViewFromRows, type SnapshotView, type TransportView } from './view';
 export {
   buildGraph,
   classifyBuildable,
@@ -19,6 +19,7 @@ export {
 export { findManifolds, type EndpointPorts, type Manifold, type ManifoldMedium, type ManifoldSet } from './manifolds';
 export { suggestLines, idleMachines, LINE_FLAGS, type LineFlag, type LineSuggestion } from './lines';
 export { suggestLineLinks, type LinkSuggestion } from './links';
+export { suggestTransportLinks, type TransportItemSource, type TransportMedium, type TransportSuggestion } from './transport';
 export { machineRates, lineRates, POWER_CLOCK_EXPONENT, type LineRates, type MachineRates, type RateNote } from './rates';
 export {
   detectFloors,

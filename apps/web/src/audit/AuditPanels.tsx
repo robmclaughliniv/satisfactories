@@ -20,6 +20,7 @@ import {
   bulkLabels,
   bulkLinePayloads,
   bulkLinkPayloads,
+  bulkTransportLinkPayloads,
   runAuditAction,
   type AuditAction,
   type AuditActionDeps,
@@ -74,7 +75,12 @@ function facts(item: AuditItem): string {
   const parts: string[] = [];
   const recipe = d && 'recipe_short' in d ? d.recipe_short : null;
   if (recipe) parts.push(recipeDisplayName(recipe) ?? recipe);
-  if (d?.kind === 'machines') {
+  if (d?.kind === 'transport_link') {
+    const ends = d.terminal_keys?.length ?? 0;
+    if (ends) parts.push(`${ends} terminal${ends > 1 ? 's' : ''}`);
+    parts.push(`${itemName(d.item_short)} by ${d.medium}`);
+    if (d.measured_rate != null) parts.push(`about ${Math.round(d.measured_rate)}/min measured`);
+  } else if (d?.kind === 'machines') {
     parts.push(
       Object.entries(d.byClass)
         .map(([c, n]) => `${n} × ${machineDisplayName(c)}`)
@@ -108,6 +114,8 @@ function useAuditDeps(worldId: string, onConfirm: (item: AuditItem) => void): Au
     setStorageRole: a.setStorageRole,
     confirmLink: a.confirmLink,
     rejectLink: a.rejectLink,
+    confirmTransportLink: a.confirmTransportLink,
+    rejectTransportLink: a.rejectTransportLink,
     dismissAuditItem: a.dismissAuditItem,
     drawFactoryAt: (center) => {
       requestAuditMap({ worldId, fingerprint: 'draw', keys: [], center, factoryId: null, draw: true });
@@ -287,7 +295,7 @@ export function BulkAccept({
   audit: WorldAudit;
   suggestions?: readonly FactoryLine[] | null;
 }) {
-  const { confirmLines, confirmLinks } = useActions();
+  const { confirmLines, confirmLinks, confirmTransportLinks } = useActions();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -300,7 +308,9 @@ export function BulkAccept({
     const ok =
       type === 'line_unmatched'
         ? await confirmLines(bulkLinePayloads(acceptable, (i) => suggestionForItem(i, suggestions)))
-        : await confirmLinks(bulkLinkPayloads(acceptable));
+        : type === 'transport_link_unconfirmed'
+          ? await confirmTransportLinks(bulkTransportLinkPayloads(acceptable))
+          : await confirmLinks(bulkLinkPayloads(acceptable));
     setBusy(false);
     setAsking(false);
     if (ok) audit.hide(acceptable.map((i) => i.fingerprint));

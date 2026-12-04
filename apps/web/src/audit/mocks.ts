@@ -111,6 +111,34 @@ export function mockReconcileResult(input: MockAuditInput): ReconcileResult {
         reason: 'line_empty',
       });
     }
+    // Phase 4.1: a train route from this factory to a station outside every factory, and a
+    // confirmed drone link whose route is gone.
+    const station = { kind: 'station' as const, id: `${MOCK_KEY}Build_TrainStation_C_mock` };
+    push('transport_link_unconfirmed', f.id, [`from:factory:${f.id}`, `to:station:${station.id}`, 'Desc_Coal_C', 'train'], `This factory sends Coal to Mock Yard by train`, {
+      kind: 'transport_link',
+      suggestion_fingerprints: ['t_mock_train'],
+      from: { kind: 'factory', id: f.id },
+      to: station,
+      from_name: 'This factory',
+      to_name: 'Mock Yard',
+      item_short: 'Desc_Coal_C',
+      medium: 'train',
+      terminal_keys: [`${MOCK_KEY}Build_TrainDockingStation_C_mock`],
+      via_vehicle_key: `${MOCK_KEY}BP_Train_C_mock`,
+      measured_rate: null,
+    });
+    push('transport_link_orphaned', f.id, ['lk_mock_drone', 'route_missing'], `This factory → Mock Yard (Motor by drone): no drone runs it in this save`, {
+      kind: 'transport_link',
+      link_id: 'lk_mock_drone',
+      from: { kind: 'factory', id: f.id },
+      to: station,
+      from_name: 'This factory',
+      to_name: 'Mock Yard',
+      item_short: 'Desc_Motor_C',
+      medium: 'drone',
+      via_vehicle_key: null,
+      reason: 'route_missing',
+    });
     const gone = [`${MOCK_KEY}Build_SmelterMk1_C_gone0`];
     push('orphaned_override', f.id, ['membership', ...gone], `1 machine override points at a machine no longer in the save`, {
       kind: 'overrides',
