@@ -18,6 +18,7 @@ export const TABLE_TIMETABLE_STOP = 'timetable_stop';
 export const TABLE_DRONE_ROUTE = 'drone_route';
 export const TABLE_VEHICLE_ROUTE_STATION = 'vehicle_route_station';
 export const TABLE_MAP_MARKER = 'map_marker';
+export const TABLE_NETWORK_PATH = 'network_path';
 
 export const SNAPSHOT_TABLE_NAMES = [
   TABLE_META,
@@ -37,6 +38,7 @@ export const SNAPSHOT_TABLE_NAMES = [
   TABLE_DRONE_ROUTE,
   TABLE_VEHICLE_ROUTE_STATION,
   TABLE_MAP_MARKER,
+  TABLE_NETWORK_PATH,
 ] as const;
 
 export const MetaRowSchema = z.object({
@@ -300,6 +302,26 @@ export const MapMarkerRowSchema = z.object({
 });
 export type MapMarkerRow = z.infer<typeof MapMarkerRowSchema>;
 
+/** Map Networks layers (v5): where a rail piece, hypertube or saved truck path runs. */
+export const NetworkPathKindSchema = z.enum(['rail', 'hypertube', 'truck']);
+
+export const NetworkPathRowSchema = z.object({
+  snapshot_id: z.string(),
+  kind: NetworkPathKindSchema,
+  /** The piece's instance name, or the truck path's target list. */
+  key: z.string(),
+  /** Truck path name; empty for rail and tubes. */
+  name: z.string(),
+  /** JSON `[x0, y0, x1, y1, …]` in world cm, rounded to whole metres; at least two points. */
+  coords: z.string(),
+  length_m: z.number().int(),
+  min_x: CmSchema,
+  min_y: CmSchema,
+  max_x: CmSchema,
+  max_y: CmSchema,
+});
+export type NetworkPathRow = z.infer<typeof NetworkPathRowSchema>;
+
 export const SNAPSHOT_ROW_SCHEMAS: Record<string, z.ZodObject<z.ZodRawShape>> = {
   [TABLE_META]: MetaRowSchema,
   [TABLE_SNAPSHOT]: SnapshotRowSchema,
@@ -318,4 +340,5 @@ export const SNAPSHOT_ROW_SCHEMAS: Record<string, z.ZodObject<z.ZodRawShape>> = 
   [TABLE_DRONE_ROUTE]: DroneRouteRowSchema,
   [TABLE_VEHICLE_ROUTE_STATION]: VehicleRouteStationRowSchema,
   [TABLE_MAP_MARKER]: MapMarkerRowSchema,
+  [TABLE_NETWORK_PATH]: NetworkPathRowSchema,
 };

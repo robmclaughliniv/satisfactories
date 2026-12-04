@@ -3,6 +3,7 @@ import {
   TABLE_BUILDABLE,
   TABLE_EDGE,
   TABLE_FOUNDATION_TILE,
+  TABLE_NETWORK_PATH,
   TABLE_SNAPSHOT,
   type BuildableRow,
   type EdgeRow,
@@ -407,12 +408,6 @@ export function balanceInputs(db: Db, snapshotId: string): { nodes: ResourceNode
 
 /** Classes drawn as hypertube stops: the entrances (passthroughs and supports are left out). */
 export const HYPERTUBE_STOP_CLASSES = ['Build_PipeHyperStart_C'] as const;
-/** The path table the importer's network pass writes. Older snapshots don't have it. */
-export const TABLE_NETWORK_PATH = 'network_path';
-
-function hasTable(db: Db, name: string): boolean {
-  return Number(db.selectValue("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?", [name] as never)) === 1;
-}
 
 function jsonRows<T>(db: Db, sql: string, bind: unknown[]): T[] {
   return JSON.parse((db.selectValue(sql, bind as never) as string | null) ?? '[]') as T[];
@@ -421,7 +416,6 @@ function jsonRows<T>(db: Db, sql: string, bind: unknown[]): T[] {
 /**
  * The Networks layers' data for one snapshot, three small queries. Stations come from `station`
  * (placed at their buildable), tube entrances from `buildable`, drone pairs from `drone_route`.
- * Paths are read only when the snapshot file has `network_path`.
  */
 export function networkData(db: Db, snapshotId: string): NetworkData {
   const stops: NetworkStop[] = [];
@@ -455,13 +449,11 @@ export function networkData(db: Db, snapshotId: string): NetworkData {
     [snapshotId],
   ).map(([key, an, ax, ay, bn, bx, by]) => ({ key, from: { x: ax, y: ay, name: an }, to: { x: bx, y: by, name: bn } }));
 
-  const paths: NetworkPathPoint[] = hasTable(db, TABLE_NETWORK_PATH)
-    ? jsonRows<[NetworkPathPoint['kind'], string, string, string, number]>(
-        db,
-        `SELECT json_group_array(json_array(kind, key, name, coords, length_m)) FROM ${TABLE_NETWORK_PATH} WHERE snapshot_id = ?`,
-        [snapshotId],
-      ).map(([kind, key, name, coords, length_m]) => ({ kind, key, name, coords: JSON.parse(coords) as number[], length_m }))
-    : [];
+  const paths: NetworkPathPoint[] = jsonRows<[NetworkPathPoint['kind'], string, string, string, number]>(
+      db,
+      `SELECT json_group_array(json_array(kind, key, name, coords, length_m)) FROM ${TABLE_NETWORK_PATH} WHERE snapshot_id = ?`,
+      [snapshotId],
+  ).map(([kind, key, name, coords, length_m]) => ({ kind, key, name, coords: JSON.parse(coords) as number[], length_m }));
 
   return { paths, stops, drones };
 }

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { generateSyntheticSnapshot } from '../synthetic';
 import { loadedSnapshotDb } from '../test/helpers';
-import { networkData, TABLE_NETWORK_PATH } from './queries';
+import { networkData } from './queries';
 
 describe('networkData', () => {
-  it('places stations, tube entrances and drone pairs, and reads paths only when the table exists', async () => {
+  it('reads paths and places stations, tube entrances and drone pairs', async () => {
     const g = generateSyntheticSnapshot({ saveIdentifier: 'n', preset: 'small' });
     const sid = g.snapshot.id;
     const [a, b, c, d] = g.tables.buildable!.slice(0, 4);
@@ -15,10 +15,13 @@ describe('networkData', () => {
       { snapshot_id: sid, key: c.key, buildable_id: c.id, type: 'train' as const, name: 'North' },
     ];
     const drone_route = [{ snapshot_id: sid, port_key: a.key, destination_port_key: b.key }];
-    const { db } = await loadedSnapshotDb(g.snapshot, { ...g.tables, buildable, station, drone_route });
+    const network_path = [
+      { snapshot_id: sid, kind: 'truck' as const, key: 'L1', name: 'Coal run', coords: '[0,0,1000,0]', length_m: 10, min_x: 0 as never, min_y: 0 as never, max_x: 1000 as never, max_y: 0 as never },
+    ];
+    const { db } = await loadedSnapshotDb(g.snapshot, { ...g.tables, buildable, station, drone_route, network_path });
 
     const got = networkData(db, sid);
-    expect(got.paths).toEqual([]);
+    expect(got.paths).toEqual([{ kind: 'truck', key: 'L1', name: 'Coal run', coords: [0, 0, 1000, 0], length_m: 10 }]);
     expect(got.stops).toEqual(
       expect.arrayContaining([
         { kind: 'drone', key: a.key, name: 'Coal port', x: a.x, y: a.y },
@@ -30,9 +33,6 @@ describe('networkData', () => {
     expect(got.drones).toEqual([{ key: a.key, from: { x: a.x, y: a.y, name: 'Coal port' }, to: { x: b.x, y: b.y, name: 'Base port' } }]);
     expect(networkData(db, 'nope')).toEqual({ paths: [], stops: [], drones: [] });
 
-    db.exec(`CREATE TABLE ${TABLE_NETWORK_PATH} (snapshot_id TEXT, kind TEXT, key TEXT, name TEXT, coords TEXT, length_m INTEGER)`);
-    db.exec({ sql: `INSERT INTO ${TABLE_NETWORK_PATH} VALUES (?, 'truck', 'L1', 'Coal run', '[0,0,1000,0]', 10)`, bind: [sid] } as never);
-    expect(networkData(db, sid).paths).toEqual([{ kind: 'truck', key: 'L1', name: 'Coal run', coords: [0, 0, 1000, 0], length_m: 10 }]);
     db.close();
   });
 });

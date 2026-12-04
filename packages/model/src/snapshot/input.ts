@@ -2,6 +2,7 @@ import type {
   BuildableRow,
   ComponentRow,
   DroneRouteRow,
+  NetworkPathRow,
   EdgeRow,
   FoundationTileRow,
   InventoryItemRow,
@@ -39,6 +40,7 @@ export type SnapshotTables = {
   drone_route?: DroneRouteRow[];
   vehicle_route_station?: VehicleRouteStationRow[];
   map_marker?: MapMarkerRow[];
+  network_path?: NetworkPathRow[];
 };
 
 export type SnapshotTableName = keyof SnapshotTables;
