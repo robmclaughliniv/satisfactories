@@ -31,6 +31,8 @@ import {
   type MachineCategory,
 } from '../../map/layers/machineCategories';
 import { startMachineSource, type MachineSourceInfo } from '../../map/machineSource';
+import { MapErrorBoundary } from '../../map/MapErrorBoundary';
+import type { MapErrorKind } from '../../map/mapError';
 import { HEAVY_NETWORK_KINDS, NETWORK_OPTIONS, networkCounts } from '../../map/layers/networkKinds';
 import { loadHeavyNetwork, loadNetworkData, type HeavyNetwork } from '../../map/networkSource';
 import { loadResourceNodes } from '../../map/resourceNodeSource';
@@ -249,6 +251,10 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
   const world = useWorld();
   const { links } = useSaveLinks();
   const save = links[world.id];
+  // Which world's map couldn't start (no WebGL2, chunk failed): its drawing toolbar has nothing to draw on.
+  const [mapFailedFor, setMapFailedFor] = useState<string | null>(null);
+  const onMapFailure = useCallback((kind: MapErrorKind | null) => setMapFailedFor(kind ? world.id : null), [world.id]);
+  const mapFailed = mapFailedFor === world.id;
 
   // Phase 2.1 Track 2: the machine layer from the linked save's current snapshot. Started here, as
   // the screen opens, so the snapshot worker boots while the map chunk loads.
@@ -962,46 +968,48 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
               )}
 
               {showMap && (
-                <Suspense fallback={<MapCanvasFallback />}>
-                  <MapCanvas
-                    key={world.id}
-                    cameras={cameras}
-                    worldId={world.id}
-                    visible={visible}
-                    connections={connections}
-                    facById={facById}
-                    hoverPin={hoverPin}
-                    hoverRoute={hoverRoute}
-                    lockedPinId={lockedPinId}
-                    setHoverPin={setHoverPin}
-                    setHoverRoute={setHoverRoute}
-                    onPinTap={onPinTap}
-                    onPinOpen={openPinDetail}
-                    onPinMove={onPinMove}
-                    onPinDragStart={onPinDragStart}
-                    onClearLock={clearLock}
-                    openCreateFactory={openCreateFactory}
-                    machineSource={machineSource}
-                    machineCategories={machineCategories}
-                    shapes={layers.boundaries ? visibleShapes : NO_SHAPES}
-                    showPins={layers.icons}
-                    networks={networksProp}
-                    resourceNodes={nodesProp}
-                    shapeTool={shapeTool}
-                    onShapeDraft={setDraft}
-                    onShapeFinished={onShapeFinished}
-                    finishSignal={finishSignal}
-                    onShapeTap={onShapeTap}
-                    machineEmphasis={machineEmphasis}
-                    unassignedKeys={unassignedKeys}
-                    popupExtras={popupExtras}
-                    onMachineShiftClick={onMachineShiftClick}
-                    lineLinks={lineArrows}
-                    focusCenter={auditReq?.center ? { ...auditReq.center, token: auditReq.token } : null}
-                  />
-                </Suspense>
+                <MapErrorBoundary key={world.id} onFailure={onMapFailure}>
+                  <Suspense fallback={<MapCanvasFallback />}>
+                    <MapCanvas
+                      key={world.id}
+                      cameras={cameras}
+                      worldId={world.id}
+                      visible={visible}
+                      connections={connections}
+                      facById={facById}
+                      hoverPin={hoverPin}
+                      hoverRoute={hoverRoute}
+                      lockedPinId={lockedPinId}
+                      setHoverPin={setHoverPin}
+                      setHoverRoute={setHoverRoute}
+                      onPinTap={onPinTap}
+                      onPinOpen={openPinDetail}
+                      onPinMove={onPinMove}
+                      onPinDragStart={onPinDragStart}
+                      onClearLock={clearLock}
+                      openCreateFactory={openCreateFactory}
+                      machineSource={machineSource}
+                      machineCategories={machineCategories}
+                      shapes={layers.boundaries ? visibleShapes : NO_SHAPES}
+                      showPins={layers.icons}
+                      networks={networksProp}
+                      resourceNodes={nodesProp}
+                      shapeTool={shapeTool}
+                      onShapeDraft={setDraft}
+                      onShapeFinished={onShapeFinished}
+                      finishSignal={finishSignal}
+                      onShapeTap={onShapeTap}
+                      machineEmphasis={machineEmphasis}
+                      unassignedKeys={unassignedKeys}
+                      popupExtras={popupExtras}
+                      onMachineShiftClick={onMachineShiftClick}
+                      lineLinks={lineArrows}
+                      focusCenter={auditReq?.center ? { ...auditReq.center, token: auditReq.token } : null}
+                    />
+                  </Suspense>
+                </MapErrorBoundary>
               )}
-              {showMap && (
+              {showMap && !mapFailed && (
                 <ShapeToolbar
                   mode={tool.kind}
                   intent={tool.kind === 'idle' ? null : tool.intent}
