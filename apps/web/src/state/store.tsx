@@ -39,6 +39,7 @@ import {
   type ExportInfo,
 } from '../decisions/runtime';
 import { showDecisionsNotice } from '../decisions/notice';
+import { showUndoMessage } from '../decisions/undo';
 import { exportRemainder, exportableItems, itemExported, itemSupply } from './derive';
 import type {
   AddExportResourceModalState,
@@ -199,6 +200,9 @@ interface StoreValue {
   runCommands: (build: (d: Dispatcher) => CommandEnvelope[]) => Promise<boolean>;
   /** Replace the data slice and reset UI state (after an import). */
   replaceData: (slice: PersistedSlice) => void;
+  /** 6.1: undo or redo the open world's last step (flushes a pending edit first). */
+  undo: () => Promise<boolean>;
+  redo: () => Promise<boolean>;
   exportInfo: ExportInfo;
   refreshExportInfo: () => void;
 }
@@ -346,6 +350,69 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [revertToCommitted],
   );
 
+  /**
+   * Put the screens back in step with what is committed for one world (after undo/redo): the
+   * world itself, and any selection, lock or picker that pointed at a factory that's gone.
+   */
+  const showCommittedWorld = useCallback(
+    (worldId: string) => {
+      const w = getDecisions().repo.currentWorld(worldId)?.manual_world?.data as World | undefined;
+      if (!w) return;
+      const s = stRef.current;
+      const has = (id: string | null | undefined) => !!id && w.factories.some((f) => f.id === id);
+      const active = s.worldId === worldId;
+      const lostFactory = active && !!s.selFactory && !has(s.selFactory);
+      setState({
+        ...s,
+        worlds: s.worlds.map((x) => (x.id === worldId ? w : x)),
+        ...(active
+          ? {
+              selFactory: lostFactory ? null : s.selFactory,
+              screen: lostFactory && s.screen === 'factory' ? ('map' as Screen) : s.screen,
+              mapLock: s.mapLock && !has(s.mapLock.id) ? null : s.mapLock,
+              mapFocus: s.mapFocus?.type === 'factory' && !has(s.mapFocus.id) ? null : s.mapFocus,
+              picker: s.picker && !has(s.picker.factoryId) ? null : s.picker,
+            }
+          : {}),
+      });
+    },
+    [setState],
+  );
+
+  const undoRedo = useCallback(
+    async (direction: 'undo' | 'redo') => {
+      if (persistenceRef.current !== 'ready') return false;
+      const worldId = stRef.current.worldId;
+      if (!worldId) return false;
+      const { repo, dispatcher, history } = getDecisions();
+      if (history.busy) return false;
+      try {
+        // A pending (coalesced) edit becomes the newest step, so Undo takes it back; and wait for
+        // writes already in flight, so the history check sees everything this tab has done.
+        await dispatcher.flushAll();
+      } catch (err) {
+        revertToCommitted(err, [worldId]);
+        return false;
+      }
+      const deps = { currentWorld: repo.currentWorld, dispatch: dispatcher.dispatch, envelope: dispatcher.envelope };
+      const r = direction === 'undo' ? await history.undo(worldId, deps) : await history.redo(worldId, deps);
+      if (r.ok) {
+        showCommittedWorld(worldId);
+        showUndoMessage(`${direction === 'undo' ? 'Undid' : 'Redid'}: ${r.label}`);
+        return true;
+      }
+      if (r.reason === 'changed') {
+        showUndoMessage(`Can't ${direction} "${r.label}": this world changed since, so its undo history was cleared.`, 'warn');
+      } else if (r.reason === 'failed') {
+        revertToCommitted(r.error, [worldId]);
+      }
+      return false;
+    },
+    [revertToCommitted, showCommittedWorld],
+  );
+  const undo = useCallback(() => undoRedo('undo'), [undoRedo]);
+  const redo = useCallback(() => undoRedo('redo'), [undoRedo]);
+
   const replaceData = useCallback(
     (slice: PersistedSlice) => {
       const next = normalizePersisted(slice);
@@ -420,10 +487,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       persistence,
       runCommands,
       replaceData,
+      undo,
+      redo,
       exportInfo,
       refreshExportInfo,
     }),
-    [st, up, world, screen, factory, go, openFactory, mutateWorld, persistence, runCommands, replaceData, exportInfo, refreshExportInfo],
+    [st, up, world, screen, factory, go, openFactory, mutateWorld, persistence, runCommands, replaceData, undo, redo, exportInfo, refreshExportInfo],
   );
 
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>;

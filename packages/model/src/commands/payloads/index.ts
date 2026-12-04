@@ -40,6 +40,7 @@ import { DismissAuditItemPayloadSchema, UndismissAuditItemPayloadSchema } from '
 import { SaveDraftPayloadSchema, RestoreDraftPayloadSchema, DeleteDraftPayloadSchema } from './drafts';
 import { ToggleFavoriteItemPayloadSchema, ToggleFavoriteFactoryPayloadSchema } from './favorites';
 import { LegacyMutationPayloadSchema } from './legacy';
+import { RevertWorldPayloadSchema } from './revert';
 
 export const COMMAND_PAYLOAD_SCHEMAS: Record<CommandName, z.ZodType> = {
   createWorld: CreateWorldPayloadSchema,
@@ -76,4 +77,5 @@ export const COMMAND_PAYLOAD_SCHEMAS: Record<CommandName, z.ZodType> = {
   toggleFavoriteItem: ToggleFavoriteItemPayloadSchema,
   toggleFavoriteFactory: ToggleFavoriteFactoryPayloadSchema,
   legacyMutation: LegacyMutationPayloadSchema,
+  revertWorld: RevertWorldPayloadSchema,
 };

@@ -6,7 +6,21 @@ export {
   type RepositoryOptions,
   type LoadedDecisions,
   type CommittedInfo,
+  type ScopeChange,
 } from './repository';
+export {
+  createUndoHistory,
+  undoLabel,
+  restorableHash,
+  restorableView,
+  UNDO_BARRIER_COMMANDS,
+  UNDO_MAX_STEPS,
+  UNDO_MAX_CHARS,
+  type UndoHistory,
+  type UndoState,
+  type UndoResult,
+  type UndoDeps,
+} from './undo';
 export {
   createDispatcher,
   hashWorld,

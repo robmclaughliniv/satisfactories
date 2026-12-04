@@ -5,6 +5,7 @@ import {
   createChangeNotifier,
   createDispatcher,
   createRepository,
+  createUndoHistory,
   DecisionsDb,
   exportAll,
   exportReminder,
@@ -19,6 +20,7 @@ import {
   type PreparedImport,
   type Repository,
   type SnapshotPort,
+  type UndoHistory,
 } from '@satisfactories/decisions-store';
 import { migratePersisted, type PersistedStateV2, type World } from '@satisfactories/model';
 import { recipeById } from '../data/gameData';
@@ -65,6 +67,8 @@ export type DecisionsRuntime = {
   db: DecisionsDb;
   repo: Repository;
   dispatcher: Dispatcher;
+  /** 6.1: this tab's undo/redo history (per world, in memory). */
+  history: UndoHistory;
 };
 
 let runtime: DecisionsRuntime | null = null;
@@ -110,19 +114,23 @@ export function decisionsVersion(worldId: string): string {
 export function getDecisions(): DecisionsRuntime {
   if (runtime) return runtime;
   const db = new DecisionsDb();
+  // Undo can't safely restore over writes this tab didn't see, so another tab's commit clears it.
+  const history = createUndoHistory();
   const notifier = createChangeNotifier(() => {
+    history.clearAll();
     showDecisionsNotice({ kind: 'other-tab' });
     onRemote?.();
   });
   const repo = createRepository({
     db,
     onCommitted: (info) => {
+      history.record(info);
       notifier.notify();
       bumpLocal(info.scopes);
     },
   });
   const dispatcher = createDispatcher({ repo, onError: (err, worldId) => onSaveError?.(err, worldId) });
-  runtime = { db, repo, dispatcher };
+  runtime = { db, repo, dispatcher, history };
   if (typeof window !== 'undefined') {
     // Don't lose a coalesced edit when the tab goes away.
     const flush = () => {
