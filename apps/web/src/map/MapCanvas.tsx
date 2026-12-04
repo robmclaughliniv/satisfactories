@@ -4,6 +4,7 @@ import {
   LngLat,
   Map as MapLibreMap,
   Marker,
+  Popup,
   type ExpressionSpecification,
   type GeoJSONSource,
   type LayerSpecification,
@@ -45,7 +46,15 @@ import {
   type PopupExtras,
 } from './layers/machines';
 import type { MachineSource } from './machineSource';
-import type { WorldPointCm } from '@satisfactories/snapshot-store';
+import type { NetworkData, NetworkKind, WorldPointCm } from '@satisfactories/snapshot-store';
+import {
+  NETWORK_CLICK_LAYERS,
+  NETWORK_LAYERS,
+  NETWORK_LINES_SOURCE,
+  NETWORK_STOPS_SOURCE,
+  networkGeoJSON,
+  networkPopupText,
+} from './layers/networks';
 import { createShapeDrawer, type ShapeDrawer } from './draw';
 import { ringToWorld, shapesGeoJSON, worldToRing, type ShapeTool } from './shapes';
 
@@ -145,6 +154,8 @@ export interface MapCanvasProps {
   onMachineShiftClick?: ((key: string) => void) | null;
   /** Phase 3: arrows between the selected factory's confirmed lines. */
   lineLinks?: readonly LineLinkArrow[] | null;
+  /** The Networks switches: the snapshot's rail, tube, truck and drone data and which are on. */
+  networks?: { data: NetworkData | null; shown: readonly NetworkKind[] } | null;
   /** Phase 3 track 1c: center here (game cm) whenever `token` changes ("Show on map", "Draw a factory here"). */
   focusCenter?: { x: number; y: number; token: number } | null;
 }
@@ -221,6 +232,8 @@ function buildStyle(zFit: number, viewMin: number): StyleSpecification {
         'line-opacity': ['case', ['get', 'selected'], 1, 0.75],
       },
     },
+    // The Networks switches: above the outlines, below the machine dots (inserted before routes-base).
+    ...NETWORK_LAYERS,
     {
       id: 'routes-base',
       type: 'line',
@@ -273,6 +286,8 @@ function buildStyle(zFit: number, viewMin: number): StyleSpecification {
       routes: { type: 'geojson', data: EMPTY_ROUTES },
       [SHAPES_SOURCE]: { type: 'geojson', data: EMPTY_ROUTES },
       [LINE_LINKS_SOURCE]: { type: 'geojson', data: EMPTY_ROUTES },
+      [NETWORK_LINES_SOURCE]: { type: 'geojson', data: EMPTY_ROUTES },
+      [NETWORK_STOPS_SOURCE]: { type: 'geojson', data: EMPTY_ROUTES },
     },
     layers,
   };
@@ -489,6 +504,7 @@ export default function MapCanvas(props: MapCanvasProps) {
     popupExtras = null,
     onMachineShiftClick = null,
     lineLinks = null,
+    networks = null,
     focusCenter = null,
   } = props;
   const toolActive = shapeTool.kind !== 'idle';
@@ -680,6 +696,20 @@ export default function MapCanvas(props: MapCanvasProps) {
     src?.setData(fc as never);
     if (containerRef.current) containerRef.current.dataset.lineLinks = String(fc.features.filter((f) => f.properties.part === 'shaft').length);
   }, [map, styleReady, lineLinks]);
+  const networkData = networks?.data ?? null;
+  const networkShown = networks?.shown.join(',') ?? '';
+  useEffect(() => {
+    if (!map || !styleReady) return;
+    const shown = new Set(networkShown ? (networkShown.split(',') as NetworkKind[]) : []);
+    const { lines, stops } = networkGeoJSON(networkData, shown, cal, toLngLat);
+    (map.getSource(NETWORK_LINES_SOURCE) as GeoJSONSource | undefined)?.setData(lines as never);
+    (map.getSource(NETWORK_STOPS_SOURCE) as GeoJSONSource | undefined)?.setData(stops as never);
+    // Feature counts, for tests.
+    if (containerRef.current) {
+      containerRef.current.dataset.networkLines = String(lines.features.length);
+      containerRef.current.dataset.networkStops = String(stops.features.length);
+    }
+  }, [map, styleReady, networkData, networkShown]);
   useEffect(() => {
     if (!map || !focusCenter) return;
     const rel = clampRel(Math.max(relRef.current, 4));
@@ -775,6 +805,24 @@ export default function MapCanvas(props: MapCanvasProps) {
       if (map.getLayer('routes-hit') && map.queryRenderedFeatures(at, { layers: ['routes-hit'] }).length) return;
       // A machine click opens its popup and keeps the selection (the popup acts on it).
       if (map.getLayer(MACHINE_CIRCLE_LAYER_ID) && map.queryRenderedFeatures(at, { layers: [MACHINE_CIRCLE_LAYER_ID] }).length) return;
+      // A network line or stop: a one-line popup. Lines are thin, so look a few px around the click.
+      const box: [[number, number], [number, number]] = [
+        [at[0] - 4, at[1] - 4],
+        [at[0] + 4, at[1] + 4],
+      ];
+      const netLayers = NETWORK_CLICK_LAYERS.filter((id) => map.getLayer(id));
+      const net = netLayers.length ? map.queryRenderedFeatures(box, { layers: netLayers })[0] : undefined;
+      const netText = net ? networkPopupText(net.properties as never) : null;
+      if (netText) {
+        const body = document.createElement('div');
+        body.textContent = netText;
+        body.dataset.testid = 'network-popup';
+        new Popup({ className: 'machine-popup', maxWidth: '300px', closeButton: true, focusAfterOpen: false })
+          .setLngLat(map.unproject(at))
+          .setDOMContent(body)
+          .addTo(map);
+        return;
+      }
       const shape = map.getLayer(SHAPES_FILL) ? map.queryRenderedFeatures(at, { layers: [SHAPES_FILL] })[0] : undefined;
       const shapeId = shape?.properties?.id;
       if (typeof shapeId === 'string' && latest.current.onShapeTap) {

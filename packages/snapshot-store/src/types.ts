@@ -283,3 +283,23 @@ export type SaveBalance = WorldBalance & {
   deriveMs: number | null;
   ms: number;
 };
+
+// ---- Network map layers (transport-map-layers-plan.md) ---------------------------------------
+
+export type NetworkKind = 'rail' | 'hypertube' | 'truck' | 'drone';
+
+/** A stretch of rail, a tube or a saved truck path: flat `[x0, y0, x1, y1, …]` in world cm. */
+export type NetworkPathPoint = { kind: Exclude<NetworkKind, 'drone'>; key: string; name: string; coords: number[]; length_m: number };
+
+/** A train, truck or drone station, or a hypertube entrance. */
+export type NetworkStop = { kind: NetworkKind; key: string; name: string; x: number; y: number };
+
+/** A drone port and the port it's paired with (drones fly straight). */
+export type DroneLink = { key: string; from: WorldPointCm & { name: string }; to: WorldPointCm & { name: string } };
+
+/**
+ * Everything the four Networks switches draw for one snapshot. `paths` stays empty until the
+ * snapshot has a `network_path` table (importer + schema step); stops and drones come from the
+ * transport tables that exist today.
+ */
+export type NetworkData = { paths: NetworkPathPoint[]; stops: NetworkStop[]; drones: DroneLink[] };
