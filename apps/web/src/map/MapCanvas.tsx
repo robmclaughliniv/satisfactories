@@ -15,13 +15,14 @@ import { initials } from '../data/gameData';
 import type { Factory } from '../types';
 import { MONO, SG } from '../components/bits';
 import {
-  ZOOM_STEP,
+  MAX_REL_ZOOM,
   clampRel,
   constrainView,
   defaultCamera,
   fitZoom,
   imageUnitRect,
   relToZoom,
+  stepRel,
   zoomToRel,
   type MapCamera,
 } from './camera';
@@ -63,7 +64,7 @@ import { ringToWorld, shapesGeoJSON, worldToRing, type ShapeTool } from './shape
 
 /**
  * Phase 2.1 Track 1b: the MapLibre map shell. Same behaviour as the old DOM/SVG map (pins, routes,
- * hover and lock, drag-to-move, per-world camera, 1–4× zoom), drawn on game world coordinates
+ * hover and lock, drag-to-move, per-world camera, 1–10× zoom), drawn on game world coordinates
  * through `MAP_CALIBRATION`.
  *
  * - Non-geographic projection: world → mercator unit square (`@satisfactories/geo`) →
@@ -442,7 +443,7 @@ function ZoomControls({
   onReset,
 }: {
   rel: number;
-  onStep: (delta: number) => void;
+  onStep: (dir: 1 | -1) => void;
   onReset: () => void;
 }) {
   return (
@@ -462,7 +463,7 @@ function ZoomControls({
         zIndex: 38,
       }}
     >
-      <button data-testid="map-zoom-in" onClick={() => onStep(ZOOM_STEP)} style={ctlButton}>
+      <button data-testid="map-zoom-in" onClick={() => onStep(1)} style={ctlButton}>
         ＋
       </button>
       <div
@@ -471,7 +472,7 @@ function ZoomControls({
       >
         {Math.round(rel * 100)}%
       </div>
-      <button data-testid="map-zoom-out" onClick={() => onStep(-ZOOM_STEP)} style={ctlButton}>
+      <button data-testid="map-zoom-out" onClick={() => onStep(-1)} style={ctlButton}>
         −
       </button>
       <button
@@ -557,7 +558,7 @@ export default function MapCanvas(props: MapCanvasProps) {
       center: toLngLat(saved),
       zoom: relToZoom(relRef.current, z0),
       minZoom: Math.max(-2, z0),
-      maxZoom: relToZoom(4, z0),
+      maxZoom: relToZoom(MAX_REL_ZOOM, z0),
       renderWorldCopies: false,
       attributionControl: false,
       dragRotate: false,
@@ -568,7 +569,7 @@ export default function MapCanvas(props: MapCanvasProps) {
       keyboard: false,
       maxPitch: 0,
       fadeDuration: 0,
-      // Today's clamp: 1–4× of fit, image edges never inside the view (centred when smaller).
+      // Today's clamp: 1–10× of fit, image edges never inside the view (centred when smaller).
       transformConstrain: (lngLat, zoom) => {
         const { w: vw, h: vh } = view();
         const c = constrainView(IMAGE_RECT, vw, vh, fromLngLat(lngLat), zoom);
@@ -591,7 +592,7 @@ export default function MapCanvas(props: MapCanvasProps) {
       const zf = fitZoom(IMAGE_RECT, vw, vh);
       if (Math.abs(zf - zFitRef.current) < 1e-9) return;
       const lo = Math.max(-2, zf);
-      const hi = relToZoom(4, zf);
+      const hi = relToZoom(MAX_REL_ZOOM, zf);
       // Keep min ≤ max at every step.
       if (zf > zFitRef.current) m.setMaxZoom(hi).setMinZoom(lo);
       else m.setMinZoom(lo).setMaxZoom(hi);
@@ -981,9 +982,9 @@ export default function MapCanvas(props: MapCanvasProps) {
 
   // ---- Zoom buttons --------------------------------------------------------------------------
   const stepZoom = useCallback(
-    (delta: number) => {
+    (dir: 1 | -1) => {
       if (!map) return;
-      const target = clampRel(relRef.current + delta);
+      const target = stepRel(relRef.current, dir);
       map.easeTo({ zoom: relToZoom(target, zFitRef.current), duration: ZOOM_ANIM_MS, easing: easeOutCubic });
     },
     [map],

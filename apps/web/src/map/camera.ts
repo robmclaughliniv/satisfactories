@@ -3,8 +3,8 @@ import { imageCornersMercatorUnit, type Calibration } from '@satisfactories/geo'
 /**
  * The map camera, kept per world in memory (not persisted), as before MapLibre.
  *
- * `zoom` is relative to the zoom at which the whole image fits the viewport, so 1 is "fit" and 4
- * is the old 4× maximum. It survives a resize unchanged. `u`, `v` are the view centre in mercator
+ * `zoom` is relative to the zoom at which the whole image fits the viewport, so 1 is "fit" (100 %)
+ * and 10 is the 1000 % maximum. It survives a resize unchanged. `u`, `v` are the view centre in mercator
  * units (see `@satisfactories/geo`).
  */
 export interface MapCamera {
@@ -14,9 +14,13 @@ export interface MapCamera {
 }
 
 export const MIN_REL_ZOOM = 1;
-export const MAX_REL_ZOOM = 4;
-/** The + and − buttons step the relative zoom by this, as before. */
-export const ZOOM_STEP = 0.45;
+/** 1000 %: close enough to tell neighbouring machines in a production line apart. */
+export const MAX_REL_ZOOM = 10;
+/**
+ * The + and − buttons multiply or divide the relative zoom by this, so fit to 1000 % is seven
+ * presses (fit to 400 % took seven fixed +0.45 steps before the range grew).
+ */
+export const ZOOM_STEP_FACTOR = 1.4;
 /** MapLibre's world size at zoom 0, in CSS px. */
 export const WORLD_TILE_PX = 512;
 
@@ -47,8 +51,13 @@ export function clampRel(rel: number): number {
   return Math.max(MIN_REL_ZOOM, Math.min(MAX_REL_ZOOM, rel));
 }
 
+/** The relative zoom after one + (`dir` 1) or − (`dir` −1) press from `rel`, within 1–10×. */
+export function stepRel(rel: number, dir: 1 | -1): number {
+  return clampRel(dir > 0 ? rel * ZOOM_STEP_FACTOR : rel / ZOOM_STEP_FACTOR);
+}
+
 /**
- * Today's camera rules in MapLibre terms: zoom stays within 1–4× of fit, and on each axis the
+ * Today's camera rules in MapLibre terms: zoom stays within 1–10× of fit, and on each axis the
  * image either covers the viewport (so its edges never come inside the view) or, when it is
  * smaller than the viewport on that axis, sits centred. This is what the old `clampPan` did.
  */

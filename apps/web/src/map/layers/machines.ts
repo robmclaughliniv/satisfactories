@@ -180,7 +180,9 @@ export function addMachineLayer(map: MapLibreMap, opts: MachineLayerOptions): Ma
         filter: categoryFilter(),
         paint: {
           'circle-color': colorMatch as never,
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], base + 1, 2, base + 3, 4.5, base + 5, 8],
+          // Same sizes as before up to 4×; past it the dots barely grow, so zooming toward 10× opens
+          // gaps between neighbouring machines instead of keeping them merged.
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], base + 1, 2, base + 2, 3.25, base + 4, 4.5],
           ...circleEmphasisPaint(base, false),
         },
       },
@@ -195,7 +197,7 @@ export function addMachineLayer(map: MapLibreMap, opts: MachineLayerOptions): Ma
         paint: {
           'circle-color': '#FF5DA2',
           'circle-opacity': ['interpolate', ['linear'], ['zoom'], base, 0.55, base + 1, 0],
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], base, 1.6, base + 1, 3.5, base + 3, 7, base + 5, 11],
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], base, 1.6, base + 1, 3.5, base + 2, 5.25, base + 4, 7],
           'circle-stroke-color': '#FF5DA2',
           'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], base, 0, base + 1, 1.4, base + 3, 1.8],
           'circle-stroke-opacity': 0.95,

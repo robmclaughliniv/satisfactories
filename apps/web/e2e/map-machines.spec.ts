@@ -76,11 +76,11 @@ test('a linked world with no factories shows its machines; chips toggle them; a 
   for (const c of ['storage', 'logistics', 'power'])
     await expect(page.getByTestId(`machine-chip-${c}`)).toHaveAttribute('aria-pressed', 'false');
 
-  // Zoom in to circles (they fade in from ~1.7×) and click one.
-  for (let i = 0; i < 5; i++) await page.getByTestId('map-zoom-in').click();
+  // Zoom in to circles (they fade in from ~1.7×) and click one. Each + press is ×1.4.
+  for (let i = 0; i < 3; i++) await page.getByTestId('map-zoom-in').click();
   await page.waitForTimeout(600);
   const hit = await findMachine(page);
-  expect(hit, 'a machine dot under the cursor at 2.5×').not.toBeNull();
+  expect(hit, 'a machine dot under the cursor at 2.7×').not.toBeNull();
   await page.mouse.click(hit!.x, hit!.y);
   const popup = page.getByTestId('machine-popup');
   await expect(popup).toBeVisible();
