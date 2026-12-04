@@ -1,0 +1,1311 @@
+{
+  "world_id": "w_ns",
+  "planned_lines": [
+    {
+      "id": "s_smelt_r0",
+      "world_id": "w_ns",
+      "factory_id": "cygnus",
+      "name": "Iron Ingot 1",
+      "section_label": "Smelting",
+      "sort": 0,
+      "recipe_short": "Recipe_IngotIron_C",
+      "machine_count": 16,
+      "clock": 1,
+      "boost": 1,
+      "actual_line_id": null,
+      "status": "active",
+      "review_note": "",
+      "notes": "",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "s_basic_r0",
+      "world_id": "w_ns",
+      "factory_id": "cygnus",
+      "name": "Iron Plate 1",
+      "section_label": "Plate & Rod Line",
+      "sort": 0,
+      "recipe_short": "Recipe_IronPlate_C",
+      "machine_count": 8,
+      "clock": 1,
+      "boost": 1,
+      "actual_line_id": null,
+      "status": "active",
+      "review_note": "",
+      "notes": "",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "s_basic_r1",
+      "world_id": "w_ns",
+      "factory_id": "cygnus",
+      "name": "Iron Rod 1",
+      "section_label": "Plate & Rod Line",
+      "sort": 1,
+      "recipe_short": "Recipe_IronRod_C",
+      "machine_count": 9,
+      "clock": 1,
+      "boost": 1,
+      "actual_line_id": null,
+      "status": "active",
+      "review_note": "",
+      "notes": "",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "s_basic_r2",
+      "world_id": "w_ns",
+      "factory_id": "cygnus",
+      "name": "Screw Line 1",
+      "section_label": "Plate & Rod Line",
+      "sort": 2,
+      "recipe_short": "Recipe_Screw_C",
+      "machine_count": 4,
+      "clock": 1,
+      "boost": 1,
+      "actual_line_id": null,
+      "status": "active",
+      "review_note": "",
+      "notes": "",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "s_basic_r3",
+      "world_id": "w_ns",
+      "factory_id": "cygnus",
+      "name": "Iron Rebar 1",
+      "section_label": "Plate & Rod Line",
+      "sort": 3,
+      "recipe_short": "Recipe_SpikedRebar_C",
+      "machine_count": 2,
+      "clock": 1,
+      "boost": 1,
+      "actual_line_id": null,
+      "status": "active",
+      "review_note": "",
+      "notes": "",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "p_smelt_r0",
+      "world_id": "w_ns",
+      "factory_id": "polaris",
+      "name": "Copper Ingot 1",
+      "section_label": "Copper Smelting",
+      "sort": 0,
+      "recipe_short": "Recipe_IngotCopper_C",
+      "machine_count": 10,
+      "clock": 1,
+      "boost": 1,
+      "actual_line_id": null,
+      "status": "active",
+      "review_note": "",
+      "notes": "",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "p_wire_r0",
+      "world_id": "w_ns",
+      "factory_id": "polaris",
+      "name": "Wire 1",
+      "section_label": "Wire & Cable",
+      "sort": 0,
+      "recipe_short": "Recipe_Wire_C",
+      "machine_count": 8,
+      "clock": 1,
+      "boost": 1,
+      "actual_line_id": null,
+      "status": "active",
+      "review_note": "",
+      "notes": "",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "p_wire_r1",
+      "world_id": "w_ns",
+      "factory_id": "polaris",
+      "name": "Cable 1",
+      "section_label": "Wire & Cable",
+      "sort": 1,
+      "recipe_short": "Recipe_Cable_C",
+      "machine_count": 4,
+      "clock": 1,
+      "boost": 1,
+      "actual_line_id": null,
+      "status": "active",
+      "review_note": "",
+      "notes": "",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "p_wire_r2",
+      "world_id": "w_ns",
+      "factory_id": "polaris",
+      "name": "Copper Sheet 1",
+      "section_label": "Wire & Cable",
+      "sort": 2,
+      "recipe_short": "Recipe_CopperSheet_C",
+      "machine_count": 4,
+      "clock": 1,
+      "boost": 1,
+      "actual_line_id": null,
+      "status": "active",
+      "review_note": "",
+      "notes": "",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "v_found_r0",
+      "world_id": "w_ns",
+      "factory_id": "vulcan",
+      "name": "Steel Ingot 1",
+      "section_label": "Steel Foundry",
+      "sort": 0,
+      "recipe_short": "Recipe_IngotSteel_C",
+      "machine_count": 22,
+      "clock": 1,
+      "boost": 1,
+      "actual_line_id": null,
+      "status": "active",
+      "review_note": "",
+      "notes": "",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "v_stock_r0",
+      "world_id": "w_ns",
+      "factory_id": "vulcan",
+      "name": "Steel Beam 1",
+      "section_label": "Steel Stock",
+      "sort": 0,
+      "recipe_short": "Recipe_SteelBeam_C",
+      "machine_count": 10,
+      "clock": 1,
+      "boost": 1,
+      "actual_line_id": null,
+      "status": "active",
+      "review_note": "",
+      "notes": "",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "v_stock_r1",
+      "world_id": "w_ns",
+      "factory_id": "vulcan",
+      "name": "Steel Pipe 1",
+      "section_label": "Steel Stock",
+      "sort": 1,
+      "recipe_short": "Recipe_SteelPipe_C",
+      "machine_count": 6,
+      "clock": 1,
+      "boost": 1,
+      "actual_line_id": null,
+      "status": "active",
+      "review_note": "",
+      "notes": "",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "v_stock_r2",
+      "world_id": "w_ns",
+      "factory_id": "vulcan",
+      "name": "Steel Beam 2",
+      "section_label": "Steel Stock",
+      "sort": 2,
+      "recipe_short": "Recipe_SteelBeam_C",
+      "machine_count": 3,
+      "clock": 1,
+      "boost": 1,
+      "actual_line_id": null,
+      "status": "active",
+      "review_note": "",
+      "notes": "",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "a_ref_r0",
+      "world_id": "w_ns",
+      "factory_id": "aurum",
+      "name": "Caterium Ingot 1",
+      "section_label": "Refining",
+      "sort": 0,
+      "recipe_short": "Recipe_IngotCaterium_C",
+      "machine_count": 8,
+      "clock": 1,
+      "boost": 1,
+      "actual_line_id": null,
+      "status": "active",
+      "review_note": "",
+      "notes": "",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "a_qw_r0",
+      "world_id": "w_ns",
+      "factory_id": "aurum",
+      "name": "Quickwire 1",
+      "section_label": "Quickwire Line",
+      "sort": 0,
+      "recipe_short": "Recipe_Quickwire_C",
+      "machine_count": 6,
+      "clock": 1,
+      "boost": 1,
+      "actual_line_id": null,
+      "status": "active",
+      "review_note": "",
+      "notes": "",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "at_rip_r0",
+      "world_id": "w_ns",
+      "factory_id": "atlas",
+      "name": "Reinforced Plate Line 1",
+      "section_label": "Reinforced Plates",
+      "sort": 0,
+      "recipe_short": "Recipe_IronPlateReinforced_C",
+      "machine_count": 6,
+      "clock": 1,
+      "boost": 1,
+      "actual_line_id": null,
+      "status": "active",
+      "review_note": "",
+      "notes": "",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "at_mf_r0",
+      "world_id": "w_ns",
+      "factory_id": "atlas",
+      "name": "Modular Frame Line 1",
+      "section_label": "Modular Frames",
+      "sort": 0,
+      "recipe_short": "Recipe_ModularFrame_C",
+      "machine_count": 6,
+      "clock": 1,
+      "boost": 1,
+      "actual_line_id": null,
+      "status": "active",
+      "review_note": "",
+      "notes": "",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "at_hmf_r0",
+      "world_id": "w_ns",
+      "factory_id": "atlas",
+      "name": "Heavy Modular Frame Line 1",
+      "section_label": "Heavy Frame Line",
+      "sort": 0,
+      "recipe_short": "Recipe_ModularFrameHeavy_C",
+      "machine_count": 1,
+      "clock": 1,
+      "boost": 1,
+      "actual_line_id": null,
+      "status": "active",
+      "review_note": "",
+      "notes": "",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "m_conc_r0",
+      "world_id": "w_ns",
+      "factory_id": "meridian",
+      "name": "Concrete 1",
+      "section_label": "Concrete",
+      "sort": 0,
+      "recipe_short": "Recipe_Concrete_C",
+      "machine_count": 15,
+      "clock": 1,
+      "boost": 1,
+      "actual_line_id": null,
+      "status": "active",
+      "review_note": "",
+      "notes": "",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "m_beam_r0",
+      "world_id": "w_ns",
+      "factory_id": "meridian",
+      "name": "Encased Beam Line 1",
+      "section_label": "Encased Beams",
+      "sort": 0,
+      "recipe_short": "Recipe_EncasedIndustrialBeam_C",
+      "machine_count": 6,
+      "clock": 1,
+      "boost": 1,
+      "actual_line_id": null,
+      "status": "active",
+      "review_note": "",
+      "notes": "",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-01T00:00:00.000Z"
+    }
+  ],
+  "planned_supply": [
+    {
+      "id": "cy_iron_node",
+      "world_id": "w_ns",
+      "factory_id": "cygnus",
+      "item_short": "Desc_OreIron_C",
+      "rate": 600,
+      "medium": "belt",
+      "extractor": null,
+      "status": "active",
+      "review_note": "",
+      "notes": ""
+    },
+    {
+      "id": "po_copper_node",
+      "world_id": "w_ns",
+      "factory_id": "polaris",
+      "item_short": "Desc_OreCopper_C",
+      "rate": 360,
+      "medium": "belt",
+      "extractor": null,
+      "status": "active",
+      "review_note": "",
+      "notes": ""
+    },
+    {
+      "id": "vu_iron_node",
+      "world_id": "w_ns",
+      "factory_id": "vulcan",
+      "item_short": "Desc_OreIron_C",
+      "rate": 1100,
+      "medium": "belt",
+      "extractor": null,
+      "status": "active",
+      "review_note": "",
+      "notes": ""
+    },
+    {
+      "id": "vu_coal_node",
+      "world_id": "w_ns",
+      "factory_id": "vulcan",
+      "item_short": "Desc_Coal_C",
+      "rate": 1100,
+      "medium": "belt",
+      "extractor": null,
+      "status": "active",
+      "review_note": "",
+      "notes": ""
+    },
+    {
+      "id": "au_caterium_node",
+      "world_id": "w_ns",
+      "factory_id": "aurum",
+      "item_short": "Desc_OreGold_C",
+      "rate": 400,
+      "medium": "belt",
+      "extractor": null,
+      "status": "active",
+      "review_note": "",
+      "notes": ""
+    },
+    {
+      "id": "me_limestone_node",
+      "world_id": "w_ns",
+      "factory_id": "meridian",
+      "item_short": "Desc_Stone_C",
+      "rate": 700,
+      "medium": "belt",
+      "extractor": null,
+      "status": "active",
+      "review_note": "",
+      "notes": ""
+    }
+  ],
+  "planned_links": [
+    {
+      "id": "cy_ingot_plate",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "line",
+        "id": "s_smelt_r0"
+      },
+      "to": {
+        "kind": "line",
+        "id": "s_basic_r0"
+      },
+      "item_short": "Desc_IronIngot_C",
+      "rate": 240,
+      "medium": "unset",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_allocation"
+    },
+    {
+      "id": "cy_ingot_rod",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "line",
+        "id": "s_smelt_r0"
+      },
+      "to": {
+        "kind": "line",
+        "id": "s_basic_r1"
+      },
+      "item_short": "Desc_IronIngot_C",
+      "rate": 135,
+      "medium": "unset",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_allocation"
+    },
+    {
+      "id": "src_s_smelt_r0_0",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "supply",
+        "id": "cy_iron_node"
+      },
+      "to": {
+        "kind": "line",
+        "id": "s_smelt_r0"
+      },
+      "item_short": "Desc_OreIron_C",
+      "rate": 480,
+      "medium": "unset",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_claim"
+    },
+    {
+      "id": "cy_plate_atlas",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "line",
+        "id": "s_basic_r0"
+      },
+      "to": {
+        "kind": "factory",
+        "id": "atlas"
+      },
+      "item_short": "Desc_IronPlate_C",
+      "rate": 120,
+      "medium": "train",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_allocation"
+    },
+    {
+      "id": "cy_rod_screws",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "line",
+        "id": "s_basic_r1"
+      },
+      "to": {
+        "kind": "line",
+        "id": "s_basic_r2"
+      },
+      "item_short": "Desc_IronRod_C",
+      "rate": 40,
+      "medium": "unset",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_allocation"
+    },
+    {
+      "id": "cy_rod_atlas",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "line",
+        "id": "s_basic_r1"
+      },
+      "to": {
+        "kind": "factory",
+        "id": "atlas"
+      },
+      "item_short": "Desc_IronRod_C",
+      "rate": 60,
+      "medium": "belt",
+      "via_route_id": "vh_2",
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_allocation"
+    },
+    {
+      "id": "cy_rod_rebar",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "line",
+        "id": "s_basic_r1"
+      },
+      "to": {
+        "kind": "line",
+        "id": "s_basic_r3"
+      },
+      "item_short": "Desc_IronRod_C",
+      "rate": 30,
+      "medium": "unset",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_allocation"
+    },
+    {
+      "id": "cy_screws_atlas",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "line",
+        "id": "s_basic_r2"
+      },
+      "to": {
+        "kind": "factory",
+        "id": "atlas"
+      },
+      "item_short": "Desc_IronScrew_C",
+      "rate": 160,
+      "medium": "train",
+      "via_route_id": "vh_3",
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_allocation"
+    },
+    {
+      "id": "cy_rebar_atlas",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "line",
+        "id": "s_basic_r3"
+      },
+      "to": {
+        "kind": "factory",
+        "id": "atlas"
+      },
+      "item_short": "Desc_SpikedRebar_C",
+      "rate": 15,
+      "medium": "truck",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_allocation"
+    },
+    {
+      "id": "po_ingot_wire",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "line",
+        "id": "p_smelt_r0"
+      },
+      "to": {
+        "kind": "line",
+        "id": "p_wire_r0"
+      },
+      "item_short": "Desc_CopperIngot_C",
+      "rate": 120,
+      "medium": "unset",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_allocation"
+    },
+    {
+      "id": "po_ingot_sheet",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "line",
+        "id": "p_smelt_r0"
+      },
+      "to": {
+        "kind": "line",
+        "id": "p_wire_r2"
+      },
+      "item_short": "Desc_CopperIngot_C",
+      "rate": 100,
+      "medium": "unset",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_allocation"
+    },
+    {
+      "id": "src_p_smelt_r0_0",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "supply",
+        "id": "po_copper_node"
+      },
+      "to": {
+        "kind": "line",
+        "id": "p_smelt_r0"
+      },
+      "item_short": "Desc_OreCopper_C",
+      "rate": 300,
+      "medium": "unset",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_claim"
+    },
+    {
+      "id": "po_wire_cable",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "line",
+        "id": "p_wire_r0"
+      },
+      "to": {
+        "kind": "line",
+        "id": "p_wire_r1"
+      },
+      "item_short": "Desc_Wire_C",
+      "rate": 240,
+      "medium": "unset",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_allocation"
+    },
+    {
+      "id": "po_cable_atlas",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "line",
+        "id": "p_wire_r1"
+      },
+      "to": {
+        "kind": "factory",
+        "id": "atlas"
+      },
+      "item_short": "Desc_Cable_C",
+      "rate": 40,
+      "medium": "train",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_allocation"
+    },
+    {
+      "id": "po_sheet_meridian",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "line",
+        "id": "p_wire_r2"
+      },
+      "to": {
+        "kind": "factory",
+        "id": "meridian"
+      },
+      "item_short": "Desc_CopperSheet_C",
+      "rate": 40,
+      "medium": "truck",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_allocation"
+    },
+    {
+      "id": "src_p_wire_r2_0",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "factory",
+        "id": "polaris"
+      },
+      "to": {
+        "kind": "line",
+        "id": "p_wire_r2"
+      },
+      "item_short": "Desc_CopperIngot_C",
+      "rate": 100,
+      "medium": "unset",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_claim"
+    },
+    {
+      "id": "vu_ingot_beam",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "line",
+        "id": "v_found_r0"
+      },
+      "to": {
+        "kind": "line",
+        "id": "v_stock_r0"
+      },
+      "item_short": "Desc_SteelIngot_C",
+      "rate": 600,
+      "medium": "unset",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_allocation"
+    },
+    {
+      "id": "vu_ingot_pipe",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "line",
+        "id": "v_found_r0"
+      },
+      "to": {
+        "kind": "line",
+        "id": "v_stock_r1"
+      },
+      "item_short": "Desc_SteelIngot_C",
+      "rate": 180,
+      "medium": "unset",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_allocation"
+    },
+    {
+      "id": "vu_ingot_beam2",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "line",
+        "id": "v_found_r0"
+      },
+      "to": {
+        "kind": "line",
+        "id": "v_stock_r2"
+      },
+      "item_short": "Desc_SteelIngot_C",
+      "rate": 180,
+      "medium": "unset",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_allocation"
+    },
+    {
+      "id": "src_v_found_r0_0",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "supply",
+        "id": "vu_iron_node"
+      },
+      "to": {
+        "kind": "line",
+        "id": "v_found_r0"
+      },
+      "item_short": "Desc_OreIron_C",
+      "rate": 990,
+      "medium": "unset",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_claim"
+    },
+    {
+      "id": "src_v_found_r0_1",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "supply",
+        "id": "vu_coal_node"
+      },
+      "to": {
+        "kind": "line",
+        "id": "v_found_r0"
+      },
+      "item_short": "Desc_Coal_C",
+      "rate": 990,
+      "medium": "unset",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_claim"
+    },
+    {
+      "id": "vu_beam_meridian",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "line",
+        "id": "v_stock_r0"
+      },
+      "to": {
+        "kind": "factory",
+        "id": "meridian"
+      },
+      "item_short": "Desc_SteelPlate_C",
+      "rate": 90,
+      "medium": "truck",
+      "via_route_id": "vh_4",
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_allocation"
+    },
+    {
+      "id": "vu_pipe_atlas",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "line",
+        "id": "v_stock_r1"
+      },
+      "to": {
+        "kind": "factory",
+        "id": "atlas"
+      },
+      "item_short": "Desc_SteelPipe_C",
+      "rate": 120,
+      "medium": "pipe",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_allocation"
+    },
+    {
+      "id": "au_ingot_quickwire",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "line",
+        "id": "a_ref_r0"
+      },
+      "to": {
+        "kind": "line",
+        "id": "a_qw_r0"
+      },
+      "item_short": "Desc_GoldIngot_C",
+      "rate": 72,
+      "medium": "unset",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_allocation"
+    },
+    {
+      "id": "src_a_ref_r0_0",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "supply",
+        "id": "au_caterium_node"
+      },
+      "to": {
+        "kind": "line",
+        "id": "a_ref_r0"
+      },
+      "item_short": "Desc_OreGold_C",
+      "rate": 360,
+      "medium": "unset",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_claim"
+    },
+    {
+      "id": "au_quickwire_polaris",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "line",
+        "id": "a_qw_r0"
+      },
+      "to": {
+        "kind": "factory",
+        "id": "polaris"
+      },
+      "item_short": "Desc_HighSpeedWire_C",
+      "rate": 120,
+      "medium": "drone",
+      "via_route_id": "vh_5",
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_allocation"
+    },
+    {
+      "id": "at_rip_modular",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "line",
+        "id": "at_rip_r0"
+      },
+      "to": {
+        "kind": "line",
+        "id": "at_mf_r0"
+      },
+      "item_short": "Desc_IronPlateReinforced_C",
+      "rate": 18,
+      "medium": "unset",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_allocation"
+    },
+    {
+      "id": "src_at_rip_r0_0",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "factory",
+        "id": "atlas"
+      },
+      "to": {
+        "kind": "line",
+        "id": "at_rip_r0"
+      },
+      "item_short": "Desc_IronPlate_C",
+      "rate": 120,
+      "medium": "unset",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_claim"
+    },
+    {
+      "id": "src_at_rip_r0_1",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "factory",
+        "id": "atlas"
+      },
+      "to": {
+        "kind": "line",
+        "id": "at_rip_r0"
+      },
+      "item_short": "Desc_IronScrew_C",
+      "rate": 120,
+      "medium": "unset",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_claim"
+    },
+    {
+      "id": "at_rip_modular__2",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "line",
+        "id": "at_mf_r0"
+      },
+      "to": {
+        "kind": "line",
+        "id": "at_mf_r0"
+      },
+      "item_short": "Desc_IronPlateReinforced_C",
+      "rate": 10,
+      "medium": "unset",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_allocation"
+    },
+    {
+      "id": "src_at_mf_r0_0",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "factory",
+        "id": "atlas"
+      },
+      "to": {
+        "kind": "line",
+        "id": "at_mf_r0"
+      },
+      "item_short": "Desc_IronRod_C",
+      "rate": 60,
+      "medium": "unset",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_claim"
+    },
+    {
+      "id": "src_at_hmf_r0_0",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "factory",
+        "id": "atlas"
+      },
+      "to": {
+        "kind": "line",
+        "id": "at_hmf_r0"
+      },
+      "item_short": "Desc_SteelPipe_C",
+      "rate": 40,
+      "medium": "unset",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_claim"
+    },
+    {
+      "id": "src_at_hmf_r0_1",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "factory",
+        "id": "atlas"
+      },
+      "to": {
+        "kind": "line",
+        "id": "at_hmf_r0"
+      },
+      "item_short": "Desc_SteelPlateReinforced_C",
+      "rate": 10,
+      "medium": "unset",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_claim"
+    },
+    {
+      "id": "src_at_hmf_r0_2",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "factory",
+        "id": "atlas"
+      },
+      "to": {
+        "kind": "line",
+        "id": "at_hmf_r0"
+      },
+      "item_short": "Desc_IronScrew_C",
+      "rate": 40,
+      "medium": "unset",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_claim"
+    },
+    {
+      "id": "me_concrete_encased",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "line",
+        "id": "m_conc_r0"
+      },
+      "to": {
+        "kind": "line",
+        "id": "m_beam_r0"
+      },
+      "item_short": "Desc_Cement_C",
+      "rate": 216,
+      "medium": "unset",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_allocation"
+    },
+    {
+      "id": "src_m_conc_r0_0",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "supply",
+        "id": "me_limestone_node"
+      },
+      "to": {
+        "kind": "line",
+        "id": "m_conc_r0"
+      },
+      "item_short": "Desc_Stone_C",
+      "rate": 675,
+      "medium": "unset",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_claim"
+    },
+    {
+      "id": "me_encased_atlas",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "line",
+        "id": "m_beam_r0"
+      },
+      "to": {
+        "kind": "factory",
+        "id": "atlas"
+      },
+      "item_short": "Desc_SteelPlateReinforced_C",
+      "rate": 10,
+      "medium": "belt",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_allocation"
+    },
+    {
+      "id": "src_m_beam_r0_0",
+      "world_id": "w_ns",
+      "from": {
+        "kind": "factory",
+        "id": "meridian"
+      },
+      "to": {
+        "kind": "line",
+        "id": "m_beam_r0"
+      },
+      "item_short": "Desc_SteelPlate_C",
+      "rate": 90,
+      "medium": "unset",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_claim"
+    }
+  ],
+  "planned_stations": [
+    {
+      "id": "st_m_rt1",
+      "world_id": "w_ns",
+      "factory_id": "cygnus",
+      "name": "cygnus-iron-foundry-iron-rod-1",
+      "type": "train",
+      "item_short": "Desc_IronRod_C",
+      "role": "load",
+      "rate": 75,
+      "actual_station_key": null,
+      "notes": ""
+    },
+    {
+      "id": "st_mi_rt1",
+      "world_id": "w_ns",
+      "factory_id": "atlas",
+      "name": "atlas-frame-assembly-iron-rod-1",
+      "type": "train",
+      "item_short": "Desc_IronRod_C",
+      "role": "unload",
+      "rate": 0,
+      "actual_station_key": null,
+      "notes": ""
+    },
+    {
+      "id": "st_m_rt2",
+      "world_id": "w_ns",
+      "factory_id": "cygnus",
+      "name": "cygnus-iron-foundry-screws-2",
+      "type": "train",
+      "item_short": "Desc_IronScrew_C",
+      "role": "load",
+      "rate": 160,
+      "actual_station_key": null,
+      "notes": ""
+    },
+    {
+      "id": "st_mi_rt2",
+      "world_id": "w_ns",
+      "factory_id": "atlas",
+      "name": "atlas-frame-assembly-screws-2",
+      "type": "train",
+      "item_short": "Desc_IronScrew_C",
+      "role": "unload",
+      "rate": 0,
+      "actual_station_key": null,
+      "notes": ""
+    },
+    {
+      "id": "st_m_rt4",
+      "world_id": "w_ns",
+      "factory_id": "vulcan",
+      "name": "vulcan-steelworks-steel-beam-1",
+      "type": "truck",
+      "item_short": "Desc_SteelPlate_C",
+      "role": "load",
+      "rate": 90,
+      "actual_station_key": null,
+      "notes": ""
+    },
+    {
+      "id": "st_mi_rt4",
+      "world_id": "w_ns",
+      "factory_id": "meridian",
+      "name": "meridian-beam-works-steel-beam-1",
+      "type": "truck",
+      "item_short": "Desc_SteelPlate_C",
+      "role": "unload",
+      "rate": 0,
+      "actual_station_key": null,
+      "notes": ""
+    },
+    {
+      "id": "st_m_rt6",
+      "world_id": "w_ns",
+      "factory_id": "aurum",
+      "name": "aurum-caterium-refinery-quickwire-1",
+      "type": "drone",
+      "item_short": "Desc_HighSpeedWire_C",
+      "role": "load",
+      "rate": 120,
+      "actual_station_key": null,
+      "notes": ""
+    },
+    {
+      "id": "st_mi_rt6",
+      "world_id": "w_ns",
+      "factory_id": "polaris",
+      "name": "polaris-copper-junction-quickwire-1",
+      "type": "drone",
+      "item_short": "Desc_HighSpeedWire_C",
+      "role": "unload",
+      "rate": 0,
+      "actual_station_key": null,
+      "notes": ""
+    }
+  ],
+  "planned_routes": [
+    {
+      "id": "vh_2",
+      "world_id": "w_ns",
+      "type": "train",
+      "from_station_id": "st_m_rt1",
+      "to_station_id": "st_mi_rt1",
+      "vehicles": 1,
+      "rate": 75,
+      "vehicle_ids": [
+        "vh_2"
+      ]
+    },
+    {
+      "id": "vh_3",
+      "world_id": "w_ns",
+      "type": "train",
+      "from_station_id": "st_m_rt2",
+      "to_station_id": "st_mi_rt2",
+      "vehicles": 1,
+      "rate": 160,
+      "vehicle_ids": [
+        "vh_3"
+      ]
+    },
+    {
+      "id": "vh_4",
+      "world_id": "w_ns",
+      "type": "truck",
+      "from_station_id": "st_m_rt4",
+      "to_station_id": "st_mi_rt4",
+      "vehicles": 1,
+      "rate": 90,
+      "vehicle_ids": [
+        "vh_4"
+      ]
+    },
+    {
+      "id": "vh_5",
+      "world_id": "w_ns",
+      "type": "drone",
+      "from_station_id": "st_m_rt6",
+      "to_station_id": "st_mi_rt6",
+      "vehicles": 1,
+      "rate": 120,
+      "vehicle_ids": [
+        "vh_5"
+      ]
+    }
+  ]
+}

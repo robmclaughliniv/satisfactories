@@ -1,0 +1,84 @@
+{
+  "ok": true,
+  "world": {
+    "status": "ok",
+    "problems": [],
+    "counts": {
+      "factories": 6,
+      "sections": 13,
+      "lines": 20,
+      "supply": 6,
+      "links": 38,
+      "stations": 8,
+      "routes": 4
+    },
+    "ids": {
+      "total": 85,
+      "kept": 82,
+      "folded": 3,
+      "missing": []
+    },
+    "fractional_counts": [],
+    "unknown_names": {
+      "items": [],
+      "recipes": []
+    },
+    "lines_needs_review": [],
+    "links_needs_review": [],
+    "folded_transport": [
+      {
+        "kind": "route",
+        "id": "rt1b",
+        "transport_rate": 60,
+        "export_rate": 60
+      },
+      {
+        "kind": "route",
+        "id": "rt3",
+        "transport_rate": 120,
+        "export_rate": 120
+      },
+      {
+        "kind": "route",
+        "id": "rt5",
+        "transport_rate": 30,
+        "export_rate": 10
+      },
+      {
+        "kind": "vehicle",
+        "id": "vh_2",
+        "transport_rate": 75,
+        "export_rate": 60
+      },
+      {
+        "kind": "vehicle",
+        "id": "vh_3",
+        "transport_rate": 160,
+        "export_rate": 160
+      },
+      {
+        "kind": "vehicle",
+        "id": "vh_4",
+        "transport_rate": 90,
+        "export_rate": 90
+      },
+      {
+        "kind": "vehicle",
+        "id": "vh_5",
+        "transport_rate": 120,
+        "export_rate": 120
+      }
+    ],
+    "supply_medium_unset": [],
+    "pending": {
+      "dirty_factories": [],
+      "metric_snapshots": 30
+    },
+    "parity": {
+      "blocking": false,
+      "cells": 40,
+      "deltas": []
+    }
+  },
+  "drafts": []
+}

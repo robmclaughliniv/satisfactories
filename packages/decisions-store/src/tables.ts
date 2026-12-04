@@ -101,6 +101,8 @@ export async function deleteWorldRows(db: DecisionsDb, worldId: string): Promise
   }
   await db.command_log.where('world_id').equals(worldId).delete();
   await db.checkpoint.where('world_id').equals(worldId).delete();
+  // Plan stores exist only at schema 2 (5.1b); nothing writes them before the cutover.
+  for (const t of db.planTables) await t.where('world_id').equals(worldId).delete();
 }
 
 /** Clear every decisions table. `keepMeta` keeps `app_meta` (the migration marker and last export). */

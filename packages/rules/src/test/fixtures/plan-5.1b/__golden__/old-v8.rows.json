@@ -1,0 +1,124 @@
+{
+  "world_id": "w_old",
+  "planned_lines": [
+    {
+      "id": "ingot",
+      "world_id": "w_old",
+      "factory_id": "A",
+      "name": "Iron Ingot 1",
+      "section_label": "Smelting",
+      "sort": 0,
+      "recipe_short": "Recipe_IngotIron_C",
+      "machine_count": 4,
+      "clock": 1,
+      "boost": 1,
+      "actual_line_id": null,
+      "status": "active",
+      "review_note": "",
+      "notes": "",
+      "created_at": "2020-01-01T00:00:00.000Z",
+      "updated_at": "2020-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "plate",
+      "world_id": "w_old",
+      "factory_id": "A",
+      "name": "Iron Plate 1",
+      "section_label": "Plates",
+      "sort": 0,
+      "recipe_short": "Recipe_IronPlate_C",
+      "machine_count": 3,
+      "clock": 0.8333333333333334,
+      "boost": 1,
+      "actual_line_id": null,
+      "status": "active",
+      "review_note": "",
+      "notes": "",
+      "created_at": "2020-01-01T00:00:00.000Z",
+      "updated_at": "2020-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "screw",
+      "world_id": "w_old",
+      "factory_id": "B",
+      "name": "Screws 1",
+      "section_label": "Floor",
+      "sort": 0,
+      "recipe_short": "Recipe_Screw_C",
+      "machine_count": 1,
+      "clock": 1,
+      "boost": 1,
+      "actual_line_id": null,
+      "status": "active",
+      "review_note": "",
+      "notes": "",
+      "created_at": "2020-01-01T00:00:00.000Z",
+      "updated_at": "2020-01-01T00:00:00.000Z"
+    }
+  ],
+  "planned_supply": [
+    {
+      "id": "A_ore",
+      "world_id": "w_old",
+      "factory_id": "A",
+      "item_short": "Desc_OreIron_C",
+      "rate": 120,
+      "medium": "belt",
+      "extractor": null,
+      "status": "active",
+      "review_note": "",
+      "notes": ""
+    },
+    {
+      "id": "A_coal",
+      "world_id": "w_old",
+      "factory_id": "A",
+      "item_short": "Desc_Coal_C",
+      "rate": 60,
+      "medium": "belt",
+      "extractor": null,
+      "status": "active",
+      "review_note": "",
+      "notes": ""
+    }
+  ],
+  "planned_links": [
+    {
+      "id": "plate_0_Iron Plate_export_0",
+      "world_id": "w_old",
+      "from": {
+        "kind": "line",
+        "id": "plate"
+      },
+      "to": {
+        "kind": "factory",
+        "id": "B"
+      },
+      "item_short": "Desc_IronPlate_C",
+      "rate": 20,
+      "medium": "belt",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_allocation"
+    },
+    {
+      "id": "plate_0_Iron Plate",
+      "world_id": "w_old",
+      "from": {
+        "kind": "line",
+        "id": "plate"
+      },
+      "to": null,
+      "item_short": "Desc_IronPlate_C",
+      "rate": 30,
+      "medium": "unset",
+      "via_route_id": null,
+      "status": "needs_review",
+      "review_note": "Needed a line in the old plan (\"Choose an export factory\").",
+      "origin": "v10_allocation"
+    }
+  ],
+  "planned_stations": [],
+  "planned_routes": []
+}

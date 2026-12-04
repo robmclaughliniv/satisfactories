@@ -1,0 +1,165 @@
+{
+  "world_id": "w_old",
+  "planned_lines": [
+    {
+      "id": "ingot",
+      "world_id": "w_old",
+      "factory_id": "A",
+      "name": "Iron Ingot 1",
+      "section_label": "Smelting",
+      "sort": 0,
+      "recipe_short": "Recipe_IngotIron_C",
+      "machine_count": 4,
+      "clock": 1,
+      "boost": 1,
+      "actual_line_id": null,
+      "status": "active",
+      "review_note": "",
+      "notes": "",
+      "created_at": "2020-01-01T00:00:00.000Z",
+      "updated_at": "2020-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "plate",
+      "world_id": "w_old",
+      "factory_id": "A",
+      "name": "Iron Plate 1",
+      "section_label": "Plates",
+      "sort": 0,
+      "recipe_short": "Recipe_IronPlate_C",
+      "machine_count": 3,
+      "clock": 0.8333333333333334,
+      "boost": 1,
+      "actual_line_id": null,
+      "status": "active",
+      "review_note": "",
+      "notes": "",
+      "created_at": "2020-01-01T00:00:00.000Z",
+      "updated_at": "2020-01-01T00:00:00.000Z"
+    },
+    {
+      "id": "screw",
+      "world_id": "w_old",
+      "factory_id": "B",
+      "name": "Screws 1",
+      "section_label": "Floor",
+      "sort": 0,
+      "recipe_short": "Recipe_Screw_C",
+      "machine_count": 1,
+      "clock": 1,
+      "boost": 1,
+      "actual_line_id": null,
+      "status": "active",
+      "review_note": "",
+      "notes": "",
+      "created_at": "2020-01-01T00:00:00.000Z",
+      "updated_at": "2020-01-01T00:00:00.000Z"
+    }
+  ],
+  "planned_supply": [
+    {
+      "id": "A_ore",
+      "world_id": "w_old",
+      "factory_id": "A",
+      "item_short": "Desc_OreIron_C",
+      "rate": 120,
+      "medium": "belt",
+      "extractor": null,
+      "status": "active",
+      "review_note": "",
+      "notes": ""
+    },
+    {
+      "id": "A_coal",
+      "world_id": "w_old",
+      "factory_id": "A",
+      "item_short": "Desc_Coal_C",
+      "rate": 60,
+      "medium": "belt",
+      "extractor": null,
+      "status": "active",
+      "review_note": "",
+      "notes": ""
+    }
+  ],
+  "planned_links": [
+    {
+      "id": "r_plate",
+      "world_id": "w_old",
+      "from": {
+        "kind": "factory",
+        "id": "A"
+      },
+      "to": {
+        "kind": "factory",
+        "id": "B"
+      },
+      "item_short": "Desc_IronPlate_C",
+      "rate": 20,
+      "medium": "belt",
+      "via_route_id": null,
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_route"
+    },
+    {
+      "id": "veh_vh_#1",
+      "world_id": "w_old",
+      "from": {
+        "kind": "factory",
+        "id": "A"
+      },
+      "to": {
+        "kind": "factory",
+        "id": "C"
+      },
+      "item_short": "Desc_Coal_C",
+      "rate": 30,
+      "medium": "train",
+      "via_route_id": "vh_#1",
+      "status": "active",
+      "review_note": "",
+      "origin": "v10_vehicle"
+    }
+  ],
+  "planned_stations": [
+    {
+      "id": "st_m_r_coal",
+      "world_id": "w_old",
+      "factory_id": "A",
+      "name": "smelter-coal-1",
+      "type": "train",
+      "item_short": "Desc_Coal_C",
+      "role": "load",
+      "rate": 30,
+      "actual_station_key": null,
+      "notes": ""
+    },
+    {
+      "id": "st_mi_r_coal",
+      "world_id": "w_old",
+      "factory_id": "C",
+      "name": "power-coal-1",
+      "type": "train",
+      "item_short": "Desc_Coal_C",
+      "role": "unload",
+      "rate": 0,
+      "actual_station_key": null,
+      "notes": ""
+    }
+  ],
+  "planned_routes": [
+    {
+      "id": "vh_#1",
+      "world_id": "w_old",
+      "type": "train",
+      "from_station_id": "st_m_r_coal",
+      "to_station_id": "st_mi_r_coal",
+      "vehicles": 1,
+      "rate": 30,
+      "vehicle_ids": [
+        "vh_#1"
+      ]
+    }
+  ]
+}

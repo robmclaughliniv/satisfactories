@@ -1,0 +1,146 @@
+{
+  "schemaVersion": 8,
+  "worlds": [
+    {
+      "id": "w_old",
+      "name": "Old world",
+      "factories": [
+        {
+          "id": "A",
+          "name": "Smelter",
+          "color": "#F5882E",
+          "status": "planned",
+          "tier": "Mini-factory",
+          "tagline": "",
+          "tags": [],
+          "cover": "",
+          "x": 10,
+          "y": 20,
+          "sections": [
+            {
+              "id": "A_s1",
+              "name": "Smelting",
+              "rows": [
+                {
+                  "id": "ingot",
+                  "recipeId": "iron_ingot",
+                  "count": 4,
+                  "destinations": []
+                }
+              ]
+            },
+            {
+              "id": "A_s2",
+              "name": "Plates",
+              "rows": [
+                {
+                  "id": "plate",
+                  "recipeId": "iron_plate",
+                  "count": 2.5,
+                  "destinations": [
+                    {
+                      "kind": "export"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "localInputs": [
+            {
+              "id": "A_ore",
+              "item": "Iron Ore",
+              "rate": 120,
+              "t": "Belt"
+            },
+            {
+              "id": "A_coal",
+              "item": "Coal",
+              "rate": 60,
+              "t": "Belt"
+            }
+          ],
+          "importOrder": [],
+          "exportOrder": [],
+          "stationSeq": 0,
+          "baseline": "[]"
+        },
+        {
+          "id": "B",
+          "name": "Assembly",
+          "color": "#F5882E",
+          "status": "planned",
+          "tier": "Mini-factory",
+          "tagline": "",
+          "tags": [],
+          "cover": "",
+          "x": 40,
+          "y": 30,
+          "sections": [
+            {
+              "id": "B_s1",
+              "name": "Floor",
+              "rows": [
+                {
+                  "id": "screw",
+                  "recipeId": "screws",
+                  "count": 1,
+                  "destinations": []
+                }
+              ]
+            }
+          ],
+          "localInputs": [],
+          "importOrder": [],
+          "exportOrder": [],
+          "stationSeq": 0,
+          "baseline": "[]"
+        },
+        {
+          "id": "C",
+          "name": "Power",
+          "color": "#F5882E",
+          "status": "planned",
+          "tier": "Mini-factory",
+          "tagline": "",
+          "tags": [],
+          "cover": "",
+          "x": 70,
+          "y": 60,
+          "sections": [
+            {
+              "id": "C_s1",
+              "name": "Floor",
+              "rows": []
+            }
+          ],
+          "localInputs": [],
+          "importOrder": [],
+          "exportOrder": [],
+          "stationSeq": 0,
+          "baseline": "[]"
+        }
+      ],
+      "routes": [
+        {
+          "id": "r_plate",
+          "from": "A",
+          "to": "B",
+          "item": "Iron Plate",
+          "rate": 20,
+          "t": "Belt"
+        }
+      ],
+      "stations": [],
+      "createdAt": "2020-01-01T00:00:00.000Z",
+      "updatedAt": "2020-01-01T00:00:00.000Z"
+    }
+  ],
+  "worldId": "w_old",
+  "favItems": [
+    "Iron Plate"
+  ],
+  "favFactories": [
+    "A"
+  ]
+}

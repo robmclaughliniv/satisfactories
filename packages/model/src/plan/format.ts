@@ -48,6 +48,9 @@ export function formatPlanReport(report: PlanConversionReport, parity?: PlanPari
   if (report.renamed_sections.length) {
     out.push(`Duplicate section names: ${report.renamed_sections.map((s) => `"${s.from}" → "${s.to}"`).join(', ')}`);
   }
+  if (report.renamed_links.length) {
+    out.push(`Repeated link ids renamed: ${report.renamed_links.map((l) => `${l.from} on ${l.line_id} → ${l.to}`).join(', ')}`);
+  }
   if (report.supply_medium_unset.length) {
     out.push(`Supply with no belt/pipe medium: ${report.supply_medium_unset.map((s) => `${s.id} (was ${s.was})`).join(', ')}`);
   }

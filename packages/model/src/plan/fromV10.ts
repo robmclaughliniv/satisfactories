@@ -12,7 +12,7 @@ import {
   type PlannedStationRow,
   type PlannedSupplyRow,
 } from './tables';
-import { foldTransport } from './transport';
+import { foldTransport, type AllocationLinks } from './transport';
 
 /**
  * Name lookups and the optional pin conversion. The model package doesn't depend on the
@@ -71,6 +71,7 @@ export function planFromV10(world: World, ctx: PlanConversionContext): PlanConve
     unknown_names: { items: [], recipes: [] },
     empty_sections: [],
     renamed_sections: [],
+    renamed_links: [],
     fractional_counts: [],
     supply_medium_unset: [],
     folded_transport: [],
@@ -84,6 +85,8 @@ export function planFromV10(world: World, ctx: PlanConversionContext): PlanConve
   const lines: PlannedLineRow[] = [];
   const supply: PlannedSupplyRow[] = [];
   const links: PlannedLinkRow[] = [];
+  const linkIds = new Set<string>();
+  const allocationLinks: AllocationLinks = new Map();
   const stations: PlannedStationRow[] = [];
   const factories: PlanFactoryFields[] = [];
 
@@ -101,6 +104,22 @@ export function planFromV10(world: World, ctx: PlanConversionContext): PlanConve
     convertLocalInputs(factory);
   }
 
+  /**
+   * v10 doesn't require allocation ids to be unique across rows (the Northern Stretch template
+   * reuses one). Plan link ids are keys, so a repeat gets a suffix and is listed in the report.
+   */
+  function uniqueLink(link: PlannedLinkRow, lineId: string): PlannedLinkRow {
+    if (!linkIds.has(link.id)) {
+      linkIds.add(link.id);
+      return link;
+    }
+    let id = link.id;
+    for (let n = 2; linkIds.has(id); n++) id = `${link.id}__${n}`;
+    linkIds.add(id);
+    report.renamed_links.push({ from: link.id, to: id, line_id: lineId });
+    return { ...link, id };
+  }
+
   function convertSections(factory: Factory): void {
     const used = new Set<string>();
     for (const section of factory.sections) {
@@ -110,8 +129,12 @@ export function planFromV10(world: World, ctx: PlanConversionContext): PlanConve
       if (!section.rows.length) report.empty_sections.push({ factory_id: factory.id, name: label });
       section.rows.forEach((row, sort) => {
         lines.push(lineFromRow(factory, row, label, sort));
-        row.allocations.forEach((a) => links.push(linkFromAllocation(factory, row, a)));
-        row.sources.forEach((s, n) => links.push(linkFromSource(factory, row, s, n)));
+        row.allocations.forEach((a) => {
+          const link = uniqueLink(linkFromAllocation(factory, row, a), row.id);
+          allocationLinks.set(a, link);
+          links.push(link);
+        });
+        row.sources.forEach((s, n) => links.push(uniqueLink(linkFromSource(factory, row, s, n), row.id)));
         if (row.destinations?.length) validation.push(`line ${row.id} still has pre-v10 destinations (run upgradeProduction first)`);
       });
     }
@@ -254,7 +277,7 @@ export function planFromV10(world: World, ctx: PlanConversionContext): PlanConve
   }
 
   // Rules 7 and 9 (routes and vehicles), with D7's fold. Kept in its own module.
-  const transport = foldTransport(world, links, report, itemOf);
+  const transport = foldTransport(world, allocationLinks, report, itemOf);
   links.push(...transport.links);
   for (const l of transport.links) {
     if (l.status === 'needs_review') report.links_needs_review.push({ id: l.id, item: l.item_short, rate: l.rate, note: l.review_note });
