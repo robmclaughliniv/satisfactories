@@ -14,7 +14,10 @@ import {
   factoryFilterActive,
   factoryFilterLabel,
   getRememberedLayers,
+  getRememberedNetworks,
+  networkFilterLabel,
   rememberLayers,
+  rememberNetworks,
   type MapLayerVisibility,
 } from '../../map/filterBar';
 import type { MapCamera } from '../../map/camera';
@@ -25,6 +28,8 @@ import {
   type MachineCategory,
 } from '../../map/layers/machineCategories';
 import { startMachineSource, type MachineSourceInfo } from '../../map/machineSource';
+import { NETWORK_OPTIONS, networkCounts } from '../../map/layers/networkKinds';
+import { loadNetworkData } from '../../map/networkSource';
 import { useSaveLinks } from '../../saveImport/useSaveLinks';
 import { useFactoryShapes, type WorldShapes } from '../../decisions/useFactoryShapes';
 import { useFactoryLines, useFactorySave, useLivePreview, useResolved, useUnassigned, useWorldBalance, type FactorySaveView } from '../../fromSave/useMembership';
@@ -35,7 +40,7 @@ import type { LineLinkArrow } from '../../map/lineLinks';
 import { useFactoryLineState } from '../../fromSave/useLineState';
 import { clearAuditMap, getAuditUi, useAuditUi } from '../../audit/uiState';
 import { lineIdOfHighlight, toggleSplitPart, type FactoryLineState, type SplitDraft } from '../../fromSave/lineState';
-import type { FactoryLines, SaveBalance, WorldPointCm } from '@satisfactories/snapshot-store';
+import type { FactoryLines, NetworkData, NetworkKind, SaveBalance, WorldPointCm } from '@satisfactories/snapshot-store';
 import { factoryBalance, itemFactoryNetsFromSave, UNASSIGNED_ID, worldSummary } from '../../fromSave/saveBalance';
 
 const linkButton: CSSProperties = {
@@ -47,6 +52,7 @@ const linkButton: CSSProperties = {
   cursor: 'pointer',
 };
 
+const NETWORK_LABELS = Object.fromEntries(NETWORK_OPTIONS.map((o) => [o.kind, o.label])) as Record<NetworkKind, string>;
 const NO_SHAPES: readonly { id: string; color: string; polygon: null }[] = [];
 
 export interface Conn {
@@ -259,6 +265,16 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
       return next;
     });
   }, []);
+  // The Networks switches (rail, hypertubes, truck routes, drones): all off at first, remembered
+  // for the session. The data loads once per snapshot, the first time the map has a snapshot.
+  const [networksOn, setNetworksOn] = useState<readonly NetworkKind[]>(getRememberedNetworks);
+  const toggleNetwork = useCallback((k: NetworkKind) => {
+    setNetworksOn((cur) => {
+      const next = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k];
+      rememberNetworks(next);
+      return next;
+    });
+  }, []);
   const actions = useActions();
   const { openCreateFactory, movePin } = actions;
   const { hoverPin, hoverRoute, setHoverPin, setHoverRoute } = useDebouncedMapFocus();
@@ -266,6 +282,18 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
   // ---- Phase 2.2: shapes, membership, floors --------------------------------------------------
   const shapes = useFactoryShapes(world.id);
   const snapshot = useResolved(machineSource?.snapshot);
+  const [networkData, setNetworkData] = useState<NetworkData | null>(null);
+  useEffect(() => {
+    setNetworkData(null);
+    if (!snapshot) return;
+    let alive = true;
+    void loadNetworkData(snapshot).then((d) => alive && setNetworkData(d));
+    return () => {
+      alive = false;
+    };
+  }, [snapshot]);
+  const networkCount = useMemo(() => networkCounts(networkData), [networkData]);
+  const networksProp = useMemo(() => ({ data: networkData, shown: networksOn }), [networkData, networksOn]);
   const [tool, setTool] = useState<ToolState>({ kind: 'idle' });
   const toolRef = useRef(tool);
   toolRef.current = tool;
@@ -739,6 +767,35 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
             )}
           </FilterDropdown>
         )}
+        {snapshot && (
+          <FilterDropdown
+            id="networks"
+            label="Networks"
+            value={networkFilterLabel(networksOn, NETWORK_LABELS)}
+            active={networksOn.length > 0}
+            title="Highlight the rail, hypertube, truck and drone networks from the imported save"
+            width={230}
+          >
+            <FilterHeading>From the save</FilterHeading>
+            {NETWORK_OPTIONS.map((o) => {
+              const on = networksOn.includes(o.kind);
+              const none = networkData !== null && networkCount[o.kind] === 0;
+              return (
+                <FilterOption
+                  key={o.kind}
+                  kind="check"
+                  testId={`network-chip-${o.kind}`}
+                  title={none ? `This save has no ${o.label.toLowerCase()}` : `${on ? 'Hide' : 'Show'} ${o.label.toLowerCase()}`}
+                  checked={on}
+                  disabled={none && !on}
+                  onSelect={() => toggleNetwork(o.kind)}
+                  label={o.label}
+                  color={o.color}
+                />
+              );
+            })}
+          </FilterDropdown>
+        )}
         <div style={{ flex: 1 }}></div>
         <span data-m-hide="" style={{ fontSize: 11, color: '#6B7280', display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', flexShrink: 0 }}>
           <span style={{ width: 14, height: 0, borderTop: '2px dashed #F5A95B' }}></span>Hover a route to inspect its flow
@@ -801,6 +858,7 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
                     machineCategories={machineCategories}
                     shapes={layers.boundaries ? visibleShapes : NO_SHAPES}
                     showPins={layers.icons}
+                    networks={networksProp}
                     shapeTool={shapeTool}
                     onShapeDraft={setDraft}
                     onShapeFinished={onShapeFinished}
