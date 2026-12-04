@@ -6,7 +6,6 @@ import { describe, expect, it } from 'vitest';
 import {
   classToLegacyName,
   dataset,
-  fromDocs,
   getBuilding,
   getItem,
   getRecipe,
@@ -166,10 +165,4 @@ describe('build:data', () => {
     const after = files.map((f) => readFileSync(path.join(pkg, f), 'utf8'));
     expect(after).toEqual(before);
   }, 60_000);
-});
-
-describe('fromDocs', () => {
-  it.skip('normalizes CommunityResources/Docs/en-US.json (TODO: needs the real 1.2 file)', () => {
-    expect(() => fromDocs(new Uint8Array(), { gameVersion: '1.2', buildVersion: null })).not.toThrow();
-  });
 });

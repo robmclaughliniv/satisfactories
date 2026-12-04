@@ -8,6 +8,7 @@
   },
   "scripts": {
     "build:data": "tsx scripts/build-reference.ts",
+    "docs:report": "tsx scripts/docs-report.ts",
     "test": "vitest run",
     "check": "tsc --noEmit"
   },
