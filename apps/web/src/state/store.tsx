@@ -743,6 +743,27 @@ export function useActions() {
     shapeCommand((d, wid) => keys.map((k) => d.envelope('clearMachineOverride', wid, { factory_id: fid, machine_key: k })));
   const dismissAuditItem = (fingerprint: string) =>
     shapeCommand((d, wid) => [d.envelope('dismissAuditItem', wid, { id: freshId('ad'), fingerprint })]);
+  // Review tray "Accept all": every payload in one batch (one transaction), so the tray never shows
+  // half a group accepted. An empty list writes nothing.
+  const confirmLines = (ps: Parameters<typeof confirmLine>[0][]) =>
+    ps.length ? shapeCommand((d, wid) => ps.map((p) => d.envelope('confirmLine', wid, { id: freshId('ln'), notes: '', ...p }))) : Promise.resolve(true);
+  const confirmLinks = (ps: Parameters<typeof confirmLink>[0][]) =>
+    ps.length
+      ? shapeCommand((d, wid) =>
+          ps.map((p) =>
+            d.envelope('confirmLink', wid, {
+              id: freshId('lk'),
+              suggestion_fingerprint: p.suggestion_fingerprint,
+              from: { kind: 'line', id: p.from_line },
+              to: { kind: 'line', id: p.to_line },
+              item_short: p.item_short,
+              medium: p.medium,
+              via_vehicle_key: null,
+              rate_override: null,
+            }),
+          ),
+        )
+      : Promise.resolve(true);
 
   // ---- Phase 3 track 1d: drafts (any world, from the Worlds screen) ---------------------------
   const saveDraft = (worldId: string, name: string, basedOnSnapshot: string | null) => {
@@ -1382,6 +1403,8 @@ export function useActions() {
     assignMachinesToLine,
     clearMachineOverrides,
     dismissAuditItem,
+    confirmLines,
+    confirmLinks,
     saveDraft,
     deleteDraft,
     restoreDraft,

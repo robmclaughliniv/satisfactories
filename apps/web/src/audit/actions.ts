@@ -177,3 +177,88 @@ export async function runAuditAction(action: AuditAction, item: AuditItem, deps:
         : 'failed';
   }
 }
+
+// ---- Bulk accept: every "New line found" or every "Link to confirm" in a group, in one batch ----
+
+/** The groups that offer "Accept all", and what accepting one item means there. */
+export const BULK_ACCEPT: Partial<Record<AuditItemType, { noun: [string, string]; verb: string }>> = {
+  line_unmatched: { noun: ['new line', 'new lines'], verb: 'Confirm' },
+  link_unconfirmed: { noun: ['link', 'links'], verb: 'Confirm' },
+};
+
+/** The suggestion a "New line found" item stands for, enough for `confirmLine`'s payload. */
+export type BulkLineSuggestion = {
+  fingerprint: string;
+  recipe_short: string;
+  recipe_name: string;
+  member_keys: readonly string[];
+  input_manifolds: readonly string[];
+  output_manifolds: readonly string[];
+};
+
+export type ConfirmLinePayload = {
+  factory_id: string;
+  suggestion_fingerprint: string;
+  name: string;
+  section_label: string;
+  member_keys: string[];
+  signature: { recipe_short: string; input_endpoints: string[]; output_endpoints: string[] };
+};
+export type ConfirmLinkPayload = { suggestion_fingerprint: string; from_line: string; to_line: string; item_short: string; medium: 'belt' | 'pipe' };
+
+/** The items in a group that "Accept all" can confirm (each with what it needs). */
+export function bulkAcceptable(items: readonly AuditItem[]): AuditItem[] {
+  const seen = new Set<string>();
+  return items.filter((i) => {
+    const d = i.detail;
+    const key = d?.kind === 'suggestion' || d?.kind === 'link' ? d.suggestion_fingerprint : undefined;
+    const ok =
+      (i.type === 'line_unmatched' && d?.kind === 'suggestion' && !!i.factory_id) ||
+      (i.type === 'link_unconfirmed' && d?.kind === 'link' && !!d.suggestion_fingerprint);
+    // One command per suggestion, however many items name it.
+    if (!ok || !key || seen.has(`${i.type}:${key}`)) return false;
+    seen.add(`${i.type}:${key}`);
+    return true;
+  });
+}
+
+/**
+ * `confirmLine` payloads for "Accept all" on new lines: each line is named after its recipe (the
+ * same default the confirm modal offers), with the factory's real suggestion when `suggestionFor`
+ * has it so the signature carries its manifolds.
+ */
+export function bulkLinePayloads(items: readonly AuditItem[], suggestionFor: (item: AuditItem) => BulkLineSuggestion | null): ConfirmLinePayload[] {
+  const out: ConfirmLinePayload[] = [];
+  for (const i of bulkAcceptable(items)) {
+    if (i.type !== 'line_unmatched' || !i.factory_id) continue;
+    const s = suggestionFor(i);
+    if (!s) continue;
+    out.push({
+      factory_id: i.factory_id,
+      suggestion_fingerprint: s.fingerprint,
+      name: s.recipe_name,
+      section_label: s.recipe_name,
+      member_keys: [...s.member_keys],
+      signature: { recipe_short: s.recipe_short, input_endpoints: [...s.input_manifolds], output_endpoints: [...s.output_manifolds] },
+    });
+  }
+  return out;
+}
+
+/** `confirmLink` payloads for "Accept all" on links to confirm. */
+export function bulkLinkPayloads(items: readonly AuditItem[]): ConfirmLinkPayload[] {
+  const out: ConfirmLinkPayload[] = [];
+  for (const i of bulkAcceptable(items)) {
+    const d = i.detail;
+    if (i.type !== 'link_unconfirmed' || d?.kind !== 'link' || !d.suggestion_fingerprint) continue;
+    out.push({ suggestion_fingerprint: d.suggestion_fingerprint, from_line: d.from_line_id, to_line: d.to_line_id, item_short: d.item_short, medium: d.medium });
+  }
+  return out;
+}
+
+/** "Accept all 73" / the confirm line ("Confirm 73 new lines?"). Null below two: the card's own button does it. */
+export function bulkLabels(type: AuditItemType, n: number): { button: string; question: string } | null {
+  const b = BULK_ACCEPT[type];
+  if (!b || n < 2) return null;
+  return { button: `Accept all ${n}`, question: `${b.verb} ${n} ${n === 1 ? b.noun[0] : b.noun[1]}?` };
+}

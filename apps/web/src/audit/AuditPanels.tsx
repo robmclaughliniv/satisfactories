@@ -12,9 +12,20 @@ import { ConfirmLineModal, smallBtn } from '../fromSave/LinesSection';
 import { confirmPayload } from '../fromSave/lineState';
 import { machineDisplayName, recipeDisplayName } from '../map/layers/machinesData';
 import { SG } from '../components/bits';
-import { AUDIT_TYPE_LABEL, auditActions, auditFocus, runAuditAction, type AuditAction, type AuditActionDeps } from './actions';
+import {
+  AUDIT_TYPE_LABEL,
+  auditActions,
+  auditFocus,
+  bulkAcceptable,
+  bulkLabels,
+  bulkLinePayloads,
+  bulkLinkPayloads,
+  runAuditAction,
+  type AuditAction,
+  type AuditActionDeps,
+} from './actions';
 import { closeAuditOverview, requestAuditMap, useAuditUi } from './uiState';
-import { markHandled, useWorldAudit, type WorldAudit } from './useAudit';
+import { useWorldAudit, type WorldAudit } from './useAudit';
 import { fmtRate, itemName, summaryText, summaryWeight } from './summary';
 
 const primaryBtn: CSSProperties = { ...smallBtn, borderColor: '#F5882E', color: '#F5A95B' };
@@ -26,6 +37,31 @@ export const GROUP_PAGE = 25;
 /** The building class in a save key (`…PersistentLevel.Build_SmelterMk1_C_123` → `Build_SmelterMk1_C`). */
 export function classOfKey(key: string): string {
   return /(Build_[A-Za-z0-9]+_C)/.exec(key)?.[1] ?? '';
+}
+
+/**
+ * The suggestion a "New line found" item stands for: the factory's real one when it's loaded (its
+ * manifolds go in the line's signature), else one built from the item.
+ */
+export function suggestionForItem(item: AuditItem | null, suggestions?: readonly FactoryLine[] | null): FactoryLine | null {
+  const d = item?.detail;
+  if (!item || d?.kind !== 'suggestion') return null;
+  const real = suggestions?.find((s) => s.fingerprint === d.suggestion_fingerprint);
+  if (real) return real;
+  return {
+    fingerprint: d.suggestion_fingerprint,
+    recipe_short: d.recipe_short,
+    recipe_name: recipeDisplayName(d.recipe_short) ?? d.recipe_short,
+    machine_class: classOfKey(d.member_keys[0] ?? ''),
+    member_keys: d.member_keys,
+    outside: 0,
+    flags: [],
+    products: {},
+    powerMW: 0,
+    input_manifolds: [],
+    output_manifolds: [],
+    center: { x: 0, y: 0 },
+  };
 }
 
 function itemKeys(item: AuditItem): string[] {
@@ -182,30 +218,12 @@ export function AuditCardList({
 
   const act = async (item: AuditItem, a: AuditAction) => {
     const r = await runAuditAction(a, item, deps);
-    if (r === 'done' && audit.source === 'mock') markHandled(item.fingerprint);
+    // Hidden until the reconcile that saw the write, so a second tap can't write it twice.
+    if (r === 'done') audit.hide([item.fingerprint]);
     return r;
   };
 
-  const confirmSuggestion: FactoryLine | null = useMemo(() => {
-    const d = confirming?.detail;
-    if (!confirming || d?.kind !== 'suggestion') return null;
-    const real = suggestions?.find((s) => s.fingerprint === d.suggestion_fingerprint);
-    if (real) return real;
-    return {
-      fingerprint: d.suggestion_fingerprint,
-      recipe_short: d.recipe_short,
-      recipe_name: recipeDisplayName(d.recipe_short) ?? d.recipe_short,
-      machine_class: classOfKey(d.member_keys[0] ?? ''),
-      member_keys: d.member_keys,
-      outside: 0,
-      flags: [],
-      products: {},
-      powerMW: 0,
-      input_manifolds: [],
-      output_manifolds: [],
-      center: { x: 0, y: 0 },
-    };
-  }, [confirming, suggestions]);
+  const confirmSuggestion = useMemo(() => suggestionForItem(confirming, suggestions), [confirming, suggestions]);
 
   return (
     <div data-testid="audit-list" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -217,6 +235,7 @@ export function AuditCardList({
             <div style={{ fontSize: 10, color: '#8A909A' }}>
               {AUDIT_TYPE_LABEL[g.type]} <span style={{ color: '#5E646E' }}>{g.items.length}</span>
             </div>
+            <BulkAccept type={g.type} items={g.items} audit={audit} suggestions={suggestions} />
             {shown.map((i) => (
               <AuditCard
                 key={i.fingerprint}
@@ -244,9 +263,71 @@ export function AuditCardList({
             const item = confirming;
             setConfirming(null);
             const ok = await confirmLine(confirmPayload(item.factory_id!, confirmSuggestion, name, section));
-            if (ok && audit.source === 'mock') markHandled(item.fingerprint);
+            if (ok) audit.hide([item.fingerprint]);
           }}
         />
+      )}
+    </div>
+  );
+}
+
+/**
+ * "Accept all N" for a group of new lines or links to confirm: asks once with the count, then
+ * writes every one in one batch (one transaction). New lines take their recipe's name, as the
+ * confirm modal would offer. Covers the whole group, not just the cards shown.
+ */
+export function BulkAccept({
+  type,
+  items,
+  audit,
+  suggestions,
+}: {
+  type: AuditItem['type'];
+  items: AuditItem[];
+  audit: WorldAudit;
+  suggestions?: readonly FactoryLine[] | null;
+}) {
+  const { confirmLines, confirmLinks } = useActions();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const acceptable = useMemo(() => bulkAcceptable(items), [items]);
+  const labels = bulkLabels(type, acceptable.length);
+  if (!labels) return null;
+  const run = async () => {
+    setBusy(true);
+    setFailed(false);
+    const ok =
+      type === 'line_unmatched'
+        ? await confirmLines(bulkLinePayloads(acceptable, (i) => suggestionForItem(i, suggestions)))
+        : await confirmLinks(bulkLinkPayloads(acceptable));
+    setBusy(false);
+    setAsking(false);
+    if (ok) audit.hide(acceptable.map((i) => i.fingerprint));
+    else setFailed(true);
+  };
+  return (
+    <div data-testid="audit-bulk" data-type={type} data-count={acceptable.length} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      {!asking ? (
+        <button type="button" data-testid="audit-bulk-accept" style={{ ...primaryBtn, alignSelf: 'flex-start' }} onClick={() => (setFailed(false), setAsking(true))}>
+          {labels.button}
+        </button>
+      ) : (
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, fontSize: 11.5, color: '#E7E9ED' }}>
+          <span data-testid="audit-bulk-question">{labels.question}</span>
+          <button type="button" data-testid="audit-bulk-confirm" disabled={busy} style={primaryBtn} onClick={() => void run()}>
+            {busy ? 'Confirming…' : 'Confirm all'}
+          </button>
+          <button type="button" data-testid="audit-bulk-cancel" disabled={busy} style={smallBtn} onClick={() => setAsking(false)}>
+            Cancel
+          </button>
+        </div>
+      )}
+      {asking && type === 'line_unmatched' && <div style={muted}>Each line is named after its recipe. You can rename any of them later.</div>}
+      {failed && (
+        <div data-testid="audit-bulk-failed" style={{ fontSize: 11, color: '#E5604D' }}>
+          That didn't go through, so nothing was confirmed. The list may be out of date; it updates after the next check.
+        </div>
       )}
     </div>
   );
