@@ -1,0 +1,61 @@
+{
+  "ok": true,
+  "world": {
+    "status": "ok",
+    "problems": [],
+    "counts": {
+      "factories": 3,
+      "sections": 4,
+      "lines": 3,
+      "supply": 2,
+      "links": 2,
+      "stations": 2,
+      "routes": 1
+    },
+    "ids": {
+      "total": 12,
+      "kept": 12,
+      "folded": 0,
+      "missing": []
+    },
+    "fractional_counts": [
+      {
+        "line_id": "plate",
+        "count": 2.5,
+        "machine_count": 3,
+        "clock": 0.8333333333333334
+      }
+    ],
+    "unknown_names": {
+      "items": [],
+      "recipes": []
+    },
+    "lines_needs_review": [],
+    "links_needs_review": [],
+    "folded_transport": [],
+    "supply_medium_unset": [],
+    "pending": {
+      "dirty_factories": [
+        {
+          "id": "A",
+          "name": "Smelter"
+        },
+        {
+          "id": "B",
+          "name": "Assembly"
+        },
+        {
+          "id": "C",
+          "name": "Power"
+        }
+      ],
+      "metric_snapshots": 0
+    },
+    "parity": {
+      "blocking": false,
+      "cells": 6,
+      "deltas": []
+    }
+  },
+  "drafts": []
+}
