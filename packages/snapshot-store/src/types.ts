@@ -237,6 +237,21 @@ export type FactoryStorage = {
   to_lines: string[];
 };
 
+/** One production member's rates (`rules.machineRates`), for a line's machine list and totals. */
+export type FactoryMachineRate = {
+  key: string;
+  class_short: string;
+  recipe_short: string;
+  /** Items (or m³) per minute, by item class. */
+  products: Record<string, number>;
+  ingredients: Record<string, number>;
+  powerMW: number | null;
+  /** 1 = 100%. */
+  clock: number;
+  /** Somersloop multiplier, 1 = none. */
+  boost: number;
+};
+
 /** `factoryLines`. */
 export type FactoryLines = {
   /** Wired suggestions with at least one member here, biggest first. */
@@ -249,6 +264,11 @@ export type FactoryLines = {
   links: FactoryLineLink[];
   /** Phase 3: storage members fed by one of `lines` or feeding one. */
   storage: FactoryStorage[];
+  /**
+   * Rates of every production member with a recipe set, by key. Lines the user split, merged or
+   * edited by hand sum these over their own members, not the suggestion's.
+   */
+  machineRates: Record<string, FactoryMachineRate>;
   /** Worker ms spent on the whole-save derive for this call (null when it was cached). */
   deriveMs: number | null;
   ms: number;

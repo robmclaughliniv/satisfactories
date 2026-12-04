@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LineOverrideRow, LineRow, LinkRow, StorageRoleRow } from '@satisfactories/model';
-import type { FactoryLine, FactoryLines } from '@satisfactories/snapshot-store';
-import { confirmDefaults, confirmPayload, factoryLineState, matchLines, mergeCandidates, splitProblem, splitPins } from './lineState';
+import type { FactoryLine, FactoryLines, FactoryMachineRate } from '@satisfactories/snapshot-store';
+import { confirmDefaults, confirmPayload, factoryLineState, lineNotes, lineTotals, matchLines, mergeCandidates, splitProblem, splitPins } from './lineState';
 
 const W = 'w1';
 const F = 'f1';
@@ -210,5 +210,67 @@ describe('splitPins', () => {
     });
     const cur = Object.fromEntries(st.confirmed.map((v) => [v.line.id, v.current]));
     expect(cur).toEqual({ A: ['a0', 'a1', 'a2'], B: ['a3'] });
+    // the matched part says where the rest went; the other part was picked by hand. Neither
+    // claims machines were "removed".
+    const notes = Object.fromEntries(st.confirmed.map((v) => [v.line.id, lineNotes(v).map((n) => n.text)]));
+    expect(notes).toEqual({ A: ['1 on B'], B: ['picked by hand'] });
+  });
+});
+
+describe('line notes and totals', () => {
+  const rate = (key: string, clock = 1, out = 360): FactoryMachineRate => ({
+    key,
+    class_short: 'Build_OilRefinery_C',
+    recipe_short: R,
+    products: { Desc_AluminumScrap_C: out * clock },
+    ingredients: { Desc_AluminaSolution_C: 240 * clock },
+    powerMW: 30 * clock,
+    clock,
+    boost: 1,
+  });
+
+  it('a merged line counts the machines it gained, a machine pinned elsewhere leaves it', () => {
+    const st = factoryLineState({
+      factoryId: F,
+      factoryMembers: [...keys('a', 4), ...keys('b', 2)],
+      overrides: [...['a0', 'a1', 'a2', 'b0', 'b1'].map((k, i) => ov(`k${i}`, 'K', k, 'assign')), ov('x', 'O', 'a3', 'assign')],
+      links: [],
+      storageRoles: [],
+      lines: [line('K', R, ['a0', 'a1', 'a2', 'b0', 'b1']), line('O', R, ['a3'])],
+      suggestions: lines([sug('s1', R, keys('a', 4)), sug('s2', R, keys('b', 2))]),
+    });
+    const k = st.confirmed.find((v) => v.line.id === 'K')!;
+    expect(k.current).toEqual(['a0', 'a1', 'a2', 'b0', 'b1']);
+    expect(lineNotes(k).map((n) => n.text)).toEqual(['+2 added by hand', '1 on O']);
+  });
+
+  it('an empty line says so instead of a count of edits', () => {
+    const st = factoryLineState({
+      factoryId: F,
+      factoryMembers: keys('a', 2),
+      overrides: [],
+      links: [],
+      storageRoles: [],
+      lines: [line('L', R, ['gone'])],
+      suggestions: lines([]),
+    });
+    expect(lineNotes(st.confirmed[0])).toEqual([{ text: 'not found in this save', tone: 'warn' }]);
+  });
+
+  it('totals add up over the line’s own machines', () => {
+    const rates = { a0: rate('a0'), a1: rate('a1'), a2: rate('a2', 0.5) };
+    const t = lineTotals(['a0', 'a1', 'a2', 'nope'], rates);
+    expect(t.products).toEqual([['Desc_AluminumScrap_C', 900]]);
+    expect(t.ingredients).toEqual([['Desc_AluminaSolution_C', 600]]);
+    expect(t.powerMW).toBe(75);
+    expect(t.unknown).toBe(1);
+    expect(t.clocks).toEqual([
+      [1, 2],
+      [0.5, 1],
+    ]);
+    // a split's parts add back up to the whole
+    const a = lineTotals(['a0', 'a1'], rates);
+    const b = lineTotals(['a2'], rates);
+    expect(a.products[0][1] + b.products[0][1]).toBe(900);
   });
 });

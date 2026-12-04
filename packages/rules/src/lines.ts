@@ -50,17 +50,12 @@ export type LineSuggestion = {
  * - Production machines with no recipe set aren't suggested at all (see `idleMachines`).
  * - Ports whose edge direction is unknown go into `unknown_manifolds`, which is part of the
  *   grouping key, and flag the line `direction_inferred`.
+ * - Groups of the same recipe that share a belt or pipe no other recipe uses are one line (see
+ *   `mergeDedicatedGroups`): a bank fed by one pipe whose outputs leave on separate belts is still
+ *   one line.
  */
 export function suggestLines(graph: Graph, manifolds: ManifoldSet, reference: ReferenceDataset): LineSuggestion[] {
-  type Group = {
-    recipe: string;
-    members: number[];
-    inputs: string[];
-    outputs: string[];
-    unknown: string[];
-    unwired: boolean;
-  };
-  const groups = new Map<string, Group>();
+  const groups = new Map<string, RecipeGroup>();
   for (const node of graph.nodes.values()) {
     if (node.kind !== 'endpoint' || node.endpointKind !== 'production' || !node.recipe_short) continue;
     const ports = manifolds.endpointPorts.get(node.id);
@@ -75,6 +70,8 @@ export function suggestLines(graph: Graph, manifolds: ManifoldSet, reference: Re
     if (g) g.members.push(node.id);
     else groups.set(groupKey, { recipe: node.recipe_short, members: [node.id], inputs, outputs, unknown, unwired });
   }
+
+  mergeDedicatedGroups(groups, graph, manifolds);
 
   // recipes reached from each manifold, for bus_multi_recipe
   const recipesOfInput = new Map<string, Set<string>>();
@@ -136,6 +133,95 @@ export function suggestLines(graph: Graph, manifolds: ManifoldSet, reference: Re
   }
   lines.sort((a, b) => cmp(a.recipe_short, b.recipe_short) || cmp(a.member_keys[0], b.member_keys[0]));
   return lines;
+}
+
+type RecipeGroup = {
+  recipe: string;
+  members: number[];
+  inputs: string[];
+  outputs: string[];
+  unknown: string[];
+  unwired: boolean;
+};
+
+/**
+ * Joins same-recipe groups that share a dedicated manifold, in place. An input manifold is
+ * dedicated to a recipe when every production machine it feeds runs that recipe; an output
+ * manifold when every production machine feeding it does. Extractors, storage, stations and
+ * sinks on the manifold don't count, and neither do machines with no recipe. A manifold that
+ * also reaches another recipe (a main bus) joins nothing, so banks on a shared bus stay
+ * separate lines and keep their flags.
+ */
+function mergeDedicatedGroups(groups: Map<string, RecipeGroup>, graph: Graph, manifolds: ManifoldSet): void {
+  const recipeOfKey = (key: string): string | null | undefined => {
+    const b = graph.view.byKey.get(key);
+    const n = b ? graph.nodes.get(b.id) : undefined;
+    if (!n || n.kind !== 'endpoint' || n.endpointKind !== 'production') return undefined; // not counted
+    return n.recipe_short ?? undefined;
+  };
+  const dedicated = (manifoldId: string, side: 'upstream' | 'downstream', recipe: string): boolean => {
+    const m = manifolds.byId.get(manifoldId);
+    if (!m) return false;
+    for (const k of [...m[side], ...m.undirected]) {
+      const r = recipeOfKey(k);
+      if (r !== undefined && r !== recipe) return false;
+    }
+    return true;
+  };
+
+  const keys = [...groups.keys()].filter((k) => !groups.get(k)!.unwired).sort(cmp);
+  const parent = new Map(keys.map((k) => [k, k]));
+  const find = (k: string): string => {
+    let r = k;
+    while (parent.get(r) !== r) r = parent.get(r)!;
+    parent.set(k, r);
+    return r;
+  };
+  const union = (a: string, b: string) => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra === rb) return;
+    if (cmp(ra, rb) < 0) parent.set(rb, ra);
+    else parent.set(ra, rb);
+  };
+  // first group seen on each (recipe, side, manifold) that is dedicated
+  const seen = new Map<string, string>();
+  for (const k of keys) {
+    const g = groups.get(k)!;
+    const sides: [string[], 'upstream' | 'downstream', string][] = [
+      [g.inputs, 'downstream', 'in'],
+      [g.outputs, 'upstream', 'out'],
+    ];
+    for (const [ids, side, tag] of sides) {
+      for (const m of ids) {
+        if (!dedicated(m, side, g.recipe)) continue;
+        const sk = `${g.recipe}\u0001${tag}\u0001${m}`;
+        const other = seen.get(sk);
+        if (other) union(other, k);
+        else seen.set(sk, k);
+      }
+    }
+  }
+
+  const byRoot = new Map<string, string[]>();
+  for (const k of keys) {
+    const r = find(k);
+    (byRoot.get(r) ?? byRoot.set(r, []).get(r)!).push(k);
+  }
+  const uniq = (xs: string[]) => [...new Set(xs)].sort(cmp);
+  for (const [root, ks] of byRoot) {
+    if (ks.length < 2) continue;
+    const parts = ks.map((k) => groups.get(k)!);
+    for (const k of ks) groups.delete(k);
+    groups.set(root, {
+      recipe: parts[0].recipe,
+      members: parts.flatMap((g) => g.members),
+      inputs: uniq(parts.flatMap((g) => g.inputs)),
+      outputs: uniq(parts.flatMap((g) => g.outputs)),
+      unknown: uniq(parts.flatMap((g) => g.unknown)),
+      unwired: false,
+    });
+  }
 }
 
 /** Production machines with no recipe set: never suggested as a line. Sorted keys. */

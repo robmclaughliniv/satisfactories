@@ -64,7 +64,7 @@ export function mockReconcileResult(input: MockAuditInput): ReconcileResult {
     }
     if (sameRecipe.length >= 2) {
       const keys = [...sameRecipe[0].member_keys, ...sameRecipe[1].member_keys].sort();
-      push('lines_merged', f.id, [recipe, ...keys], `${sameRecipe[0].name} and ${sameRecipe[1].name} now share one manifold (${keys.length} machines)`, {
+      push('lines_merged', f.id, [recipe, ...keys], `${sameRecipe[0].name} and ${sameRecipe[1].name} now run as one line (${keys.length} machines)`, {
         kind: 'lines_merged',
         suggestion_fingerprint: 'l_mock_merged',
         recipe_short: recipe,

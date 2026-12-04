@@ -3,11 +3,11 @@
 // reject the belt and pipe links between them; mark storage as pass-through or an endpoint. Every
 // change is one decisions command (`confirmLine`, `splitLine`, …); nothing here writes anything else.
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import type { FactoryLine, MemberMachine } from '@satisfactories/snapshot-store';
+import type { FactoryLine, FactoryMachineRate, MemberMachine } from '@satisfactories/snapshot-store';
 import { getItem } from '@satisfactories/reference';
 import { machineDisplayName, recipeDisplayName } from '../map/layers/machinesData';
 import { MONO } from '../components/bits';
-import { confirmDefaults, confirmPayload, lineHighlightKey, mergeCandidates, splitProblem, toggleSplitPart, type FactoryLineState, type LineView, type LinkView, type SplitDraft } from './lineState';
+import { confirmDefaults, confirmPayload, lineHighlightKey, lineNotes, lineTotals, mergeCandidates, splitProblem, toggleSplitPart, type FactoryLineState, type LineView, type LinkView, type SplitDraft } from './lineState';
 
 export type LineActions = {
   confirmLine: (p: ReturnType<typeof confirmPayload>) => unknown;
@@ -61,6 +61,8 @@ const subhead: CSSProperties = { fontSize: 10.5, color: '#8A909A', margin: '10px
 const keySuffix = (key: string) => key.slice(key.lastIndexOf('_') + 1);
 const itemName = (cls: string) => getItem(cls)?.displayName ?? cls;
 const perMin = (v: number) => `${v.toLocaleString('en-US', { maximumFractionDigits: v < 10 ? 2 : 1 })}/min`;
+const pct = (clock: number) => `${(clock * 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}%`;
+const mw = (v: number) => `${v.toLocaleString('en-US', { maximumFractionDigits: v < 10 ? 1 : 0 })} MW`;
 
 // ---- Confirm modal ------------------------------------------------------------------------------
 
@@ -120,6 +122,7 @@ function ConfirmedLine({
   v,
   state,
   suggestion,
+  rates,
   machines,
   highlighted,
   onHighlight,
@@ -130,6 +133,7 @@ function ConfirmedLine({
   v: LineView;
   state: FactoryLineState;
   suggestion: FactoryLine | null;
+  rates: Record<string, FactoryMachineRate> | undefined;
   machines: Record<string, MemberMachine>;
   highlighted: boolean;
   onHighlight?: (key: string | null) => void;
@@ -139,29 +143,49 @@ function ConfirmedLine({
 }) {
   const { line } = v;
   const [mode, setMode] = useState<'idle' | 'rename' | 'merge'>('idle');
+  const [open, setOpen] = useState(false);
   const [name, setName] = useState(line.name);
   const [mergeWith, setMergeWith] = useState<string[]>([]);
   const candidates = mergeCandidates(state, line);
   const splitting = split?.lineId === line.id;
   const hk = lineHighlightKey(line.id);
-  const products = suggestion ? Object.entries(suggestion.products).sort((a, b) => b[1] - a[1]) : [];
+  // rates come from the line's own machines, so a split or merged line adds up; the suggestion's
+  // figures are only a fallback for data from before machine rates were sent
+  const totals = lineTotals(v.current, rates);
+  const products: [string, number][] = rates ? totals.products : suggestion ? Object.entries(suggestion.products).sort((a, b) => b[1] - a[1]) : [];
+  const notes = lineNotes(v);
 
   return (
     <div data-testid="confirmed-line" data-line-id={line.id} data-count={v.current.length} data-matched={v.matched ?? ''} style={{ ...rowStyle, borderColor: highlighted || splitting ? '#F5882E' : '#1A1E25' }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-        <span data-testid="confirmed-line-name" style={{ flex: 1, minWidth: 0, color: '#E7E9ED', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          {line.name}
-        </span>
-        <span style={{ fontFamily: MONO, color: '#E7E9ED' }}>{v.current.length}</span>
-      </div>
-      <div style={{ fontSize: 10.5, color: '#8A909A' }}>
-        {recipeDisplayName(line.recipe_short) ?? line.recipe_short}
-        {line.section_label && line.section_label !== line.name && <span style={{ color: '#5E646E' }}> · {line.section_label}</span>}
-        {v.assigned.length > 0 && <span style={{ color: '#B48CF0' }}> · +{v.assigned.length} by hand</span>}
-        {v.excluded.length > 0 && <span style={{ color: '#B48CF0' }}> · −{v.excluded.length} removed</span>}
-        {!v.matched && <span style={{ color: '#F5D25B' }}> · not found in this save</span>}
-      </div>
-      {products.length > 0 && <div style={{ fontSize: 10.5, color: '#5BCB86', fontFamily: MONO }}>{products.map(([i, r]) => `${itemName(i)} ${perMin(r)}`).join(' · ')}</div>}
+      <button
+        type="button"
+        data-testid="line-toggle"
+        aria-expanded={open}
+        disabled={v.current.length === 0}
+        onClick={() => setOpen((x) => !x)}
+        style={{ all: 'unset', display: 'flex', flexDirection: 'column', gap: 4, cursor: v.current.length ? 'pointer' : 'default' }}
+      >
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+          <span data-testid="confirmed-line-name" style={{ flex: 1, minWidth: 0, color: '#E7E9ED', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {line.name}
+          </span>
+          <span style={{ fontFamily: MONO, color: '#E7E9ED' }}>{v.current.length}</span>
+          {v.current.length > 0 && <span style={{ color: '#5E646E', fontSize: 10 }}>{open ? '▾' : '▸'}</span>}
+        </div>
+        <div data-testid="confirmed-line-notes" style={{ fontSize: 10.5, color: '#8A909A' }}>
+          {recipeDisplayName(line.recipe_short) ?? line.recipe_short}
+          {line.section_label && line.section_label !== line.name && <span style={{ color: '#5E646E' }}> · {line.section_label}</span>}
+          {notes.map((n) => (
+            <span key={n.text} style={{ color: n.tone === 'warn' ? '#F5D25B' : '#B48CF0' }}> · {n.text}</span>
+          ))}
+        </div>
+        {products.length > 0 && (
+          <div data-testid="confirmed-line-rates" style={{ fontSize: 10.5, color: '#5BCB86', fontFamily: MONO }}>
+            {products.map(([i, r]) => `${itemName(i)} ${perMin(r)}`).join(' · ')}
+          </div>
+        )}
+      </button>
+      {open && v.current.length > 0 && <LineDetail v={v} totals={totals} rates={rates} machines={machines} />}
 
       {mode === 'idle' && !splitting && (
         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
@@ -221,7 +245,7 @@ function ConfirmedLine({
                 checked={mergeWith.includes(c.line.id)}
                 onChange={(e) => setMergeWith((cur) => (e.target.checked ? [...cur, c.line.id] : cur.filter((x) => x !== c.line.id)))}
               />
-              {c.line.name} <span style={{ color: '#5E646E', fontFamily: MONO }}>{c.current.length}</span>
+              {c.line.name} <span style={{ color: '#5E646E', fontFamily: MONO }}>{c.current.length} machines</span>
             </label>
           ))}
           <div style={{ display: 'flex', gap: 4 }}>
@@ -237,7 +261,7 @@ function ConfirmedLine({
                 setMode('idle');
               }}
             >
-              Merge {mergeWith.length + 1} lines
+              {mergeWith.length === 0 ? 'Pick lines to merge' : `Merge ${mergeWith.length + 1} lines`}
             </button>
             <button type="button" style={smallBtn} onClick={() => setMode('idle')}>
               Cancel
@@ -247,6 +271,60 @@ function ConfirmedLine({
       )}
 
       {splitting && split && <SplitEditor v={v} machines={machines} split={split} onSplit={onSplit} actions={actions} />}
+    </div>
+  );
+}
+
+function LineDetail({ v, totals, rates, machines }: { v: LineView; totals: ReturnType<typeof lineTotals>; rates: Record<string, FactoryMachineRate> | undefined; machines: Record<string, MemberMachine> }) {
+  const rows = (label: string, xs: [string, number][], color: string) =>
+    xs.length > 0 && (
+      <div style={{ display: 'flex', gap: 6 }}>
+        <span style={{ width: 44, color: '#8A909A' }}>{label}</span>
+        <span style={{ flex: 1, color, fontFamily: MONO }}>{xs.map(([i, r]) => `${itemName(i)} ${perMin(r)}`).join(' · ')}</span>
+      </div>
+    );
+  return (
+    <div data-testid="line-detail" style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 10.5, borderTop: '1px solid #1A1E25', paddingTop: 5 }}>
+      {rates ? (
+        <>
+          {rows('In', totals.ingredients, '#C2C8D2')}
+          {rows('Out', totals.products, '#5BCB86')}
+          <div style={{ display: 'flex', gap: 6 }}>
+            <span style={{ width: 44, color: '#8A909A' }}>Power</span>
+            <span style={{ fontFamily: MONO, color: '#C2C8D2' }}>
+              {mw(totals.powerMW)}
+              {totals.unknown > 0 && <span style={{ color: '#5E646E' }}> · {totals.unknown} without a figure</span>}
+            </span>
+          </div>
+          {totals.clocks.length > 0 && (
+            <div style={{ display: 'flex', gap: 6 }}>
+              <span style={{ width: 44, color: '#8A909A' }}>Clock</span>
+              <span style={{ fontFamily: MONO, color: '#C2C8D2' }}>{totals.clocks.map(([c, n]) => `${n} at ${pct(c)}`).join(' · ')}</span>
+            </div>
+          )}
+        </>
+      ) : (
+        <div style={muted}>Rates aren't loaded for this save yet.</div>
+      )}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 160, overflowY: 'auto' }}>
+        {v.current.map((k) => {
+          const m = machines[k];
+          const r = rates?.[k];
+          return (
+            <div key={k} data-testid="line-detail-machine" data-key={k} style={{ display: 'flex', gap: 6, color: '#C2C8D2' }}>
+              <span title={k} style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {m ? machineDisplayName(m.class_short) : 'Machine'} · {keySuffix(k)}
+              </span>
+              {r && (
+                <span style={{ fontFamily: MONO, color: '#8A909A' }}>
+                  {pct(r.clock)}
+                  {r.boost > 1 && ` ×${r.boost}`}
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -391,6 +469,7 @@ function StorageRows({ state, actions }: { state: FactoryLineState; actions: Lin
 export default function LinesSection({
   state,
   suggestions,
+  rates,
   machines,
   highlighted,
   onHighlight,
@@ -399,8 +478,10 @@ export default function LinesSection({
   onSplit,
 }: {
   state: FactoryLineState;
-  /** The factory's wired suggestions (to show a confirmed line's rates). */
+  /** The factory's wired suggestions (fallback rates when `rates` is missing). */
   suggestions: readonly FactoryLine[];
+  /** Per-machine rates (`FactoryLines.machineRates`): a line's totals are summed over its own members. */
+  rates?: Record<string, FactoryMachineRate>;
   machines: Record<string, MemberMachine>;
   highlighted: string | null;
   onHighlight?: (key: string | null) => void;
@@ -423,6 +504,7 @@ export default function LinesSection({
               v={v}
               state={state}
               suggestion={v.matched ? byFp.get(v.matched) ?? null : null}
+              rates={rates}
               machines={machines}
               highlighted={highlighted === lineHighlightKey(v.line.id)}
               onHighlight={onHighlight}

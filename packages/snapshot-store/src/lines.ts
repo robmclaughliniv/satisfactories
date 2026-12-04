@@ -7,6 +7,7 @@ import {
   buildGraph,
   findManifolds,
   lineRates,
+  machineRates as rulesMachineRates,
   snapshotViewFromRows,
   suggestLineLinks,
   suggestLines,
@@ -18,7 +19,7 @@ import {
   type SnapshotView,
   type TransportSuggestion,
 } from '@satisfactories/rules';
-import type { FactoryLine, FactoryLines, FactoryStorage } from './types';
+import type { FactoryLine, FactoryLines, FactoryMachineRate, FactoryStorage } from './types';
 
 /**
  * The snapshot tables the line rules read. Phase 4.1 adds the transport tables and inventories
@@ -122,7 +123,23 @@ export function factoryLinesFrom(
     if (from.length === 0 && to.length === 0) continue;
     storage.push({ key: k, class_short: b.class_short, center: { x: b.x as number, y: b.y as number }, from_lines: from, to_lines: to });
   }
-  return { lines: lines.sort(byBigFirst), unwired: unwired.sort(byBigFirst), idle, links, storage };
+  const machineRates: Record<string, FactoryMachineRate> = {};
+  for (const k of [...members].sort()) {
+    const b = d.view.byKey.get(k);
+    if (!b || b.category !== 'production' || !b.recipe_short) continue;
+    const r = rulesMachineRates(b, reference);
+    machineRates[k] = {
+      key: k,
+      class_short: b.class_short,
+      recipe_short: b.recipe_short,
+      products: r.products,
+      ingredients: r.ingredients,
+      powerMW: r.powerMW,
+      clock: b.clock ?? 1,
+      boost: b.production_boost ?? 1,
+    };
+  }
+  return { lines: lines.sort(byBigFirst), unwired: unwired.sort(byBigFirst), idle, links, storage, machineRates };
 
   function cut(s: LineSuggestion, inside: string[], outside: number, flags: LineSuggestion['flags'], fingerprint: string): FactoryLine {
     const r = lineRates({ member_keys: inside }, d.view, reference);

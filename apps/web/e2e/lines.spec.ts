@@ -125,10 +125,23 @@ test('confirm a suggestion, rename, split, merge and archive a line; it all surv
   await expect(section.getByTestId('confirmed-line').filter({ hasText: 'Iron plates (A)' })).toHaveAttribute('data-count', String(n - 1));
   await expect(section.getByTestId('confirmed-line').filter({ hasText: 'Iron plates (B)' })).toHaveAttribute('data-count', '1');
 
+  // Each part says where its machines went (no "removed"), and opens to its machine list.
+  const b = section.getByTestId('confirmed-line').filter({ hasText: 'Iron plates (B)' });
+  await expect(b.getByTestId('confirmed-line-notes')).toContainText('picked by hand');
+  await expect(section.getByTestId('confirmed-line').filter({ hasText: 'Iron plates (A)' }).getByTestId('confirmed-line-notes')).toContainText('1 on Iron plates (B)');
+  await expect(section).not.toContainText('removed');
+  await b.getByTestId('line-toggle').click();
+  await expect(b.getByTestId('line-detail')).toBeVisible();
+  await expect(b.getByTestId('line-detail-machine')).toHaveCount(1);
+  await b.getByTestId('line-toggle').click();
+  await expect(b.getByTestId('line-detail')).toHaveCount(0);
+
   // Merge them back (same recipe).
   const a = section.getByTestId('confirmed-line').filter({ hasText: 'Iron plates (A)' });
   await a.getByTestId('line-merge').click();
+  await expect(a.getByTestId('line-merge-apply')).toHaveText('Pick lines to merge');
   await a.getByTestId('line-merge-option').first().check();
+  await expect(a.getByTestId('line-merge-apply')).toHaveText('Merge 2 lines');
   await a.getByTestId('line-merge-apply').click();
   await expect(section).toHaveAttribute('data-confirmed', '1');
   await expect(section.getByTestId('confirmed-line').first()).toHaveAttribute('data-count', String(n));
