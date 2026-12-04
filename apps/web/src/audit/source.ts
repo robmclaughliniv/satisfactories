@@ -13,6 +13,8 @@ export type AuditData = {
   /** The snapshot the data is for. */
   snapshotId: string | null;
   source: 'live' | 'mock';
+  /** Live runs: the tab's decisions version the run read before its slice (`decisionsVersion`). */
+  decisionsVersion?: string;
 };
 
 const byWorld = new Map<string, AuditData>();

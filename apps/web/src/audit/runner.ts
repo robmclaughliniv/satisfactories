@@ -136,7 +136,9 @@ async function runOnce(worldId: string, save: string): Promise<boolean> {
       setAuditData(worldId, null);
       return false;
     }
-    const key = `${snap.id}|${await lastSeq(worldId)}|${decisionsVersion(worldId)}`;
+    const seq = await lastSeq(worldId);
+    const ver = decisionsVersion(worldId);
+    const key = `${snap.id}|${seq}|${ver}`;
     const hit = cache.get(worldId);
     if (hit?.key === key) {
       setAuditData(worldId, hit.data);
@@ -165,7 +167,7 @@ async function runOnce(worldId: string, save: string): Promise<boolean> {
       // Same check for the summaries: the store must still be on this run's snapshot.
       if ((await store.getCurrentSnapshot())?.id !== snap.id) return true;
     }
-    const data: AuditData = { result, summaries, snapshotId: snap.id, source: 'live' };
+    const data: AuditData = { result, summaries, snapshotId: snap.id, source: 'live', decisionsVersion: ver };
     cache.set(worldId, { key, data });
     const t: AuditTimings = { reconcileMs, deriveMs: result.deriveMs, diffMs: diff ? diff.ms : null, summariesMs, items: result.auditItems.length };
     timings.set(worldId, t);
