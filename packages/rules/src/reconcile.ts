@@ -140,18 +140,26 @@ export function reconcile(input: ReconcileInput): ReconcileResult {
     const m = o.kind === 'assign' ? assigns : excludes;
     (m.get(o.line_id) ?? m.set(o.line_id, new Set()).get(o.line_id)!).add(o.machine_key);
   }
+  // a machine pinned to a line by hand belongs to that line only, not to every line whose
+  // suggestion still holds it (a split pins each part; a merge pins the whole keeper)
+  const pinnedTo = new Map<string, Set<string>>();
+  for (const [lineId, keys] of assigns) for (const k of keys) (pinnedTo.get(k) ?? pinnedTo.set(k, new Set()).get(k)!).add(lineId);
   const lineMatches: Record<string, string | null> = {};
   const currentLineMembers: Record<string, string[]> = {};
   for (const line of lines) {
     const cut = matchOfLine.get(line.id);
     lineMatches[line.id] = cut?.fingerprint ?? null;
-    const keys = new Set(cut?.keys ?? []);
+    const keys = new Set((cut?.keys ?? []).filter((k) => !pinnedTo.has(k) || pinnedTo.get(k)!.has(line.id)));
     for (const k of assigns.get(line.id) ?? []) if (view.byKey.has(k)) keys.add(k);
     for (const k of excludes.get(line.id) ?? []) keys.delete(k);
     currentLineMembers[line.id] = [...keys].sort(cmp);
   }
 
   // ---- line audits (confirmed lines only; archived lines still take their suggestion) ----------
+  // Machines pinned by hand don't count toward a split or a merge: the user already decided
+  // where they go (their own Split or Merge pins them), so only the loose rest can drift.
+  const unpinned = (keys: Iterable<string>) => [...keys].filter((k) => !pinnedTo.has(k));
+  const looseOverlap = (p: Pair) => unpinned(new Set(p.line.member_keys)).filter((k) => p.cut.keySet.has(k)).length;
   const covered = new Set<Cut>();
   const confirmedLines = lines.filter((l) => l.status === 'confirmed');
   for (const line of confirmedLines) {
@@ -165,9 +173,12 @@ export function reconcile(input: ReconcileInput): ReconcileResult {
       });
       continue;
     }
+    const looseSurvivors = unpinned(survivors).length;
     const parts = (overlapsOfLine.get(line.id) ?? [])
-      .filter((p) => p.overlap >= SPLIT_SHARE * survivors.length)
-      .sort((a, b) => b.overlap - a.overlap || cmp(a.cut.fingerprint, b.cut.fingerprint));
+      .map((p) => ({ p, n: looseOverlap(p) }))
+      .filter(({ n }) => n > 0 && n >= SPLIT_SHARE * looseSurvivors)
+      .sort((a, b) => b.n - a.n || cmp(a.p.cut.fingerprint, b.p.cut.fingerprint))
+      .map(({ p }) => p);
     if (parts.length >= 2) {
       for (const p of parts) covered.add(p.cut);
       const sets = parts.map((p) => [...p.cut.keys].sort(cmp).join(','));
@@ -186,19 +197,32 @@ export function reconcile(input: ReconcileInput): ReconcileResult {
     }
   }
   const confirmedIds = new Set(confirmedLines.map((l) => l.id));
+  const lineByIdAll = new Map(lines.map((l) => [l.id, l]));
   for (const [f, cuts] of [...cutsByFactory].sort((a, b) => cmp(a[0], b[0]))) {
     for (const cut of cuts) {
+      // a line takes part when a real share of the cut, or of the line itself, is in it, so a
+      // big cut that swallowed several small lines is caught too
       const merged = (overlapsOfCut.get(cut) ?? [])
-        .filter((p) => confirmedIds.has(p.line.id) && p.overlap >= SPLIT_SHARE * cut.keys.length)
+        .filter((p) => {
+          if (!confirmedIds.has(p.line.id)) return false;
+          const n = looseOverlap(p);
+          const lineLoose = unpinned(survivorsOf.get(p.line.id)!).length;
+          return n > 0 && (n >= SPLIT_SHARE * cut.keys.length || n >= SPLIT_SHARE * lineLoose);
+        })
         .sort((a, b) => cmp(a.line.id, b.line.id));
       if (merged.length >= 2) {
         covered.add(cut);
         const keys = [...cut.keys].sort(cmp);
+        const names = merged.map((p) => p.line.name);
+        const message =
+          merged.length === 2 && names[0] !== names[1]
+            ? `${names[0]} and ${names[1]} now run as one line (${keys.length} ${recipeName(cut.recipe_short)} machines)`
+            : `${merged.length} ${recipeName(cut.recipe_short)} lines now run as one line (${keys.length} machines)`;
         push(
           'lines_merged',
           f,
           [cut.recipe_short, ...keys, ...merged.map((p) => `line:${p.line.id}`)],
-          `${merged.map((p) => p.line.name).join(' and ')} now share one manifold (${keys.length} ${recipeName(cut.recipe_short)} machines)`,
+          message,
           {
             kind: 'lines_merged',
             suggestion_fingerprint: cut.fingerprint,
@@ -213,6 +237,8 @@ export function reconcile(input: ReconcileInput): ReconcileResult {
   for (const [f, cuts] of [...cutsByFactory].sort((a, b) => cmp(a[0], b[0]))) {
     for (const cut of cuts) {
       if (matchedCuts.has(cut) || covered.has(cut)) continue;
+      // every machine already sits on a line here (pinned by hand), so nothing is new
+      if (cut.keys.every((k) => (pinnedTo.get(k)?.size ?? 0) > 0 && [...pinnedTo.get(k)!].some((id) => lineByIdAll.get(id)?.factory_id === f))) continue;
       const keys = [...cut.keys].sort(cmp);
       push(
         'line_unmatched',

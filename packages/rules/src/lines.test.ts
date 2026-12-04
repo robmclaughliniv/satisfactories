@@ -65,7 +65,7 @@ describe('suggestLines', () => {
     expect(d.lines[0].input_manifolds).toEqual(d.lines[1].input_manifolds);
   });
 
-  it('the same recipe in two groups on one bus is flagged same_recipe_split_candidate', () => {
+  it('the same recipe on a feed only it uses is one line, even with separate output belts', () => {
     const s = new SnapBuilder();
     const bus = s.belt();
     const sp = s.splitter();
@@ -75,13 +75,61 @@ describe('suggestLines', () => {
     s.beltBetween(sp, 'Output1', a, 'Input0');
     s.beltBetween(sp, 'Output2', b, 'Input0');
     s.beltBetween(a, 'Output0', s.storage(), 'Input0');
-    s.belt(); // stray
     const outB = s.belt();
     s.link(b, 'Output0', outB, 'ConveyorAny0');
     const d = derive(s.tables(), dataset);
-    expect(d.lines).toHaveLength(2);
-    for (const l of d.lines) expect(l.flags).toContain('same_recipe_split_candidate');
-    expect(d.lines.some((l) => l.flags.includes('bus_multi_recipe'))).toBe(false);
+    expect(d.lines).toHaveLength(1);
+    expect(d.lines[0].member_keys).toEqual([a, b].sort());
+    expect(d.lines[0].output_manifolds).toHaveLength(2);
+    expect(d.lines[0].flags).not.toContain('same_recipe_split_candidate');
+  });
+
+  it('pairs feeding their own belts off one shared pipe are one line (the aluminum scrap case)', () => {
+    const s = new SnapBuilder();
+    const feed = s.belt();
+    const sps = [s.splitter(), s.splitter(), s.splitter()];
+    s.link(feed, 'ConveyorAny1', sps[0], 'Input1');
+    s.beltBetween(sps[0], 'Output1', sps[1], 'Input1');
+    s.beltBetween(sps[1], 'Output1', sps[2], 'Input1');
+    const machines: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const m = s.merger();
+      const screws = s.constructor_('Recipe_Screw_C');
+      s.beltBetween(m, 'Output1', screws, 'Input0');
+      for (const port of ['Output2', 'Output3']) {
+        const c = s.constructor_('Recipe_IronRod_C');
+        machines.push(c);
+        s.beltBetween(sps[i], port, c, 'Input0');
+        s.beltBetween(c, 'Output0', m, port === 'Output2' ? 'Input1' : 'Input2');
+      }
+    }
+    const d = derive(s.tables(), dataset);
+    const rods = d.lines.filter((l) => l.recipe_short === 'Recipe_IronRod_C');
+    expect(rods).toHaveLength(1);
+    expect(rods[0].member_keys).toEqual([...machines].sort());
+    expect(rods[0].output_manifolds).toHaveLength(3);
+  });
+
+  it('the same recipe in two groups on a mixed bus stays split and is flagged', () => {
+    const s = new SnapBuilder();
+    const bus = s.belt();
+    const sp = s.splitter();
+    const sp2 = s.splitter();
+    s.link(bus, 'ConveyorAny1', sp, 'Input1');
+    s.beltBetween(sp, 'Output3', sp2, 'Input1');
+    const a = s.constructor_();
+    const b = s.constructor_();
+    const rod = s.constructor_('Recipe_IronRod_C');
+    s.beltBetween(sp, 'Output1', a, 'Input0');
+    s.beltBetween(sp, 'Output2', b, 'Input0');
+    s.beltBetween(sp2, 'Output1', rod, 'Input0');
+    s.beltBetween(a, 'Output0', s.storage(), 'Input0');
+    const outB = s.belt();
+    s.link(b, 'Output0', outB, 'ConveyorAny0');
+    const d = derive(s.tables(), dataset);
+    const plates = d.lines.filter((l) => l.recipe_short === 'Recipe_IronPlate_C');
+    expect(plates).toHaveLength(2);
+    for (const l of plates) expect(l.flags).toEqual(expect.arrayContaining(['same_recipe_split_candidate', 'bus_multi_recipe']));
   });
 
   it('a storage container between two lines flags both and gives no link', () => {

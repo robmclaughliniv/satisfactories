@@ -161,6 +161,61 @@ describe('reconcile: lines against a re-import', () => {
     expect(r.currentLineMembers.L2).toEqual([]);
   });
 
+  it('many small lines now in one big group: one lines_merged naming the count', () => {
+    const after = new SnapBuilder();
+    group(after, ['a1', 'a2', 'b1', 'b2', 'c1', 'c2', 'd1', 'd2', 'e1', 'e2']);
+    const r = run(
+      after,
+      slice({
+        lines: ['a', 'b', 'c', 'd', 'e'].map((n) => line(n.toUpperCase(), keys(`${n}1`, `${n}2`), { name: 'Iron Plate' })),
+      }),
+    );
+    expect(types(r)).toEqual(['lines_merged']);
+    expect(r.auditItems[0].message).toBe('5 Iron Plate lines now run as one line (10 machines)');
+  });
+
+  it('a split done by hand (each part pinned) raises nothing and each part keeps its own machines', () => {
+    const after = new SnapBuilder();
+    group(after, ['a1', 'a2', 'a3', 'a4', 'a5', 'a6']);
+    const A = keys('a1', 'a2', 'a3');
+    const B = keys('a4', 'a5', 'a6');
+    const pins = (id: string, mine: string[], theirs: string[]) => [
+      ...mine.map((k) => ({ machine_key: k, line_id: id, kind: 'assign' as const })),
+      ...theirs.map((k) => ({ machine_key: k, line_id: id, kind: 'exclude' as const })),
+    ];
+    const r = run(after, slice({ lines: [line('LA', A), line('LB', B)], line_overrides: [...pins('LA', A, B), ...pins('LB', B, A)] }));
+    expect(types(r)).toEqual([]);
+    expect(r.currentLineMembers.LA).toEqual(A);
+    expect(r.currentLineMembers.LB).toEqual(B);
+  });
+
+  it('a merge done by hand (keeper pinned) raises no split and no new line', () => {
+    const after = new SnapBuilder();
+    group(after, ['a1', 'a2', 'a3']);
+    group(after, ['b1', 'b2', 'b3']);
+    const all = keys('a1', 'a2', 'a3', 'b1', 'b2', 'b3');
+    const r = run(
+      after,
+      slice({ lines: [line('L1', all)], line_overrides: all.map((k) => ({ machine_key: k, line_id: 'L1', kind: 'assign' as const })) }),
+    );
+    expect(types(r)).toEqual([]);
+    expect(r.currentLineMembers.L1).toEqual(all);
+  });
+
+  it('a machine pinned to another line leaves this line, even though its suggestion holds it', () => {
+    const after = new SnapBuilder();
+    group(after, ['a1', 'a2', 'a3', 'a4']);
+    const r = run(
+      after,
+      slice({
+        lines: [line('L1', keys('a1', 'a2', 'a3', 'a4')), line('L2', [key('a4')])],
+        line_overrides: [{ machine_key: key('a4'), line_id: 'L2', kind: 'assign' }],
+      }),
+    );
+    expect(r.currentLineMembers.L1).toEqual(keys('a1', 'a2', 'a3'));
+    expect(r.currentLineMembers.L2).toEqual([key('a4')]);
+  });
+
   it('delete all: line_empty', () => {
     const after = new SnapBuilder();
     group(after, ['z1'], { x: 500_000 }); // something else, outside the factory

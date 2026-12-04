@@ -6,7 +6,7 @@
 // Matching: track 2 passes the worker's `reconcile` result (`reconciled`). Until then, and as a
 // fallback, `matchLines` applies the same approved rules to the factory's suggestions here.
 import type { LineOverrideRow, LineRow, LinkRow, StorageRoleRow } from '@satisfactories/model';
-import type { FactoryLine, FactoryLineLink, FactoryLines, FactoryStorage } from '@satisfactories/snapshot-store';
+import type { FactoryLine, FactoryLineLink, FactoryLines, FactoryMachineRate, FactoryStorage } from '@satisfactories/snapshot-store';
 
 /** Same values as `@satisfactories/rules` (MATCH_JACCARD, MATCH_SURVIVOR_SHARE). */
 const MATCH_JACCARD = 0.5;
@@ -20,9 +20,15 @@ export type LineView = {
   current: string[];
   /** Centroid of the matched suggestion here, game cm (null without one). */
   center: { x: number; y: number } | null;
-  /** Keys added / removed by hand on this line. */
+  /** Keys added / removed by hand on this line (the raw override rows). */
   assigned: string[];
   excluded: string[];
+  /**
+   * How `current` differs from the matched suggestion, for the card's subtitle: machines added
+   * that the suggestion doesn't hold, machines the suggestion holds that now sit on another
+   * confirmed line (a split or a merge), and the rest taken off by hand.
+   */
+  byHand: { added: number; removed: number; elsewhere: { line_id: string; name: string; count: number }[] };
 };
 
 export type LinkView = {
@@ -120,6 +126,8 @@ export function factoryLineState(input: {
   const byFp = new Map(wired.map((s) => [s.fingerprint, s]));
   const members = new Set(input.factoryMembers);
   const matches = input.reconciled?.lineMatches ?? matchLines(mine, wired, members);
+  const pinnedTo = new Map<string, Set<string>>();
+  for (const o of input.overrides) if (o.kind === 'assign') (pinnedTo.get(o.machine_key) ?? pinnedTo.set(o.machine_key, new Set()).get(o.machine_key)!).add(o.line_id);
   const views: LineView[] = mine.map((line) => {
     const assigned = input.overrides.filter((o) => o.line_id === line.id && o.kind === 'assign').map((o) => o.machine_key);
     const excluded = input.overrides.filter((o) => o.line_id === line.id && o.kind === 'exclude').map((o) => o.machine_key);
@@ -127,13 +135,31 @@ export function factoryLineState(input: {
     const s = fp ? byFp.get(fp) : undefined;
     let current = input.reconciled?.currentLineMembers[line.id];
     if (!current) {
-      const set = new Set(s?.member_keys ?? []);
+      // a machine pinned to another line by hand isn't this line's (same rule as reconcile)
+      const set = new Set((s?.member_keys ?? []).filter((k) => !pinnedTo.has(k) || pinnedTo.get(k)!.has(line.id)));
       for (const k of assigned) set.add(k);
       for (const k of excluded) set.delete(k);
       current = [...set].sort();
     }
-    return { line, matched: fp, current, center: s?.center ?? null, assigned: assigned.sort(), excluded: excluded.sort() };
+    return { line, matched: fp, current, center: s?.center ?? null, assigned: assigned.sort(), excluded: excluded.sort(), byHand: { added: 0, removed: 0, elsewhere: [] } };
   });
+  const ownerOf = new Map<string, LineView>();
+  for (const v of views) if (v.line.status === 'confirmed') for (const k of v.current) if (!ownerOf.has(k)) ownerOf.set(k, v);
+  for (const v of views) {
+    const held = new Set(v.matched ? (byFp.get(v.matched)?.member_keys ?? []) : []);
+    const cur = new Set(v.current);
+    const elsewhere = new Map<string, { line_id: string; name: string; count: number }>();
+    let removed = 0;
+    for (const k of held) {
+      if (cur.has(k)) continue;
+      const o = ownerOf.get(k);
+      if (o && o !== v) {
+        const e = elsewhere.get(o.line.id) ?? elsewhere.set(o.line.id, { line_id: o.line.id, name: o.line.name, count: 0 }).get(o.line.id)!;
+        e.count++;
+      } else removed++;
+    }
+    v.byHand = { added: v.current.filter((k) => !held.has(k)).length, removed, elsewhere: [...elsewhere.values()] };
+  }
   const heldBy: Record<string, LineView> = {};
   for (const v of views) if (v.matched) heldBy[v.matched] = v;
   const confirmed = views.filter((v) => v.line.status === 'confirmed');
@@ -223,4 +249,55 @@ export function splitPins(idA: string, keysA: readonly string[], idB: string, ke
     ...other.map((machine_key) => ({ line_id, machine_key, kind: 'exclude' as const })),
   ];
   return [...pin(idA, keysA, keysB), ...pin(idB, keysB, keysA)];
+}
+
+export type LineTotals = {
+  products: [item: string, perMin: number][];
+  ingredients: [item: string, perMin: number][];
+  powerMW: number;
+  /** Members with no rate here (no recipe, power unknown, or not in this factory's save data). */
+  unknown: number;
+  /** Machines by clock, e.g. 12 at 100%: [clock, count], highest count first. */
+  clocks: [clock: number, count: number][];
+};
+
+/** A line's rates from its own members, not its suggestion's (a split or merge changes them). */
+export function lineTotals(keys: readonly string[], rates: Readonly<Record<string, FactoryMachineRate>> | undefined): LineTotals {
+  const products = new Map<string, number>();
+  const ingredients = new Map<string, number>();
+  const clocks = new Map<number, number>();
+  let powerMW = 0;
+  let unknown = 0;
+  for (const k of keys) {
+    const r = rates?.[k];
+    if (!r) {
+      unknown++;
+      continue;
+    }
+    for (const [i, v] of Object.entries(r.products)) products.set(i, (products.get(i) ?? 0) + v);
+    for (const [i, v] of Object.entries(r.ingredients)) ingredients.set(i, (ingredients.get(i) ?? 0) + v);
+    if (r.powerMW === null) unknown++;
+    else powerMW += r.powerMW;
+    const c = Math.round(r.clock * 10000) / 10000;
+    clocks.set(c, (clocks.get(c) ?? 0) + 1);
+  }
+  const sorted = (m: Map<string, number>) => [...m].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+  return {
+    products: sorted(products),
+    ingredients: sorted(ingredients),
+    powerMW,
+    unknown,
+    clocks: [...clocks].sort((a, b) => b[1] - a[1] || b[0] - a[0]),
+  };
+}
+
+/** The card's subtitle bits after the recipe name, e.g. ["+10 added by hand"]. */
+export function lineNotes(v: LineView): { text: string; tone: 'hand' | 'warn' }[] {
+  if (v.current.length === 0) return [{ text: v.matched ? 'no machines here now' : 'not found in this save', tone: 'warn' }];
+  if (!v.matched) return [{ text: 'picked by hand', tone: 'hand' }];
+  const out: { text: string; tone: 'hand' | 'warn' }[] = [];
+  if (v.byHand.added > 0) out.push({ text: `+${v.byHand.added} added by hand`, tone: 'hand' });
+  for (const e of v.byHand.elsewhere) out.push({ text: `${e.count} on ${e.name}`, tone: 'hand' });
+  if (v.byHand.removed > 0) out.push({ text: `${v.byHand.removed} removed by hand`, tone: 'hand' });
+  return out;
 }

@@ -740,7 +740,7 @@ export function createEngine(deps: EngineDeps) {
     async factoryLines(snapshotId: string, memberKeys: string[]): Promise<FactoryLines> {
       const t0 = now();
       const db = dbFor(snapshotId);
-      if (!db) return { lines: [], unwired: [], idle: 0, links: [], storage: [], deriveMs: null, ms: now() - t0 };
+      if (!db) return { lines: [], unwired: [], idle: 0, links: [], storage: [], machineRates: {}, deriveMs: null, ms: now() - t0 };
       const ref = await loadReference();
       const { derived, deriveMs } = await derivedFor(snapshotId, db);
       return { ...factoryLinesFrom(derived, memberKeys, ref), deriveMs, ms: now() - t0 };

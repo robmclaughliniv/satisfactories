@@ -58,6 +58,23 @@ function requireLink(d: WorldDecisions, linkId: string): LinkRow {
   return link;
 }
 
+function linkTouchesLine(link: LinkRow, lineIds: Set<string>): boolean {
+  const hits = (ep: LinkRow['from']) => ep.kind === 'line' && lineIds.has(ep.id);
+  return hits(link.from) || hits(link.to);
+}
+
+/** Links not already present (same ends, item and medium) among `existing` or each other. */
+function dedupeLinks(links: LinkRow[], existing: LinkRow[]): LinkRow[] {
+  const sig = (l: LinkRow) => JSON.stringify([l.from, l.to, l.item_short, l.medium, l.via_vehicle_key ?? null]);
+  const seen = new Set(existing.map(sig));
+  return links.filter((l) => {
+    const k = sig(l);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
 function validatePolygon(points: PointCm[]): void {
   if (points.length < 3) throw new CommandError('invalid_payload', 'polygon requires at least 3 points');
   if (polygonSelfIntersects(points)) throw new CommandError('invalid_payload', 'polygon must not self-intersect');
@@ -336,6 +353,19 @@ function applyPayload(d: WorldDecisions, cmd: CommandEnvelope): void {
         { ...base, id: p.id_a, name: `${source.name} (A)`, member_keys: [...p.keys_a] },
         { ...base, id: p.id_b, name: `${source.name} (B)`, member_keys: [...p.keys_b] },
       );
+      // the source's hand edits go with it (the split pins its parts afterwards); its links
+      // carry over to both parts, so neither part shows as a lost link
+      d.line_overrides = d.line_overrides.filter((o) => o.line_id !== p.line_id);
+      const moved: LinkRow[] = [];
+      d.links = d.links.filter((link) => {
+        if (!linkTouchesLine(link, new Set([p.line_id]))) return true;
+        for (const partId of [p.id_a, p.id_b]) {
+          const swap = (ep: LinkRow['from']) => (ep.kind === 'line' && ep.id === p.line_id ? { ...ep, id: partId } : ep);
+          moved.push({ ...link, id: `${partId}:${link.id}`, from: swap(link.from), to: swap(link.to) });
+        }
+        return false;
+      });
+      d.links.push(...dedupeLinks(moved, d.links));
       break;
     }
     case 'mergeLines': {
@@ -347,6 +377,18 @@ function applyPayload(d: WorldDecisions, cmd: CommandEnvelope): void {
       keeper.member_keys = [...memberKeys];
       const drop = new Set(p.line_ids.slice(1));
       d.lines = d.lines.filter((l) => !drop.has(l.id));
+      // the dropped lines' hand edits go with them; their links move to the keeper (a link
+      // between two of the merged lines would point at itself, so it goes)
+      d.line_overrides = d.line_overrides.filter((o) => !drop.has(o.line_id));
+      const moved: LinkRow[] = [];
+      d.links = d.links.filter((link) => {
+        if (!linkTouchesLine(link, drop)) return true;
+        const swap = (ep: LinkRow['from']) => (ep.kind === 'line' && drop.has(ep.id) ? { ...ep, id: keeper.id } : ep);
+        const next = { ...link, from: swap(link.from), to: swap(link.to) };
+        if (!(next.from.kind === 'line' && next.to.kind === 'line' && next.from.id === next.to.id)) moved.push(next);
+        return false;
+      });
+      d.links.push(...dedupeLinks(moved, d.links));
       break;
     }
     case 'assignMachineToLine':

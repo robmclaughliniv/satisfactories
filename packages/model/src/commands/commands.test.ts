@@ -404,6 +404,17 @@ describe('per-command apply', () => {
       d = apply(d, env('splitLine', { line_id: 'line1', id_a: 'la', id_b: 'lb', keys_a: ['a'], keys_b: ['b'] }));
       expect(d.lines).toHaveLength(2);
     });
+    it('drops the source line overrides and carries its links to both parts', () => {
+      let d = withLink(withLine(withFactory(withWorld())));
+      d = apply(d, env('assignMachineToLine', { id: 'o1', machine_key: 'm9', line_id: 'line1' }));
+      d = apply(d, env('splitLine', { line_id: 'line1', id_a: 'la', id_b: 'lb', keys_a: ['m1'], keys_b: ['m9'] }));
+      expect(d.line_overrides).toEqual([]);
+      expect(d.links.map((l) => [l.id, l.from])).toEqual([
+        ['la:link1', { kind: 'line', id: 'la' }],
+        ['lb:link1', { kind: 'line', id: 'lb' }],
+      ]);
+      expect(d.links.every((l) => l.to.kind === 'factory')).toBe(true);
+    });
     it('rejects empty key set', () => {
       const d = withLine(withFactory(withWorld()));
       expect(() =>
@@ -431,6 +442,27 @@ describe('per-command apply', () => {
       d = apply(d, env('mergeLines', { line_ids: ['l1', 'l2'] }));
       expect(d.lines).toHaveLength(1);
       expect(d.lines[0].member_keys).toEqual(expect.arrayContaining(['m1', 'm2']));
+    });
+    it('drops the dropped lines overrides and moves their links to the keeper, without duplicates or self-links', () => {
+      let d = withLine(withLine(withFactory(withWorld()), 'l1'), 'l2');
+      d = withLink(withLink(d, 'k1', 'l1'), 'k2', 'l2'); // both l1 → f1 and l2 → f1
+      d = apply(
+        d,
+        env('confirmLink', {
+          id: 'k3',
+          suggestion_fingerprint: 'x',
+          from: { kind: 'line', id: 'l1' },
+          to: { kind: 'line', id: 'l2' },
+          item_short: 'IronPlate',
+          medium: 'belt',
+          via_vehicle_key: null,
+          rate_override: null,
+        }),
+      );
+      d = apply(d, env('removeMachineFromLine', { id: 'o2', machine_key: 'm5', line_id: 'l2' }));
+      d = apply(d, env('mergeLines', { line_ids: ['l1', 'l2'] }));
+      expect(d.line_overrides).toEqual([]);
+      expect(d.links.map((l) => l.id)).toEqual(['k1']);
     });
     it('rejects fewer than two line ids', () => {
       expect(() => apply(withLine(withFactory(withWorld())), env('mergeLines', { line_ids: ['line1'] }))).toThrow(

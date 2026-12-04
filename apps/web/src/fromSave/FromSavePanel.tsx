@@ -469,6 +469,7 @@ export default function FromSavePanel(props: FromSavePanelProps) {
           <LinesSection
             state={lineState}
             suggestions={props.lines?.lines ?? []}
+            rates={props.lines?.machineRates}
             machines={m.machines}
             highlighted={props.selectedLine ?? null}
             onHighlight={props.onSelectLine}
