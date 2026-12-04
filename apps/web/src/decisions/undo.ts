@@ -64,10 +64,14 @@ export function isTextEditingTarget(target: EventTarget | null): boolean {
 /**
  * True when a dialog is on screen. Covers dialogs that aren't in the store's modal fields (the
  * confirm-line dialog, the import dialog, the audit overview), so a shortcut never undoes the
- * world behind one.
+ * world behind one. Dialogs kept mounted but hidden (the map filter panels) don't count.
  */
-export function isDialogOpen(root: Pick<ParentNode, 'querySelector'> | null = typeof document === 'undefined' ? null : document): boolean {
-  return !!root?.querySelector('[role="dialog"], [aria-modal="true"]');
+export function isDialogOpen(root: Pick<ParentNode, 'querySelectorAll'> | null = typeof document === 'undefined' ? null : document): boolean {
+  if (!root) return false;
+  for (const el of Array.from(root.querySelectorAll('[role="dialog"], [aria-modal="true"]'))) {
+    if (!el.closest('[hidden]')) return true;
+  }
+  return false;
 }
 
 export type UndoShortcut = 'undo' | 'redo' | null;

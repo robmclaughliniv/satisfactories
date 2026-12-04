@@ -49,12 +49,22 @@ describe('isTextEditingTarget', () => {
 });
 
 describe('isDialogOpen', () => {
-  it('sees any dialog on the page, not only the store-tracked modals', () => {
+  const dialog = (hidden: boolean) => ({ closest: (sel: string) => (sel === '[hidden]' && hidden ? {} : null) }) as unknown as Element;
+  const root = (...els: Element[]) => {
     const seen: string[] = [];
-    const root = (found: boolean) => ({ querySelector: (sel: string) => (seen.push(sel), found ? ({} as Element) : null) });
-    expect(isDialogOpen(root(true))).toBe(true);
-    expect(isDialogOpen(root(false))).toBe(false);
-    expect(seen[0]).toContain('[role="dialog"]');
+    return { seen, querySelectorAll: (sel: string) => (seen.push(sel), els) as unknown as NodeListOf<Element> };
+  };
+
+  it('sees any visible dialog on the page, not only the store-tracked modals', () => {
+    const r = root(dialog(false));
+    expect(isDialogOpen(r)).toBe(true);
+    expect(r.seen[0]).toContain('[role="dialog"]');
+    expect(isDialogOpen(root(dialog(true), dialog(false)))).toBe(true);
+  });
+
+  it('ignores dialogs that are mounted but hidden (the map filter panels)', () => {
+    expect(isDialogOpen(root(dialog(true)))).toBe(false);
+    expect(isDialogOpen(root())).toBe(false);
     expect(isDialogOpen(null)).toBe(false);
   });
 });
