@@ -240,6 +240,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     readExportInfo().then(setExportInfo, () => undefined);
   }, []);
 
+  // 5.1a: a read-only console helper for the shadow plan conversion (no UI, no writes).
+  // Loaded lazily so it stays out of the first paint.
+  useEffect(() => {
+    import('./planShadow').then(
+      (m) => m.installPlanShadowHelper(() => stRef.current),
+      () => undefined,
+    );
+  }, []);
+
   // Boot: one-time migration, then load from Dexie (or read-only from v10 localStorage).
   useEffect(() => {
     let alive = true;

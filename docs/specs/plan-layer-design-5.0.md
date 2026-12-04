@@ -118,6 +118,8 @@ All keyed `[world_id+id]` like the v1 tables. All go into drafts, checkpoints an
 | `rate` | items/min | Authoritative |
 | `medium` | `belt` \| `pipe` \| `unset` | From v10 `t` |
 | `extractor` | `{building_short, purity, count, clock}` \| null | Optional detail; when set, the UI can show the formula rate next to `rate`. Null for all migrated rows (D5) |
+| `status` | `active` \| `needs_review` | Added in 5.1a: a v10 input whose item name doesn't resolve is kept for review, like lines |
+| `review_note` | string | Added in 5.1a: why it needs review, with the original v10 name |
 | `notes` | string | |
 
 ### 3.3 `planned_link`
@@ -314,11 +316,15 @@ Both sides use **configured (nameplate) rates**. The plan's feed efficiency is s
 | 5.3 | `planFlows`, Compare rules, Actual/Plan/Compare tabs, world list | Parallel with 5.2 (reads shadow tables) |
 | 5.4 | Delete v10 runtime paths, `gameData.ts` users, commit/reset, percent-pin code | Last |
 
+**5.1a as built (2026-12-04):** tables, `planFromV10`, the report and the parity check are in `packages/model/src/plan/`. Run it with `pnpm --filter @satisfactories/rules plan:report -- <export or backup>` or, in the app, `__satisfactoriesPlanReport()` in the console. Two parts moved:
+- **Dexie v2 stores wait for 5.1b.** Bumping the Dexie version, even with empty stores, stops an older build in another tab from opening the database. The cutover is the first change that needs them.
+- **Parity is nameplate only.** Produced and consumed per factory and item, split into reference switch (D6), needs review and conversion (a bug, blocking). Feed efficiency, claims and shipments wait for `planFlows` (5.3, after D5).
+
 ---
 
 ## 9. Open decisions for Rob
 
-Each has a recommendation and its cost. **D1–D4 were decided on 2026-12-04 as recommended.** D5–D14 stay open until Rob calls them.
+Each has a recommendation and its cost. **D1–D4 were decided on 2026-12-04 as recommended, and D7 on 2026-12-04 (yes).** D5, D6 and D8–D14 stay open until Rob calls them.
 
 | # | Question | Recommendation | Tradeoff |
 |---|---|---|---|
@@ -328,7 +334,7 @@ Each has a recommendation and its cost. **D1–D4 were decided on 2026-12-04 as 
 | **D4** ✅ | Machine model: whole machine count + one clock per line (+ hidden boost)? Or fractional counts like online calculators? | **Whole count + clock**, as in the game. Compare uses machine-equivalents, so "8 at 93.75%" matches "7 at 100% + 1 at 50%" | A line with one odd machine is either an average clock or two lines. Fractional counts are faster to plan but never match what you build |
 | **D5** | Port today's feed engine (claims, least-supplied input, delivery pauses) onto plan tables as-is? Or plan on nameplate only? | **Port as-is** | Keeps the shortage warnings you rely on, and all of their complexity. Nameplate-only is much simpler but loses "this line is starved" |
 | **D6** | Plan rates from the class-keyed reference (same as the save) instead of the old game-data JSON? | **Yes, at cutover**, with any differences listed in the report | A few planned numbers may shift slightly. Keeping the old JSON means plan and save disagree on the same recipe |
-| **D7** | A route or vehicle that duplicates an export allocation becomes that allocation's transport detail, not a second flow? | **Yes** (that's today's precedence rule, made explicit) | A route whose rate differed from the allocation loses its own rate; it's kept in the report |
+| **D7** ✅ | A route or vehicle that duplicates an export allocation becomes that allocation's transport detail, not a second flow? | **Yes** (that's today's precedence rule, made explicit) | A route whose rate differed from the allocation loses its own rate; it's kept in the report |
 | **D8** | Uncommitted changes: migrate the working copy, and keep the last commit as one draft per world? | **Yes** | One extra draft per world that had changes. The alternative is losing either the commit or the working copy |
 | **D9** | Metric history once Commit is gone: freeze the old plan history and start a per-import save balance history (4.2's open follow-up)? Or snapshot the plan on each saved draft? | **Freeze plan history, record per import** | No new plan-side history. Per-import history tracks what you actually built across play sessions, which is what you said you wanted to watch |
 | **D10** | Match planned lines to save lines automatically, or suggest and let you confirm? | **Suggest, you confirm** (only when exactly one plan line and one save line share a factory and recipe) | One tap per line. Recipe-level Compare works with no matching at all |
@@ -342,5 +348,5 @@ Each has a recommendation and its cost. **D1–D4 were decided on 2026-12-04 as 
 ## 10. 5.0 acceptance (this doc)
 - [x] D1–D4 decided (2026-12-04, as recommended)
 - [ ] Rob has made calls on D5–D14 (or deferred some on purpose)
-- [ ] Field names in §3 checked against the final Zod in the 5.1a handoff
+- [x] Field names in §3 checked against the final Zod in 5.1a (`packages/model/src/plan/tables.ts`). One addition: `planned_supply.status` and `review_note`
 - [ ] Handoffs for 5.1a, 5.1b, 5.2 (three areas), 5.3 and 5.4 written from this doc

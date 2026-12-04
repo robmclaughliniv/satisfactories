@@ -65,6 +65,24 @@ show; they never change saved snapshots.
 Use `pnpm preview` to check the production build. If an old bundle appears,
 check the production service worker before clearing site data.
 
+## Plan layer shadow conversion (5.1a)
+
+The app still edits the v10 `World`. `packages/model/src/plan/` converts it to the
+plan tables in memory (design doc §3 and §5) and never writes them. To check a
+world before cutover:
+
+- **From a file:** `pnpm --filter @satisfactories/rules plan:report -- <file>`, where
+  the file is a **Worlds → Export** file (`.satisfactories.json.gz`) or an older JSON
+  backup. `--sample` runs the bundled Northern Stretch; `--json` prints the tables too.
+  Pins aren't converted here. It exits 1 when the tables are invalid, an id is lost or
+  parity finds a conversion difference.
+- **In the app:** open the world, then run `__satisfactoriesPlanReport()` in the
+  console (`'all'` for every world). Pins convert with the live calibration.
+
+The report lists lines and links left for review, unknown names, fractional counts
+turned into whole machines plus a clock, routes and vehicles folded into exports (D7)
+and the nameplate parity check. Only a `conversion` parity cause is a bug.
+
 ## Troubleshoot browser storage
 
 Check the origin if a save appears missing. `localhost`, `127.0.0.1`, and

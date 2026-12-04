@@ -80,3 +80,4 @@ export {
   UNASSIGNED_CATEGORIES,
   type ReconcileInput,
 } from './reconcile';
+export { planConversionContext, classRecipeLookup, appRecipeLookup } from './planContext';
