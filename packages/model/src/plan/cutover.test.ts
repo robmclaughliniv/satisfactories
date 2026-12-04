@@ -129,6 +129,25 @@ describe('5.1b plan row checks', () => {
     expect(checkPlanRows(rows, 'w1')[0]).toMatch(/^planned_lines\.0\.clock/);
   });
 
+  it('catches a station or supply whose factory is gone', () => {
+    const rows = rowsOf(world);
+    rows.planned_stations[0] = { ...rows.planned_stations[0], factory_id: 'Z' };
+    rows.planned_supply[0] = { ...rows.planned_supply[0], factory_id: 'Y' };
+    expect(checkPlanRows(rows, 'w1')).toEqual([]);
+    expect(checkPlanRows(rows, 'w1', factoryIds)).toEqual([
+      `station ${rows.planned_stations[0].id} belongs to a missing factory Z`,
+      `supply ${rows.planned_supply[0].id} belongs to a missing factory Y`,
+    ]);
+  });
+
+  it('blocks a world with a station on a deleted factory', () => {
+    const d = decisionsFor(sampleWorld());
+    d.manual_world!.data.stations![0].homeFactoryId = 'gone';
+    const run = planCutoverDryRun(d, { conversion: ctx });
+    expect(run.world.status).toBe('blocked');
+    expect(run.world.problems).toContainEqual({ kind: 'invalid_tables', detail: expect.stringContaining('belongs to a missing factory gone') });
+  });
+
   it('checks factory endpoints only when it knows the factories', () => {
     const rows = rowsOf(world);
     const exp = rows.planned_links.find((l) => l.status === 'active' && l.to?.kind === 'factory')!;

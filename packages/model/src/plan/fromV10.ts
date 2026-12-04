@@ -12,7 +12,7 @@ import {
   type PlannedStationRow,
   type PlannedSupplyRow,
 } from './tables';
-import { foldTransport } from './transport';
+import { foldTransport, type AllocationLinks } from './transport';
 
 /**
  * Name lookups and the optional pin conversion. The model package doesn't depend on the
@@ -86,6 +86,7 @@ export function planFromV10(world: World, ctx: PlanConversionContext): PlanConve
   const supply: PlannedSupplyRow[] = [];
   const links: PlannedLinkRow[] = [];
   const linkIds = new Set<string>();
+  const allocationLinks: AllocationLinks = new Map();
   const stations: PlannedStationRow[] = [];
   const factories: PlanFactoryFields[] = [];
 
@@ -128,7 +129,11 @@ export function planFromV10(world: World, ctx: PlanConversionContext): PlanConve
       if (!section.rows.length) report.empty_sections.push({ factory_id: factory.id, name: label });
       section.rows.forEach((row, sort) => {
         lines.push(lineFromRow(factory, row, label, sort));
-        row.allocations.forEach((a) => links.push(uniqueLink(linkFromAllocation(factory, row, a), row.id)));
+        row.allocations.forEach((a) => {
+          const link = uniqueLink(linkFromAllocation(factory, row, a), row.id);
+          allocationLinks.set(a, link);
+          links.push(link);
+        });
         row.sources.forEach((s, n) => links.push(uniqueLink(linkFromSource(factory, row, s, n), row.id)));
         if (row.destinations?.length) validation.push(`line ${row.id} still has pre-v10 destinations (run upgradeProduction first)`);
       });
@@ -272,7 +277,7 @@ export function planFromV10(world: World, ctx: PlanConversionContext): PlanConve
   }
 
   // Rules 7 and 9 (routes and vehicles), with D7's fold. Kept in its own module.
-  const transport = foldTransport(world, links, report, itemOf);
+  const transport = foldTransport(world, allocationLinks, report, itemOf);
   links.push(...transport.links);
   for (const l of transport.links) {
     if (l.status === 'needs_review') report.links_needs_review.push({ id: l.id, item: l.item_short, rate: l.rate, note: l.review_note });

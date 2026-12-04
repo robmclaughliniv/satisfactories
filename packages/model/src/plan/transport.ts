@@ -24,7 +24,7 @@ export type TransportResult = {
 /** The export links (allocation links to a factory) a v10 `hasFactoryAllocation` call would find. */
 function matchingExports(
   world: World,
-  allocationLinks: Map<string, PlannedLinkRow>,
+  allocationLinks: AllocationLinks,
   from: string,
   to: string,
   item: string,
@@ -36,7 +36,7 @@ function matchingExports(
     for (const r of s.rows) {
       for (const a of r.allocations) {
         if (a.kind !== 'factory' || a.targetId !== to || a.item !== item) continue;
-        const link = allocationLinks.get(a.id);
+        const link = allocationLinks.get(a);
         if (link) out.push(link);
       }
     }
@@ -44,15 +44,20 @@ function matchingExports(
   return out;
 }
 
-/** `links` holds the allocation and claim links built so far; matching export links are updated in place. */
+/**
+ * The link built for each v10 allocation, keyed by the allocation object itself: v10 can reuse an
+ * allocation id on two rows, and the second link is renamed, so the id doesn't find the right one.
+ */
+export type AllocationLinks = Map<object, PlannedLinkRow>;
+
+/** `allocationLinks` holds the links built from v10 allocations; matching export links are updated in place. */
 export function foldTransport(
   world: World,
-  links: PlannedLinkRow[],
+  allocationLinks: AllocationLinks,
   report: PlanConversionReport,
   itemOf: (name: string) => { cls: string; known: boolean },
 ): TransportResult {
   const worldId = world.id;
-  const allocationLinks = new Map(links.filter((l) => l.origin === 'v10_allocation').map((l) => [l.id, l]));
   const out: PlannedLinkRow[] = [];
   const routes: PlannedRouteRow[] = [];
   const foldedIds = new Set<string>();

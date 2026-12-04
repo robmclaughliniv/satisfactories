@@ -84,6 +84,16 @@ describe('planFromV10', () => {
     expect(report.ids.missing).toEqual([]);
   });
 
+  it('D7 still folds a route into the right export when a line allocation took its id first', () => {
+    const world = sampleWorld();
+    const ingot = world.factories[0].sections[0].rows[0];
+    ingot.allocations.find((a) => a.id === 'a_to_plate')!.id = 'a_export_b';
+    const { tables, report } = planFromV10(world, ctx);
+    expect(tables.planned_links.find((l) => l.id === 'a_export_b')).toMatchObject({ to: { kind: 'line', id: 'r_plate' }, medium: 'unset' });
+    expect(tables.planned_links.find((l) => l.id === 'a_export_b__2')).toMatchObject({ to: { kind: 'factory', id: 'B' }, medium: 'belt' });
+    expect(report.folded_transport.find((f) => f.id === 'rt_fold')).toMatchObject({ export_link_ids: ['a_export_b__2'], export_rate: 30 });
+  });
+
   it('flags a claim on on-site supply that no longer exists', () => {
     const { tables } = planFromV10(sampleWorld(), ctx);
     expect(tables.planned_links.find((l) => l.id === 'src_r_plate_0')).toMatchObject({ status: 'needs_review', from: { kind: 'supply', id: 'li_gone' } });

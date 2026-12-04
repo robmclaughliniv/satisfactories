@@ -63,8 +63,8 @@ export function planRowsFromTables(tables: PlanTables): PlanRows {
 
 /**
  * Check rows before a write: valid against the Zod tables, every row in `worldId`, ids unique per
- * table, and every link endpoint pointing at a row that exists (factory endpoints are checked
- * against `factoryIds` when given). Returns the problems; empty means safe to write.
+ * table, and every link endpoint pointing at a row that exists. With `factoryIds`, factory
+ * endpoints and each station's and supply's factory are checked too. Returns the problems; empty means safe to write.
  */
 export function checkPlanRows(rows: PlanRows, worldId: string, factoryIds?: ReadonlySet<string>): string[] {
   const problems: string[] = [];
@@ -99,6 +99,14 @@ export function checkPlanRows(rows: PlanRows, worldId: string, factoryIds?: Read
     }
     if (link.via_route_id && !routeIds.has(link.via_route_id)) {
       problems.push(`link ${link.id} rides a missing route ${link.via_route_id}`);
+    }
+  }
+  if (factoryIds) {
+    for (const station of rows.planned_stations) {
+      if (!factoryIds.has(station.factory_id)) problems.push(`station ${station.id} belongs to a missing factory ${station.factory_id}`);
+    }
+    for (const sup of rows.planned_supply) {
+      if (!factoryIds.has(sup.factory_id)) problems.push(`supply ${sup.id} belongs to a missing factory ${sup.factory_id}`);
     }
   }
   for (const route of rows.planned_routes) {
