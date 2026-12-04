@@ -6,7 +6,9 @@ import type { LegacyNameMap, ReferenceDataset } from './schema';
 export * from './schema';
 export { shortClass, createLookup, joinClassNames, type Lookup, type JoinReport } from './lookup';
 export { fromSatisfactoryTools, descToBuild, type SatisfactoryToolsOptions } from './normalize/satisfactorytools';
-export { fromDocs, type DocsOptions } from './normalize/docs';
+export { fromDocs, readDocs, nativeClassName, type DocsOptions, type DocsReport } from './normalize/docs';
+export { decodeDocs, parsePacked, classRef, type Packed } from './normalize/docs-text';
+export { diffDatasets, sharedOnly, formatDiffMarkdown, type DatasetDiff, type DiffSection, type FieldChange } from './diff';
 export { buildLegacyMap, type LegacyCoverage, type LegacyOverrides } from './legacy';
 export { CURRENT_SOURCE } from './current';
 
