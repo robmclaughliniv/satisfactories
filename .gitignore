@@ -143,3 +143,4 @@ fixtures/**/*.sav
 fixtures/**/*.part
 # Rob's own saves and their reports
 fixtures/local/
+apps/web/public/tiles/
