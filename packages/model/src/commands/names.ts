@@ -33,6 +33,7 @@ export const COMMAND_NAMES = [
   'toggleFavoriteItem',
   'toggleFavoriteFactory',
   'legacyMutation',
+  'revertWorld',
 ] as const;
 
 export type CommandName = (typeof COMMAND_NAMES)[number];

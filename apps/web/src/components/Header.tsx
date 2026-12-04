@@ -2,6 +2,7 @@ import { RECIPES } from '../data/gameData';
 import { useStore } from '../state/store';
 import { SG } from './bits';
 import { AuditBadge } from '../audit/AuditBadge';
+import { UndoControls } from './UndoControls';
 
 const screenTitle: Record<string, string> = {
   map: 'Map',
@@ -121,6 +122,7 @@ export function Header() {
       </div>
       <div style={{ flex: 1 }}></div>
       {screen === 'reference' && <div style={{ fontSize: 12, color: '#6B7280' }}>{RECIPES.length} recipes</div>}
+      <UndoControls />
     </header>
   );
 }

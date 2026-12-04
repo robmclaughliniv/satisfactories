@@ -37,7 +37,15 @@ export type LoadedDecisions = {
   favorites: FavoritesRow;
 };
 
-export type CommittedInfo = { scopes: string[]; commands: CommandEnvelope[] };
+/** One scope a dispatch changed: its state before and after (shared with memory; don't mutate). */
+export type ScopeChange = { scope: string; before: WorldDecisions; after: WorldDecisions };
+
+export type CommittedInfo = {
+  scopes: string[];
+  commands: CommandEnvelope[];
+  /** Per-scope before/after for `dispatch`/`dispatchMany` (6.1 undo). Absent for replaceAll and clearAll. */
+  changes?: ScopeChange[];
+};
 
 export type RepositoryOptions = {
   db: DecisionsDb;
@@ -160,12 +168,17 @@ export function createRepository(opts: RepositoryOptions) {
         );
       }
 
+      const changes: ScopeChange[] = [...working].map(([scope, after]) => ({
+        scope,
+        before: scopeState(scope) ?? emptyWorldDecisions(),
+        after,
+      }));
       for (const [scope, after] of working) {
         if (scope === GLOBAL_SCOPE) global = after;
         else if (after.world) worlds.set(scope, after);
         else worlds.delete(scope);
       }
-      opts.onCommitted?.({ scopes: [...working.keys()], commands: parsed });
+      opts.onCommitted?.({ scopes: [...working.keys()], commands: parsed, changes });
       return results.map(cloneWorldDecisions);
     });
   }
@@ -228,6 +241,11 @@ export function createRepository(opts: RepositoryOptions) {
     idle,
     /** Current in-memory state (deep copies). */
     current: snapshot,
+    /** One world's current in-memory state (a deep copy), or null. */
+    currentWorld(id: string): WorldDecisions | null {
+      const d = worlds.get(id);
+      return d ? cloneWorldDecisions(d) : null;
+    },
     get loaded() {
       return loaded;
     },

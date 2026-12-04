@@ -19,6 +19,7 @@ import type { ConfirmLinePayload, SplitLinePayload, MergeLinesPayload } from './
 import type { ConfirmLinkPayload } from './payloads/links';
 import type { LegacyMutationPayload } from './payloads/legacy';
 import type { SaveDraftPayload } from './payloads/drafts';
+import type { RevertWorldPayload } from './payloads/revert';
 import { COMMAND_PAYLOAD_SCHEMAS } from './payloads';
 import type { CommandName } from './names';
 
@@ -469,6 +470,32 @@ function applyPayload(d: WorldDecisions, cmd: CommandEnvelope): void {
       else d.manual_world = { world_id: cmd.world_id, data: p.after };
       syncLegacyFactoryRows(d, p.after.factories, cmd);
       if (d.world) d.world.updated_at = cmd.at;
+      break;
+    }
+    case 'revertWorld': {
+      // 6.1 undo/redo. Restores every decisions field generically (new tables are covered as
+      // long as they are fields of WorldDecisionsBody and its schema), except what undo must
+      // not touch: drafts, metric history, world favorites, the log and the save link.
+      requireWorld(d);
+      const p = cmd.payload as RevertWorldPayload;
+      if (!p.decisions.world || p.decisions.world.id !== cmd.world_id) {
+        throw new CommandError('invalid_payload', 'revert state is for a different world');
+      }
+      const kept = {
+        drafts: d.drafts,
+        metric_history: d.metric_history,
+        favorites: d.favorites,
+        command_log: d.command_log,
+        save_identifier: d.world!.save_identifier,
+      };
+      const restored = cloneWorldDecisions(p.decisions);
+      Object.assign(d, restored);
+      d.drafts = kept.drafts;
+      d.metric_history = kept.metric_history;
+      d.favorites = kept.favorites;
+      d.command_log = kept.command_log;
+      d.world!.save_identifier = kept.save_identifier;
+      d.world!.updated_at = cmd.at;
       break;
     }
     default: {

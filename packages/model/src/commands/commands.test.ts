@@ -9,6 +9,7 @@ import { replay } from './replay';
 import { CommandError } from './error';
 import type { CommandEnvelope } from './envelope';
 import { COMMAND_NAMES, type CommandName } from './names';
+import { COMMAND_PAYLOAD_SCHEMAS } from './payloads';
 
 const WORLD = 'w_cmd';
 
@@ -572,6 +573,46 @@ describe('per-command apply', () => {
     });
     it('rejects missing draft', () => {
       expect(() => apply(withWorld(), env('restoreDraft', { draft_id: 'nope' }))).toThrow(CommandError);
+    });
+  });
+
+  describe('revertWorld', () => {
+    const revert = (state: WorldDecisions, direction: 'undo' | 'redo' = 'undo', at?: string) =>
+      env('revertWorld', { direction, label: 'Rename line', decisions: state }, { at });
+    it('puts every decisions field back, keeping drafts, favorites, metric history and the save link', () => {
+      const start = withLine(withFactory(withWorld()));
+      let d = apply(start, env('renameLine', { line_id: 'line1', name: 'Changed' }));
+      d = apply(d, env('saveDraft', { id: 'draft1', name: 'Later' }));
+      d = apply(d, env('toggleFavoriteItem', { item: 'Iron Ore' }));
+      d = apply(d, env('linkSave', { save_identifier: 'save:abc' }));
+      const reverted = apply(d, revert({ ...cloneWorldDecisions(start), command_log: [] }, 'undo', '2020-02-02T00:00:00.000Z'));
+      expect(reverted.lines[0].name).toBe('Line');
+      expect(reverted.factories).toEqual(start.factories);
+      expect(reverted.drafts.map((x) => x.id)).toEqual(['draft1']);
+      expect(reverted.favorites?.items).toEqual(['Iron Ore']);
+      expect(reverted.world?.save_identifier).toBe('save:abc');
+      expect(reverted.world?.updated_at).toBe('2020-02-02T00:00:00.000Z');
+      expect(reverted.command_log.map((r) => r.command.name).at(-1)).toBe('revertWorld');
+    });
+    it('replays deterministically', () => {
+      const start = withLine(withFactory(withWorld()));
+      const cmds = [env('renameLine', { line_id: 'line1', name: 'Changed' }), revert(start)];
+      expect(replay(start, cmds)).toEqual(replay(start, cmds));
+      expect(replay(start, cmds).lines).toEqual(start.lines);
+    });
+    it('rejects a state for another world, a missing world and a bad payload', () => {
+      const other = withWorld('w_other');
+      expect(() => apply(withWorld(), revert(other))).toThrow(CommandError);
+      expect(() => apply(emptyWorldDecisions(), revert(withWorld()))).toThrow(CommandError);
+      expect(() => apply(withWorld(), env('revertWorld', { direction: 'sideways', label: '', decisions: withWorld() }))).toThrow(
+        CommandError,
+      );
+    });
+    it('the payload schema keeps every WorldDecisions field (new tables must be added to WorldDecisionsBodySchema)', () => {
+      const parsed = COMMAND_PAYLOAD_SCHEMAS.revertWorld.parse({ direction: 'undo', label: 'x', decisions: emptyWorldDecisions() }) as {
+        decisions: Record<string, unknown>;
+      };
+      expect(Object.keys(parsed.decisions).sort()).toEqual(Object.keys(emptyWorldDecisions()).sort());
     });
   });
 

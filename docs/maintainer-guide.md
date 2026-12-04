@@ -83,6 +83,23 @@ The report lists lines and links left for review, unknown names, fractional coun
 turned into whole machines plus a clock, routes and vehicles folded into exports (D7)
 and the nameplate parity check. Only a `conversion` parity cause is a bug.
 
+## Undo and redo (6.1)
+
+Undo restores a world's whole decisions state instead of replaying commands, so the
+command log stays append-only and checkpoints don't change.
+
+- `packages/decisions-store/src/undo.ts` keeps a per-tab history. Each committed batch
+  for one world is one step, so Review tray **Accept all** undoes in one press. Edits
+  inside the 750 ms legacy coalescing window are one step too.
+- An undo or redo dispatches `revertWorld` (`packages/model`), which writes the saved
+  state back and keeps drafts, favorites, metric history and the save link.
+- History is cleared for a world on `createWorld`, `deleteWorld`, `linkSave`,
+  `unlinkSave` (`UNDO_BARRIER_COMMANDS`), on restore/clear-all, and when another tab
+  changes the data. It doesn't survive a reload. Snapshot (save) data is never touched.
+- **New tables (5.1b):** add them to `WorldDecisionsBodySchema` and `ROW_TABLES`; guard
+  tests fail if either is missed. Add the plan cutover command to
+  `UNDO_BARRIER_COMMANDS` so undo never crosses the cutover checkpoint.
+
 ## Troubleshoot browser storage
 
 Check the origin if a save appears missing. `localhost`, `127.0.0.1`, and
