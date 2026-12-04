@@ -113,6 +113,7 @@ export type { Cm, PerMin, MW, ClockFraction, PointCm } from './units';
 
 export * from './snapshot';
 export * from './decisions';
+export * from './plan';
 export * from './drafts';
 export * from './derived/types';
 
