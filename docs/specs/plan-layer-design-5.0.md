@@ -1,6 +1,6 @@
 # Phase 5.0 Design — the Plan layer
 
-**Status:** DRAFT for Rob's review. Nothing here is decided until Rob makes the calls in §9.
+**Status:** D1–D4 DECIDED 2026-12-04 (Rob took the recommendations). D5–D14 still open.
 **Date:** 2026-12-04
 **Builds on:** `schema-design-step3.md` (layers, commands, export), `roadmap-phases-4-6.md` (Phase 5), Phase 3 lines/links/drafts (PRs 35–40), 4.2 world balance (PR 42)
 **Lives in (once approved):** `packages/model` (Zod + types, commands, migration), `packages/rules` (plan flows, compare), `packages/decisions-store` (Dexie v2 upgrade, cutover)
@@ -12,7 +12,7 @@
 - The embedded v10 `World` (`manual_world`) becomes **five small decision tables**: planned lines, planned supply, planned links, planned stations, planned routes, plus a few new fields on `factory` (cm pin, section order). Sections become labels, like save lines already use.
 - The move is a **pure, re-runnable function** that first runs in **shadow mode** (rebuilt from `manual_world`, read-only, used by Compare), then a **one-way cutover** that ships with the new editors in 5.2. Backup, forced export, re-run button, and `manual_world` kept as-is.
 - **Compare** works at two levels: recipe/item per factory (needs no matching) and line-to-line (needs a planned line matched to a save line). Both use "configured rate", never measured throughput.
-- 14 decisions for Rob in §9. The big ones: confirm the Plan layer (D1), separate plan tables (D2), shadow-then-cutover (D3), and the machine model (D4).
+- 14 decisions in §9. **D1–D4 decided** (Plan layer kept, separate plan tables, shadow then cutover, whole machines + clock). D5–D14 still open.
 
 ---
 
@@ -315,14 +315,14 @@ Both sides use **configured (nameplate) rates**. The plan's feed efficiency is s
 
 ## 9. Open decisions for Rob
 
-Each has my recommendation and its cost. Nothing here is settled until you say so.
+Each has a recommendation and its cost. **D1–D4 were decided on 2026-12-04 as recommended.** D5–D14 stay open until Rob calls them.
 
 | # | Question | Recommendation | Tradeoff |
 |---|---|---|---|
-| **D1** | Keep planning as a Plan layer, or drop planning and go save-only? | **Keep it** (the roadmap's default). Plan-only worlds keep the app useful without a save | It's most of Phase 5's work. Dropping it makes Phase 5 "delete the manual model" and little else |
-| **D2** | Separate `planned_*` tables, or one `line`/`link` table with a plan/actual flag? | **Separate tables**, linked by `actual_line_id` | Some duplication (names, sections). In exchange, Phase 3's reconcile, audit and fingerprint code stays untouched, and a plan line can never be mistaken for a save line |
-| **D3** | Shadow mode first, cutover with the 5.2 editors? Or migrate for real in 5.1? | **Shadow first** | A bit of extra code that lives a few weeks. Migrating in 5.1 means the old editors keep writing `manual_world` after the move, which is two sources of truth |
-| **D4** | Machine model: whole machine count + one clock per line (+ hidden boost)? Or fractional counts like online calculators? | **Whole count + clock**, as in the game. Compare uses machine-equivalents, so "8 at 93.75%" matches "7 at 100% + 1 at 50%" | A line with one odd machine is either an average clock or two lines. Fractional counts are faster to plan but never match what you build |
+| **D1** ✅ | Keep planning as a Plan layer, or drop planning and go save-only? | **Keep it** (the roadmap's default). Plan-only worlds keep the app useful without a save | It's most of Phase 5's work. Dropping it makes Phase 5 "delete the manual model" and little else |
+| **D2** ✅ | Separate `planned_*` tables, or one `line`/`link` table with a plan/actual flag? | **Separate tables**, linked by `actual_line_id` | Some duplication (names, sections). In exchange, Phase 3's reconcile, audit and fingerprint code stays untouched, and a plan line can never be mistaken for a save line |
+| **D3** ✅ | Shadow mode first, cutover with the 5.2 editors? Or migrate for real in 5.1? | **Shadow first** | A bit of extra code that lives a few weeks. Migrating in 5.1 means the old editors keep writing `manual_world` after the move, which is two sources of truth |
+| **D4** ✅ | Machine model: whole machine count + one clock per line (+ hidden boost)? Or fractional counts like online calculators? | **Whole count + clock**, as in the game. Compare uses machine-equivalents, so "8 at 93.75%" matches "7 at 100% + 1 at 50%" | A line with one odd machine is either an average clock or two lines. Fractional counts are faster to plan but never match what you build |
 | **D5** | Port today's feed engine (claims, least-supplied input, delivery pauses) onto plan tables as-is? Or plan on nameplate only? | **Port as-is** | Keeps the shortage warnings you rely on, and all of their complexity. Nameplate-only is much simpler but loses "this line is starved" |
 | **D6** | Plan rates from the class-keyed reference (same as the save) instead of the old game-data JSON? | **Yes, at cutover**, with any differences listed in the report | A few planned numbers may shift slightly. Keeping the old JSON means plan and save disagree on the same recipe |
 | **D7** | A route or vehicle that duplicates an export allocation becomes that allocation's transport detail, not a second flow? | **Yes** (that's today's precedence rule, made explicit) | A route whose rate differed from the allocation loses its own rate; it's kept in the report |
@@ -337,6 +337,7 @@ Each has my recommendation and its cost. Nothing here is settled until you say s
 ---
 
 ## 10. 5.0 acceptance (this doc)
-- [ ] Rob has made calls on D1–D14 (or deferred some on purpose)
+- [x] D1–D4 decided (2026-12-04, as recommended)
+- [ ] Rob has made calls on D5–D14 (or deferred some on purpose)
 - [ ] Field names in §3 checked against the final Zod in the 5.1a handoff
 - [ ] Handoffs for 5.1a, 5.1b, 5.2 (three areas), 5.3 and 5.4 written from this doc
