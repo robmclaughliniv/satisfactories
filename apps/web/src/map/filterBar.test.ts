@@ -5,6 +5,9 @@ import {
   factoryFilterActive,
   factoryFilterLabel,
   getRememberedLayers,
+  getRememberedNetworks,
+  networkFilterLabel,
+  rememberNetworks,
   rememberLayers,
 } from './filterBar';
 
@@ -35,5 +38,20 @@ describe('layer visibility', () => {
     rememberLayers({ icons: false, boundaries: true });
     expect(getRememberedLayers()).toEqual({ icons: false, boundaries: true });
     rememberLayers(DEFAULT_LAYER_VISIBILITY);
+  });
+});
+
+describe('Networks dropdown', () => {
+  const labels = { rail: 'Rail', hypertube: 'Hypertubes', truck: 'Truck routes', drone: 'Drones' } as const;
+  it('starts with every network off and remembers the switches for the session', () => {
+    expect(getRememberedNetworks()).toEqual([]);
+    rememberNetworks(['rail', 'drone']);
+    expect(getRememberedNetworks()).toEqual(['rail', 'drone']);
+    rememberNetworks([]);
+  });
+  it('labels the button', () => {
+    expect(networkFilterLabel([], labels)).toBe('Off');
+    expect(networkFilterLabel(['hypertube'], labels)).toBe('Hypertubes');
+    expect(networkFilterLabel(['rail', 'truck'], labels)).toBe('2 on');
   });
 });

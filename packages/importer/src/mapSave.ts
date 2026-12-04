@@ -19,6 +19,7 @@ import type {
   ResourceNodeRow,
   SnapshotInput,
   SnapshotTables,
+  NetworkPathRow,
   UnknownObjectRow,
 } from '@satisfactories/model';
 import { IMPORT_REPORT_VERSION } from '@satisfactories/model';
@@ -37,6 +38,7 @@ import {
   suffixOf,
 } from './props';
 import type { SaveLike, SaveObjectLike } from './saveLike';
+import { mapNetworks } from './networks';
 import { mapTransport } from './transport';
 
 export const DEFAULT_UNKNOWN_OBJECT_CAP = 10_000;
@@ -391,6 +393,29 @@ export function mapSaveImpl(
     });
   }
 
+  // ── network shapes (map Networks layers) ─────────────────────────────────
+  let networkPaths: NetworkPathRow[] = [];
+  phase('networks', () => {
+    try {
+      networkPaths = mapNetworks(objects, byName).paths.map((p) => ({
+        snapshot_id: sid,
+        kind: p.kind,
+        key: p.key,
+        name: p.name,
+        coords: JSON.stringify(p.coords),
+        length_m: p.length_m,
+        min_x: p.min_x as Cm,
+        min_y: p.min_y as Cm,
+        max_x: p.max_x as Cm,
+        max_y: p.max_y as Cm,
+      }));
+    } catch (e) {
+      // Only drawing depends on it: an unexpected shape must not fail the import.
+      warn.add(`Network shapes skipped after an error: ${e instanceof Error ? e.message : String(e)}`);
+      networkPaths = [];
+    }
+  });
+
   // ── unknown_object ───────────────────────────────────────────────────────
   const unknown: UnknownObjectRow[] = [];
   let unknownTotal = 0;
@@ -419,6 +444,7 @@ export function mapSaveImpl(
     inventory_item: inventory,
     resource_node: resourceNodes,
     map_marker: markers,
+    network_path: networkPaths,
   };
   const tx = transport as ReturnType<typeof mapTransport> | null;
   if (tx) Object.assign(tables, tx.tables);
