@@ -32,6 +32,7 @@ import type {
   NetworkData,
   NetworkPathPoint,
   NetworkStop,
+  ResourceNodePoint,
 } from '../types';
 import {
   applyManifestSchema,
@@ -656,6 +657,12 @@ export function createEngine(deps: EngineDeps) {
     async powerPoles(snapshotId: string): Promise<NetworkStop[]> {
       const db = dbFor(snapshotId);
       return db ? q.powerPoles(db, snapshotId) : [];
+    },
+
+    /** Resource nodes with the machine on each, for the node dots and the extractor popups. */
+    async resourceNodePoints(snapshotId: string): Promise<ResourceNodePoint[]> {
+      const db = dbFor(snapshotId);
+      return db ? q.resourceNodePoints(db, snapshotId) : [];
     },
 
     async buildablesByKeys(snapshotId: string, keys: string[]) {

@@ -342,19 +342,41 @@ describe('resource_node', () => {
   const node = (id: string, props: Record<string, unknown>, at = { x: 10, y: 20, z: 30 }) =>
     entity('/Game/FactoryGame/Resource/BP_ResourceNode.BP_ResourceNode_C', id, props, [], at);
 
-  it('reads 1.2 overrides and links the extractor', () => {
-    const { tables, report } = run([
-      node('BP_ResourceNode420', {
+  it('reads overrides first (randomised saves) and links the extractor', () => {
+    const { tables } = run([
+      node('BP_ResourceNode11', {
         mPurityOverride: enumProp('mPurityOverride', 'EResourcePurity', 'RP_Inpure'),
         mResourceClassOverride: objProp('mResourceClassOverride', '/Game/FactoryGame/Resource/RawResources/Coal/Desc_Coal.Desc_Coal_C'),
       }),
-      node('BP_ResourceNode421', {}),
-      entity(CLS.minerMk1, 'Build_MinerMk1_C_1', { mExtractableResource: objProp('mExtractableResource', key('BP_ResourceNode420')) }),
+      entity(CLS.minerMk1, 'Build_MinerMk1_C_1', { mExtractableResource: objProp('mExtractableResource', key('BP_ResourceNode11')) }),
     ]);
     expect(tables.resource_node).toEqual([
-      { snapshot_id: 'snap-1', key: key('BP_ResourceNode420'), resource_short: 'Desc_Coal_C', purity: 'impure', x: 10, y: 20, z: 30, extractor_id: 1 },
+      { snapshot_id: 'snap-1', key: key('BP_ResourceNode11'), resource_short: 'Desc_Coal_C', purity: 'impure', x: 10, y: 20, z: 30, extractor_id: 1 },
     ]);
-    expect(report.warnings.sample.some((m) => m.startsWith('Resource nodes with no resource or purity') && m.endsWith('(1)'))).toBe(true);
+  });
+
+  it('fills ordinary saves from the bundled node list: by name, then by position', () => {
+    const at = { x: -278906, y: -186363, z: 338 };
+    const { tables, report } = run([
+      // In the list by name (limestone, pure). The save's position is kept.
+      node('BP_ResourceNode11', {}),
+      // Renamed in 1.2; 1.3 m from BP_ResourceNode11, so it resolves to the same node.
+      node('BP_ResourceNode20_UAID_04D9F5D42711A7C902_1245462149', {}, at),
+      // Neither name nor position known: skipped and counted.
+      node('BP_ResourceNode_Modded', {}, { x: 1, y: 2, z: 3 }),
+      entity('/Game/FactoryGame/Resource/BP_ResourceNodeGeyser.BP_ResourceNodeGeyser_C', 'BP_ResourceNodeGeyser_C_UAID_40B076DF2F79ADDD01_1602669012', {}, [], at),
+      entity('/Game/FactoryGame/Resource/BP_FrackingSatellite.BP_FrackingSatellite_C', 'BP_FrackingSatellite13', {}, [], at),
+      // Cores have no purity: not a resource_node row.
+      entity('/Game/FactoryGame/Resource/BP_FrackingCore.BP_FrackingCore_C', 'BP_FrackingCore2', {}, [], at),
+    ]);
+    const rows = tables.resource_node!.map((r) => [r.key.split('.').pop(), r.resource_short, r.purity, r.x]);
+    expect(rows).toEqual([
+      ['BP_ResourceNode11', 'Desc_Stone_C', 'pure', 10],
+      ['BP_ResourceNode20_UAID_04D9F5D42711A7C902_1245462149', 'Desc_Stone_C', 'pure', at.x],
+      ['BP_ResourceNodeGeyser_C_UAID_40B076DF2F79ADDD01_1602669012', 'Desc_GeothermalEnergy_C', 'pure', at.x],
+      ['BP_FrackingSatellite13', 'Desc_NitrogenGas_C', 'pure', at.x],
+    ]);
+    expect(report.warnings.sample.some((m) => m.startsWith('Resource nodes not in the bundled node list') && m.endsWith('(1)'))).toBe(true);
   });
 });
 

@@ -47,7 +47,7 @@ import {
   type PopupExtras,
 } from './layers/machines';
 import type { MachineSource } from './machineSource';
-import type { HeavyNetworkKind, NetworkData, NetworkKind, WorldPointCm } from '@satisfactories/snapshot-store';
+import type { HeavyNetworkKind, NetworkData, NetworkKind, ResourceNodePoint, WorldPointCm } from '@satisfactories/snapshot-store';
 import type { HeavyNetwork } from './networkSource';
 import {
   NETWORK_CLICK_LAYERS,
@@ -59,6 +59,15 @@ import {
   networkGeoJSON,
   networkPopupText,
 } from './layers/networks';
+import {
+  RESOURCE_NODES_LAYER,
+  RESOURCE_NODES_SOURCE,
+  createExtractorNodeLookup,
+  resourceNodeLayer,
+  resourceNodePopupLines,
+  resourceNodesGeoJSON,
+  type NodeFilter,
+} from './layers/resourceNodes';
 import { createShapeDrawer, type ShapeDrawer } from './draw';
 import { ringToWorld, shapesGeoJSON, worldToRing, type ShapeTool } from './shapes';
 
@@ -165,6 +174,8 @@ export interface MapCanvasProps {
     heavy?: Partial<Record<HeavyNetworkKind, HeavyNetwork | null>>;
     shown: readonly NetworkKind[];
   } | null;
+  /** The Nodes dropdown: the snapshot's resource nodes and which to draw. Also feeds the extractor popups. */
+  resourceNodes?: { data: readonly ResourceNodePoint[] | null; filter: NodeFilter } | null;
   /** Phase 3 track 1c: center here (game cm) whenever `token` changes ("Show on map", "Draw a factory here"). */
   focusCenter?: { x: number; y: number; token: number } | null;
 }
@@ -243,6 +254,8 @@ function buildStyle(zFit: number, viewMin: number): StyleSpecification {
     },
     // The Networks switches: above the outlines, below the machine dots (inserted before routes-base).
     ...NETWORK_LAYERS,
+    // Resource nodes: above the networks, below the machine dots (an extractor's dot sits on its node).
+    resourceNodeLayer(zFit),
     {
       id: 'routes-base',
       type: 'line',
@@ -299,6 +312,7 @@ function buildStyle(zFit: number, viewMin: number): StyleSpecification {
       [NETWORK_STOPS_SOURCE]: { type: 'geojson', data: EMPTY_ROUTES },
       [NETWORK_HEAVY_SOURCE.belt]: { type: 'geojson', data: EMPTY_ROUTES },
       [NETWORK_HEAVY_SOURCE.power]: { type: 'geojson', data: EMPTY_ROUTES },
+      [RESOURCE_NODES_SOURCE]: { type: 'geojson', data: EMPTY_ROUTES },
     },
     layers,
   };
@@ -516,6 +530,7 @@ export default function MapCanvas(props: MapCanvasProps) {
     onMachineShiftClick = null,
     lineLinks = null,
     networks = null,
+    resourceNodes = null,
     focusCenter = null,
   } = props;
   const toolActive = shapeTool.kind !== 'idle';
@@ -744,6 +759,18 @@ export default function MapCanvas(props: MapCanvasProps) {
   useEffect(() => {
     if (styleReady) setHeavy('power', powerOn ? powerLines : null);
   }, [styleReady, setHeavy, powerLines, powerOn]);
+  const nodeData = resourceNodes?.data ?? null;
+  const nodeFilter = resourceNodes?.filter ?? null;
+  useEffect(() => {
+    if (!map || !styleReady) return;
+    const fc = nodeFilter ? resourceNodesGeoJSON(nodeData, nodeFilter, cal, toLngLat) : { type: 'FeatureCollection' as const, features: [] };
+    (map.getSource(RESOURCE_NODES_SOURCE) as GeoJSONSource | undefined)?.setData(fc as never);
+    if (containerRef.current) containerRef.current.dataset.resourceNodes = String(fc.features.length);
+  }, [map, styleReady, nodeData, nodeFilter]);
+  // The extractor popup's Resource and Purity rows read the same nodes.
+  useEffect(() => {
+    machineLayerRef.current?.setExtractorInfo(nodeData ? createExtractorNodeLookup(nodeData) : null);
+  }, [nodeData, machineLayerKey, map]);
   useEffect(() => {
     if (!map || !focusCenter) return;
     const rel = clampRel(Math.max(relRef.current, 4));
@@ -844,6 +871,24 @@ export default function MapCanvas(props: MapCanvasProps) {
         [at[0] - 4, at[1] - 4],
         [at[0] + 4, at[1] + 4],
       ];
+      // A resource node: what it holds, its purity and what mines it.
+      const node = map.getLayer(RESOURCE_NODES_LAYER) ? map.queryRenderedFeatures(box, { layers: [RESOURCE_NODES_LAYER] })[0] : undefined;
+      const nodeLines = node ? resourceNodePopupLines(node.properties as never) : [];
+      if (nodeLines.length) {
+        const body = document.createElement('div');
+        body.dataset.testid = 'resource-node-popup';
+        nodeLines.forEach((line, i) => {
+          const el = document.createElement('div');
+          el.textContent = line;
+          if (i === 0) el.style.fontWeight = '600';
+          body.append(el);
+        });
+        new Popup({ className: 'machine-popup', maxWidth: '300px', closeButton: true, focusAfterOpen: false })
+          .setLngLat((node!.geometry as unknown as { coordinates: [number, number] }).coordinates)
+          .setDOMContent(body)
+          .addTo(map);
+        return;
+      }
       const netLayers = NETWORK_CLICK_LAYERS.filter((id) => map.getLayer(id));
       const net = netLayers.length ? map.queryRenderedFeatures(box, { layers: netLayers })[0] : undefined;
       const netText = net ? networkPopupText(net.properties as never) : null;
@@ -868,10 +913,20 @@ export default function MapCanvas(props: MapCanvasProps) {
     map.on('mousemove', 'routes-hit', onMove);
     map.on('mouseleave', 'routes-hit', onLeave);
     map.on('click', onClick);
+    const onNodeEnter = () => {
+      if (!toolActiveRef.current) canvas.style.cursor = 'pointer';
+    };
+    const onNodeLeave = () => {
+      if (!hoverRouteRef.current) canvas.style.cursor = '';
+    };
+    map.on('mouseenter', RESOURCE_NODES_LAYER, onNodeEnter);
+    map.on('mouseleave', RESOURCE_NODES_LAYER, onNodeLeave);
     return () => {
       map.off('mousemove', 'routes-hit', onMove);
       map.off('mouseleave', 'routes-hit', onLeave);
       map.off('click', onClick);
+      map.off('mouseenter', RESOURCE_NODES_LAYER, onNodeEnter);
+      map.off('mouseleave', RESOURCE_NODES_LAYER, onNodeLeave);
     };
   }, [map]);
 

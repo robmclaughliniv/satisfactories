@@ -54,7 +54,7 @@ Whole-save timings on this machine (Node 22): 265.sav maps in about 0.8 s, Relea
 | `component.connection_state` | `mConnectedComponent` resolves to an object in the save → connected; else partial when the port has meaningful trailing data; else unconnected | Ports only. An unresolved target is stored as unconnected and warned |
 | `edge` | One row per connected port pair, deduped; belt for conveyor ports, pipe for pipe ports | `mConnectedComponent` is symmetric on every test save (0 one-sided links). See D-T3 for direction |
 | `inventory_item` | Every inventory / potential component's `mInventoryStacks`; empty slots (no item or 0) skipped | role from the actor property that names the component (`mInputInventory` input, `mOutputInventory` output, `mFuelInventory` fuel, `mInventoryPotential` potential, `mStorageInventory` / `mInventory` storage), else from the suffix, else storage |
-| `resource_node` | `BP_ResourceNode_C`, `BP_FrackingSatellite_C` with both `mResourceClassOverride` (ObjectProperty → `Desc_*`) and `mPurityOverride` (`EResourcePurity::RP_Inpure / RP_Normal / RP_Pure`) | `extractor_id` from any buildable's `mExtractableResource`. Nodes without overrides are skipped and counted in a warning (see Gaps) |
+| `resource_node` | `BP_ResourceNode_C`, `BP_FrackingSatellite_C`, `BP_ResourceNodeGeyser_C`. Resource and purity from `mResourceClassOverride` / `mPurityOverride` when the save has them (randomised saves), else from the bundled node list (`@satisfactories/reference/world-nodes`, matched by instance name, then by position within 5 m); position from the save | `extractor_id` from any buildable's `mExtractableResource`. Well cores (pressurizers' nodes) have no purity and get no row. Nodes in neither source are skipped and counted in a warning |
 | `foundation_tile` | `FGLightweightBuildableSubsystem.specialProperties.buildables[]` (`typeReference.pathName`, `instances[].transform.translation`) for `Build_Foundation*`, `Build_Flat_Frame*`, `Build_Floor*` | tile = `floor(x/1600), floor(y/1600)`, z bucket = `floor(z/100)`. Other lightweight classes (walls, ramps, beams, pillars) are counted in `report.foundations.otherArchitecture` only. Foundations saved as actors stay `buildable` rows (`other`) |
 | `map_marker` | `FGMapManager.mMapMarkers.values[]`: `MarkerID` (ByteProperty, `value.value`), `Location` (Vector_NetQuantize `X/Y/Z`), `Name`, `IconID` | id falls back to the array index when `MarkerID` is absent |
 | `unknown_object` | One row per object: raw bytes > meaningful trailing data > unresolved `Build_*` class | Capped at `opts.unknownObjectCap` (10,000); `report.unknownObjects.total` has the full count |
@@ -102,9 +102,5 @@ truck `vehicle_route_station` rows aren't produced.
 
 ## Gaps
 
-- **Resource nodes on ordinary saves.** Saves without game-mode overrides don't store a node's
-  resource or purity; those come from the map. Until a static node table (instance name → resource,
-  purity, position) is bundled, `resource_node` is filled only from overrides (577 rows on
-  Another-1-2, 0 on the others).
 - **1.2 at scale.** Port names, `mCurrentPotential`, trailing data and the transport paths were only
   checked on the saves above. The spike's L33 Andarr data would confirm them on a large 1.2 save.

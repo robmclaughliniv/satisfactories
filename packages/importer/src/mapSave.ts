@@ -24,6 +24,7 @@ import type {
 } from '@satisfactories/model';
 import { IMPORT_REPORT_VERSION } from '@satisfactories/model';
 import { createLookup, type ReferenceDataset } from '@satisfactories/reference';
+import { WORLD_NODE_CLASSES, createWorldNodeLookup, type WorldNodeLookup } from '@satisfactories/reference/world-nodes';
 import { categorize, isBuildClass, isFoundationOrFloor, isVehicleClass, type BuildableCategory, type CategorySource } from './categories';
 import { componentKind, orderPair, portRole, type PortRole } from './ports';
 import {
@@ -47,7 +48,6 @@ export const TILE_CM = 1600;
 export const Z_BUCKET_CM = 100;
 
 const SHARD = 'Desc_CrystalShard_C';
-const RESOURCE_NODE_CLASSES = new Set(['BP_ResourceNode_C', 'BP_FrackingSatellite_C']);
 const PURITY: Record<string, ResourceNodeRow['purity']> = { RP_Inpure: 'impure', RP_Impure: 'impure', RP_Normal: 'normal', RP_Pure: 'pure' };
 
 /** Actor property → inventory role, checked before the component's name. */
@@ -59,6 +59,9 @@ const INVENTORY_PROPS: [string, InventoryItemRow['role']][] = [
   ['mStorageInventory', 'storage'],
   ['mInventory', 'storage'],
 ];
+
+let worldNodeLookup: WorldNodeLookup | null = null;
+const worldNodes = () => (worldNodeLookup ??= createWorldNodeLookup());
 
 const now: () => number =
   typeof globalThis.performance?.now === 'function' ? () => globalThis.performance.now() : () => Date.now();
@@ -296,14 +299,25 @@ export function mapSaveImpl(
       const node = ref(b.obj, 'mExtractableResource');
       if (node && !extractorByNode.has(node)) extractorByNode.set(node, b.row.id);
     }
-    let noOverride = 0;
+    const world = worldNodes();
+    let unknown = 0;
     for (const o of objects) {
-      if (!RESOURCE_NODE_CLASSES.has(shortClass(o.typePath))) continue;
-      const res = ref(o, 'mResourceClassOverride');
-      const purity = PURITY[enumValue(o, 'mPurityOverride') ?? ''];
-      // Only game-mode saves with resource overrides write these; the rest come from the map (README: gaps).
-      if (!res || !purity) { noOverride++; continue; }
+      const kind = WORLD_NODE_CLASSES[shortClass(o.typePath)];
+      // Well cores (the pressurizer's spot) have no purity, so they aren't resource_node rows.
+      if (!kind || kind === 'core') continue;
       const t = o.transform?.translation;
+      // Saves with randomised nodes write overrides; they win. Otherwise the map's own node.
+      let res = ref(o, 'mResourceClassOverride');
+      let purity = PURITY[enumValue(o, 'mPurityOverride') ?? ''];
+      if (!res || !purity) {
+        const n = world.resolve(o.instanceName, kind, t);
+        if (!n || !n.purity) {
+          unknown++;
+          continue;
+        }
+        res = n.resource;
+        purity = n.purity;
+      }
       resourceNodes.push({
         snapshot_id: sid,
         key: o.instanceName,
@@ -315,7 +329,7 @@ export function mapSaveImpl(
         extractor_id: extractorByNode.get(o.instanceName) ?? null,
       });
     }
-    warn.add('Resource nodes with no resource or purity in the save (map defaults not yet bundled), skipped', noOverride);
+    warn.add('Resource nodes not in the bundled node list and with no resource or purity in the save, skipped', unknown);
   });
 
   // ── foundation_tile ──────────────────────────────────────────────────────

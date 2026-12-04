@@ -3,6 +3,7 @@
 // session memory can be unit tested without React or MapLibre.
 
 import type { NetworkKind } from '@satisfactories/snapshot-store';
+import { DEFAULT_NODE_FILTER, type NodeFilter } from './layers/resourceKinds';
 
 /** What the map draws besides the machine dots. Both on when the map opens. */
 export interface MapLayerVisibility {
@@ -55,4 +56,22 @@ export function networkFilterLabel(on: readonly NetworkKind[], labels: Record<Ne
   if (on.length === 0) return 'Off';
   if (on.length === 1) return labels[on[0]];
   return `${on.length} on`;
+}
+
+// ---- Nodes dropdown (resource nodes) ----------------------------------------------------------
+
+/** Every node on when the map first opens; remembered for the session. */
+let rememberedNodeFilter: NodeFilter = DEFAULT_NODE_FILTER;
+export const getRememberedNodeFilter = (): NodeFilter => rememberedNodeFilter;
+export function rememberNodeFilter(f: NodeFilter): void {
+  rememberedNodeFilter = { resources: [...f.resources], purities: [...f.purities], hideOccupied: f.hideOccupied };
+}
+
+/** The Nodes dropdown's button text: "Off", "All", the one resource shown, or how many are. */
+export function nodeFilterLabel(f: NodeFilter, total: number, label: (resource: string) => string): string {
+  if (f.resources.length === 0 || f.purities.length === 0) return 'Off';
+  const narrowed = f.purities.length < 3 || f.hideOccupied;
+  if (f.resources.length >= total) return narrowed ? 'Some' : 'All';
+  if (f.resources.length === 1) return label(f.resources[0]);
+  return `${f.resources.length} of ${total}`;
 }

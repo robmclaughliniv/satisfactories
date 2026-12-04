@@ -317,3 +317,20 @@ export type NetworkData = {
   drones: DroneLink[];
   heavyCounts: Record<HeavyNetworkKind, number>;
 };
+
+// ---- Resource nodes on the map (extractor popups, node dots) ----------------------------------
+
+/**
+ * One resource node, well satellite or geyser as a map point, with the key of the machine on it
+ * (`null` when the node is free). x, y, z in game cm.
+ */
+export type ResourceNodePoint = {
+  key: string;
+  resource_short: string;
+  purity: 'impure' | 'normal' | 'pure';
+  x: number;
+  y: number;
+  z: number;
+  extractor_key: string | null;
+  extractor_class: string | null;
+};

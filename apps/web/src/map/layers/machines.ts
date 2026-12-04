@@ -15,6 +15,7 @@ import {
   type ToLngLat,
 } from './machinesData';
 import './machines.css';
+import type { ExtractorNodeInfo } from './resourceKinds';
 
 export * from './machinesData';
 
@@ -72,6 +73,9 @@ export type MachineEmphasis = {
   partB?: ReadonlySet<string>;
 };
 
+/** The node under an extractor (null for other machines, or before the nodes have loaded). */
+export type ExtractorInfo = (point: BuildablePoint) => ExtractorNodeInfo | null;
+
 /** Extra popup content (the factory membership buttons). `close` closes the popup. */
 export type PopupExtras = (point: BuildablePoint, close: () => void) => HTMLElement | null;
 
@@ -90,6 +94,8 @@ export type MachineLayer = {
   setUnassigned(keys: ReadonlySet<string> | null): void;
   /** Phase 2.2: what the popup shows under the machine details. */
   setPopupExtras(fn: PopupExtras | null): void;
+  /** Resource nodes: the node under an extractor, for the popup's Resource and Purity rows. */
+  setExtractorInfo(fn: ExtractorInfo | null): void;
   /** Phase 3: a shift-click goes here instead of opening the popup (null = popup as usual). */
   setShiftClick(fn: ((key: string) => void) | null): void;
   /** Phase 2.2: while a shape is being drawn, clicks on dots must not open popups. */
@@ -125,6 +131,7 @@ export function addMachineLayer(map: MapLibreMap, opts: MachineLayerOptions): Ma
   let emphasis: MachineEmphasis | null = null;
   let unassigned: ReadonlySet<string> | null = null;
   let popupExtras: PopupExtras | null = null;
+  let extractorInfo: ExtractorInfo | null = null;
   let shiftClick: ((key: string) => void) | null = null;
   let interactive = true;
   // Toggles run one at a time, in order, so a slow load can't land after a later toggle.
@@ -304,7 +311,7 @@ export function addMachineLayer(map: MapLibreMap, opts: MachineLayerOptions): Ma
 
   function openPopup(p: BuildablePoint) {
     popup?.remove();
-    const body = machinePopupElement(machinePopupModel(p));
+    const body = machinePopupElement(machinePopupModel(p, extractorInfo?.(p) ?? null));
     const thisPopup = new Popup({ className: 'machine-popup', maxWidth: '300px', closeButton: true, focusAfterOpen: false });
     const extra = popupExtras?.(p, () => thisPopup.remove());
     if (extra) body.append(extra);
@@ -363,6 +370,9 @@ export function addMachineLayer(map: MapLibreMap, opts: MachineLayerOptions): Ma
     setPopupExtras(fn) {
       popupExtras = fn;
     },
+    setExtractorInfo(fn) {
+      extractorInfo = fn;
+    },
     setShiftClick(fn) {
       shiftClick = fn;
     },
@@ -391,7 +401,7 @@ export function addMachineLayer(map: MapLibreMap, opts: MachineLayerOptions): Ma
   };
 }
 
-/** The popup's DOM: display name, recipe, clock, boost, height, and the instance key with a copy button. */
+/** The popup's DOM: display name, recipe, resource and purity (extractors), clock, boost, height, and the instance key with a copy button. */
 export function machinePopupElement(m: ReturnType<typeof machinePopupModel>): HTMLElement {
   const root = document.createElement('div');
   root.className = 'machine-popup-body';
@@ -415,6 +425,8 @@ export function machinePopupElement(m: ReturnType<typeof machinePopupModel>): HT
     dl.append(dt, dd);
   };
   row('Recipe', m.recipe);
+  row('Resource', m.resource);
+  row('Purity', m.purity);
   row('Clock', m.clock);
   row('Boost', m.boost);
   row('Height', m.height);

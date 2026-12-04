@@ -15,7 +15,7 @@ import {
 import { FOUNDATION_TILE_CM, fromSqlRow, quoteIdent, tableColumns } from '../columns';
 import type { Db } from '../sqlite';
 import type { MemberRow } from '../membership';
-import type { BBox, BuildableCategory, BuildablePoint, CategoryCounts, DroneLink, HeavyNetworkKind, NetworkData, NetworkPathPoint, NetworkStop } from '../types';
+import type { BBox, BuildableCategory, BuildablePoint, CategoryCounts, DroneLink, HeavyNetworkKind, NetworkData, NetworkPathPoint, NetworkStop, ResourceNodePoint } from '../types';
 
 /** Keys per `IN (...)` list. Well under the bound-parameter limit, and small enough to keep plans index-driven. */
 export const KEY_CHUNK = 500;
@@ -498,4 +498,27 @@ export function powerPoles(db: Db, snapshotId: string): NetworkStop[] {
         AND (class_short LIKE 'Build_PowerPole%' OR class_short LIKE 'Build_PowerTower%')`,
     [snapshotId],
   ).map(([key, cls, x, y]) => ({ kind: 'power', key, name: powerPoleName(cls), x, y }));
+}
+
+// ---- Resource nodes on the map -----------------------------------------------------------------
+
+/** Every resource node in the snapshot with the machine on it, for the node dots and extractor popups. */
+export function resourceNodePoints(db: Db, snapshotId: string): ResourceNodePoint[] {
+  const json = db.selectValue(
+    `SELECT json_group_array(json_array(
+         n.key, n.resource_short, n.purity, ${exactReal('n.x')}, ${exactReal('n.y')}, ${exactReal('n.z')}, b.key, b.class_short))
+       FROM resource_node n LEFT JOIN ${TABLE_BUILDABLE} b ON b.id = n.extractor_id AND b.snapshot_id = n.snapshot_id
+      WHERE n.snapshot_id = ?`,
+    [snapshotId] as never,
+  ) as string;
+  return (JSON.parse(json) as [string, string, ResourceNodePoint['purity'], string, string, string, string | null, string | null][]).map((r) => ({
+    key: r[0],
+    resource_short: r[1],
+    purity: r[2],
+    x: Number(r[3]),
+    y: Number(r[4]),
+    z: Number(r[5]),
+    extractor_key: r[6],
+    extractor_class: r[7],
+  }));
 }

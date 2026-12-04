@@ -133,6 +133,8 @@ describe('popup model', () => {
       title: 'Constructor',
       categoryLabel: 'Production',
       recipe: 'Iron Plate',
+      resource: null,
+      purity: null,
       clock: '250%',
       boost: '×2',
       height: '152.5 m',
@@ -153,6 +155,13 @@ describe('popup model', () => {
       title: 'Modded Thing',
       recipe: 'Modded Thing',
     });
+  });
+
+  it('shows the resource and purity of the node under an extractor', () => {
+    const miner = point({ class_short: 'Build_MinerMk3_C', category: 'extractor', recipe_short: null, key: 'Persistent_Level:PersistentLevel.Build_MinerMk3_C_1' });
+    expect(machinePopupModel(miner, { resource: 'Iron Ore', purity: 'Pure' })).toMatchObject({ title: 'Miner Mk.3', resource: 'Iron Ore', purity: 'Pure' });
+    expect(machinePopupModel(miner, { resource: 'Nitrogen Gas', purity: null, purityNote: 'Set per satellite' })).toMatchObject({ purity: 'Set per satellite' });
+    expect(machinePopupModel(miner, { resource: 'Water', purity: null })).toMatchObject({ resource: 'Water', purity: null });
   });
 
   it('formatters', () => {
