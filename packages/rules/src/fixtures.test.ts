@@ -93,6 +93,26 @@ describe("rules on Rob's local saves (fixtures/local/)", () => {
     expect(derived.links.some((k) => k.from_line === from!.fingerprint && k.to_line === to!.fingerprint)).toBe(true);
   });
 
+  it('spike round 3: CeedaPak transport tables (schema v4)', async (ctx) => {
+    const ceeda = local.find((f) => /ceeda/i.test(f.name));
+    if (!ceeda) return ctx.skip('no CeedaPak save in fixtures/local/');
+    const t = (await importSaveFile(ceeda.path)).tables;
+    const count = <T>(rows: T[], key: (r: T) => string) => rows.reduce<Record<string, number>>((m, r) => ({ ...m, [key(r)]: (m[key(r)] ?? 0) + 1 }), {});
+    expect(count(t.station!, (s) => s.type)).toEqual({ drone: 42, train: 17, truck: 6 });
+    expect(count(t.station!.filter((s) => s.type === 'truck'), (s) => String(s.mode))).toEqual({ load: 2, unload: 4 });
+    expect(count(t.platform!, (p) => p.mode)).toEqual({ load: 15, unload: 16 });
+    // One unload platform has never unloaded: the game omits a zero rate, so it stays null.
+    expect(t.platform!.filter((p) => p.smoothed_rate === null)).toHaveLength(1);
+    expect(t.timetable_stop).toHaveLength(12);
+    const truckStops = t.vehicle_route_station!.filter((r) => r.inferred);
+    expect(count(truckStops, (r) => r.vehicle_key)).toEqual({
+      'Persistent_Level:PersistentLevel.BP_Truck_C_2147362145': 3,
+      'Persistent_Level:PersistentLevel.BP_Truck_C_2147459444': 2,
+    });
+    expect(t.drone_route).toHaveLength(22);
+    expect(t.drone_route!.filter((d) => d.trip_seconds !== null)).toHaveLength(20);
+  });
+
   it('performance: a full derive on CeedaPak takes under 2 s in Node', async (ctx) => {
     const ceeda = local.find((f) => /ceeda/i.test(f.name));
     if (!ceeda) return ctx.skip('no CeedaPak save in fixtures/local/');
