@@ -77,7 +77,9 @@ export function resourceNodePopupLines(p: Partial<ResourceNodeProps>): string[] 
 /**
  * The dot layer. Size by purity (impure small, pure large, pure ringed in white), colour by
  * resource; nodes with an extractor on them fade, since the extractor's own dot sits on top.
- * Grows a little with zoom; `base` is the zoom where the whole map fits.
+ * Grows a little with zoom, then stops (like the machine dots) so zooming in to 10× opens gaps;
+ * `base` is the zoom where the whole map fits. A node is a touch bigger than a machine dot, so its
+ * ring still shows round the extractor on it.
  */
 export function resourceNodeLayer(base: number): LayerSpecification {
   const r = (impure: number, normal: number, pure: number) =>
@@ -87,7 +89,7 @@ export function resourceNodeLayer(base: number): LayerSpecification {
     type: 'circle',
     source: RESOURCE_NODES_SOURCE,
     paint: {
-      'circle-radius': ['interpolate', ['linear'], ['zoom'], base, r(2.2, 3, 3.8), base + 3, r(4, 5.2, 6.6), base + 5, r(5.5, 7, 9)],
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], base, r(2.2, 3, 3.8), base + 2, r(3.2, 4.2, 5.2), base + 4, r(3.8, 5, 6.2)],
       'circle-color': ['get', 'color'],
       'circle-opacity': ['case', ['get', 'occupied'], 0.35, 0.95],
       'circle-stroke-color': ['case', ['==', ['get', 'purity'], 'pure'], '#FFFFFF', '#0B0C0F'],
