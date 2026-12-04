@@ -31,6 +31,11 @@
 > **Revised 2026-11-28 (Step 6 Track 0, snapshot schema v3, D-6d):** `component` gains
 > `connection_state` (`connected` / `unconnected` / `partial`) on `conveyor_port` and
 > `pipe_port` rows; it is `NULL` for other kinds.
+>
+> **Revised 2026-12-04 (Phase 4.1, snapshot schema v4):** the transport tables (§1.3) are final
+> for SaveVersion 52 (spike round 3 on CeedaPak). New columns: `station.mode`,
+> `platform.smoothed_rate`, `drone_route.trip_seconds` / `items_in_per_trip` /
+> `items_out_per_trip`. Truck routes now come from the save.
 
 Every table has `snapshot_id`. **Keep the current and previous snapshots** (for diffing on re-import) and delete anything older.
 
@@ -74,23 +79,28 @@ Every table has `snapshot_id`. **Keep the current and previous snapshots** (for 
 
 **`resource_node`**: `snapshot_id`, `key`, `resource_short`, `purity` (`impure`/`normal`/`pure`, game-mode overrides included), `x`, `y`, `z`, `extractor_key` null.
 
-### 1.3 Transport — ⚠️ PROVISIONAL (finalize against a 1.2 save that has trains, trucks and drones)
+### 1.3 Transport (snapshot schema v4, Phase 4.1)
 
-**Round 2 findings (2026-11-28):** the 1.2 sample had no transport. Paths confirmed on a **SaveVersion 52** save (they may shift in 1.2's vehicle rework):
+Confirmed on **SaveVersion 52** by spike round 3 (CeedaPak: 6 trains, 17 stations, 31 platforms, 6 truck stations, 2 trucks,
+42 drone ports). See [spike-report-round3.md](spike-report-round3.md). 1.2 saves are SaveVersion 58; re-run the spike on the
+first 1.2 save with transport. Anything the importer can't find is listed in the import report's `provisionalTransport.missingPaths`.
 - Timetable: `BP_Train_C.properties.TimeTable` → `FGRailroadTimeTable.properties.mStops` (each stop carries a `DockingRuleSet`) → `timetable_stop` + `rules_json`
-- Platform mode: `properties.mIsInLoadMode` on the docking station → `platform.mode`
-- Drone destination: `FGDroneStationInfo.properties.mPairedStation` → `drone_route`
-- Trucks: `mDockingVehicleStatistics` on the truck station (route data is still unclear) → `vehicle_route_station` stays inferred
-- **Map markers: confirmed on 1.2:** `FGMapManager.properties.mMapMarkers` (name, icon, `Location`) → `map_marker` is now **firm**
+- Platform mode: `properties.mIsInLoadMode` on the docking station → `platform.mode`. The game omits it when true: **absent = load**, `false` = unload
+- Platform rate: `mSmoothedLoadRate` / `mSmoothedUnloadRate` (the one for its mode) → `platform.smoothed_rate`, raw (unit unconfirmed; likely items/s)
+- Truck station mode: `Build_TruckStation_C.properties.mIsInLoadMode`, same rule → `station.mode`
+- Trucks: `Build_TruckStation_C.properties.mDockingVehicleStatistics` names the trucks that docked there → `vehicle_route_station` (`inferred = 1`, one row per truck per station, in station-key order; the save doesn't record stop order)
+- Drone destination: `FGDroneStationInfo.properties.mPairedStation` → `drone_route`; trip averages from that port's `mLatestDroneTrips` (incoming = destination → home)
+- **Map markers: confirmed on 1.2:** `FGMapManager.properties.mMapMarkers` (name, icon, `Location`) → `map_marker`
+
 | Table | Columns |
 |---|---|
-| `station` | `snapshot_id`, `key`, `buildable_key`, `type` (`train`/`truck`/`drone`), `name` |
-| `platform` | `snapshot_id`, `key`, `station_key`, `index`, `medium` (`solid`/`fluid`), `mode` (`load`/`unload`/`unknown`) |
+| `station` | `snapshot_id`, `key`, `buildable_key`, `type` (`train`/`truck`/`drone`), `name`, `mode` (`load`/`unload`, trucks only; null otherwise) |
+| `platform` | `snapshot_id`, `key`, `station_key`, `index`, `medium` (`solid`/`fluid`), `mode` (`load`/`unload`/`unknown`), `smoothed_rate` null |
 | `vehicle` | `snapshot_id`, `key`, `type` (`train`/`truck`/`fluid_truck`/`drone`), `name` |
 | `timetable_stop` | `snapshot_id`, `vehicle_key`, `seq`, `station_key`, `rules_json` |
-| `drone_route` | `snapshot_id`, `port_key`, `destination_port_key` |
-| `vehicle_route_station` | `snapshot_id`, `vehicle_key`, `seq`, `station_key`, `inferred` (bool; trucks are inferred from the recorded path) |
-| `map_marker` | `snapshot_id`, `id`, `name`, `x`, `y`, `z`, `icon` (nice-to-have; round 1 didn't find markers) |
+| `drone_route` | `snapshot_id`, `port_key`, `destination_port_key`, `trip_seconds`, `items_in_per_trip`, `items_out_per_trip` (null when the port has no trips) |
+| `vehicle_route_station` | `snapshot_id`, `vehicle_key`, `seq`, `station_key`, `inferred` (bool; trains from timetables = 0, trucks from docking stats = 1) |
+| `map_marker` | `snapshot_id`, `id`, `name`, `x`, `y`, `z`, `icon` |
 
 ---
 

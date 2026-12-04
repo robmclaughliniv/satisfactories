@@ -421,7 +421,7 @@ describe('map_marker', () => {
   });
 });
 
-describe('provisional transport', () => {
+describe('transport (schema v4)', () => {
   const STATION = '/Game/FactoryGame/Buildable/Factory/Train/Station/Build_TrainStation.Build_TrainStation_C';
   const DOCK = '/Game/FactoryGame/Buildable/Factory/Train/Station/Build_TrainDockingStation.Build_TrainDockingStation_C';
   const EMPTY = '/Game/FactoryGame/Buildable/Factory/Train/Station/Build_TrainPlatformEmpty.Build_TrainPlatformEmpty_C';
@@ -497,7 +497,7 @@ describe('provisional transport', () => {
       ['drone', 'Port 2'],
     ]);
     expect(tables.platform).toEqual([
-      { snapshot_id: 'snap-1', key: key('Build_TrainDockingStation_C_1'), station_key: key('Build_TrainStation_C_1'), index: 2, medium: 'solid', mode: 'unload' },
+      { snapshot_id: 'snap-1', key: key('Build_TrainDockingStation_C_1'), station_key: key('Build_TrainStation_C_1'), index: 2, medium: 'solid', mode: 'unload', smoothed_rate: null },
     ]);
     expect(tables.vehicle).toEqual([{ snapshot_id: 'snap-1', key: key('BP_Train_C_1'), type: 'train', name: 'Transit Train' }]);
     expect(tables.timetable_stop!.map((s) => [s.seq, s.station_key, JSON.parse(s.rules_json)])).toEqual([
@@ -505,7 +505,10 @@ describe('provisional transport', () => {
       [1, key('Build_TrainStation_C_2'), { DockingDefinition: 'TDD_LoadUnloadOnce', DockForDuration: 15 }],
     ]);
     expect(tables.vehicle_route_station!.map((s) => [s.seq, s.inferred])).toEqual([[0, false], [1, false]]);
-    expect(tables.drone_route).toEqual([{ snapshot_id: 'snap-1', port_key: key('Build_DroneStation_C_1'), destination_port_key: key('Build_DroneStation_C_2') }]);
+    expect(tables.station!.map((s) => s.mode)).toEqual([null, null, null, null]);
+    expect(tables.drone_route).toEqual([
+      { snapshot_id: 'snap-1', port_key: key('Build_DroneStation_C_1'), destination_port_key: key('Build_DroneStation_C_2'), trip_seconds: null, items_in_per_trip: null, items_out_per_trip: null },
+    ]);
     expect(report.provisionalTransport).toEqual({ included: true, missingPaths: [] });
   });
 
@@ -532,6 +535,58 @@ describe('provisional transport', () => {
       [key('Build_TrainDockingStation_C_1'), key('Build_TrainStation_C_A'), 1],
       [key('Build_TrainDockingStation_C_2'), key('Build_TrainStation_C_B'), 1],
     ]);
+  });
+
+  it('reads a platform with no mIsInLoadMode as load, with the load rate (spike round 3)', () => {
+    const objects = railYard().map((o) =>
+      o.instanceName === key('Build_TrainDockingStation_C_1')
+        ? { ...o, properties: { mSmoothedLoadRate: floatProp('mSmoothedLoadRate', 13.75), mSmoothedUnloadRate: floatProp('mSmoothedUnloadRate', 2) } }
+        : o,
+    ) as SaveObjectLike[];
+    const { tables } = run(objects);
+    expect(tables.platform!.map((p) => [p.mode, p.smoothed_rate])).toEqual([['load', 13.75]]);
+  });
+
+  it('reads truck stations, their mode and the trucks that docked there', () => {
+    const TS = '/Game/FactoryGame/Buildable/Factory/TruckStation/Build_TruckStation.Build_TruckStation_C';
+    const TRUCK = '/Game/FactoryGame/Buildable/Vehicle/Truck/BP_Truck.BP_Truck_C';
+    const truckRef = (name: string) => ({ levelName: 'Persistent_Level', pathName: name ? key(name) : '' });
+    const docked = (...trucks: string[]) => ({
+      mDockingVehicleStatistics: { type: 'MapProperty', name: 'mDockingVehicleStatistics', values: trucks.map((t) => [truckRef(t), { type: 'DockingVehicleStatistics', properties: {} }]) },
+    });
+    const dockInfo = (n: number) => ({
+      typePath: '/Script/FactoryGame.FGDockingStationInfo',
+      instanceName: key(`FGDockingStationInfo_${n}`),
+      properties: { mStation: objProp('mStation', key(`Build_TruckStation_C_${n}`)) },
+    });
+    const objects = [
+      entity(TS, 'Build_TruckStation_C_1', docked('BP_Truck_C_1')),
+      entity(TS, 'Build_TruckStation_C_2', { mIsInLoadMode: { type: 'BoolProperty', name: 'mIsInLoadMode', value: false }, ...docked('BP_Truck_C_1', '') }),
+      dockInfo(1),
+      dockInfo(2),
+      entity(TRUCK, 'BP_Truck_C_1'),
+    ] as SaveObjectLike[];
+    const { tables, report } = run(objects);
+    expect(tables.station!.map((s) => [s.type, s.mode])).toEqual([['truck', 'load'], ['truck', 'unload']]);
+    expect(tables.vehicle_route_station!.map((r) => [r.vehicle_key, r.seq, r.station_key, r.inferred])).toEqual([
+      [key('BP_Truck_C_1'), 0, key('Build_TruckStation_C_1'), true],
+      [key('BP_Truck_C_1'), 1, key('Build_TruckStation_C_2'), true],
+    ]);
+    expect(report.provisionalTransport.missingPaths).toEqual([]);
+  });
+
+  it('averages a drone port\'s latest trips onto its route', () => {
+    const trip = (secs: number, inc: number, out: number) => ({
+      type: 'DroneTripInformation',
+      properties: { TripDuration: floatProp('TripDuration', secs), IncomingItemCount: { type: 'IntProperty', name: 'IncomingItemCount', value: inc }, OutgoingItemCount: { type: 'IntProperty', name: 'OutgoingItemCount', value: out } },
+    });
+    const objects = drones().map((o) =>
+      o.instanceName === key('FGDroneStationInfo_1')
+        ? { ...o, properties: { ...o.properties, mLatestDroneTrips: { type: 'StructArrayProperty', name: 'mLatestDroneTrips', values: [trip(100, 400, 0), trip(120, 500, 10)] } } }
+        : o,
+    ) as SaveObjectLike[];
+    const { tables } = run(objects);
+    expect(tables.drone_route!.map((d) => [d.trip_seconds, d.items_in_per_trip, d.items_out_per_trip])).toEqual([[110, 450, 5]]);
   });
 
   it('leaves tables empty and lists what is missing instead of throwing', () => {

@@ -1,4 +1,4 @@
--- Snapshot schema v3. Zod row schemas in src/snapshot/tables.ts must match columns (parity test).
+-- Snapshot schema v4. Zod row schemas in src/snapshot/tables.ts must match columns (parity test).
 --
 -- v2 (Step 4c): buildable and component rows carry an integer `id` (the rowid), assigned by
 -- whoever builds the snapshot, unique within one snapshot. Every column that points at a
@@ -8,6 +8,9 @@
 --
 -- v3 (Step 6, D-6d): component.connection_state says whether a conveyor or pipe port's
 -- `mConnectedComponent` resolved. NULL for components that are not belt or pipe ports.
+--
+-- v4 (Phase 4.1): the transport tables are final (spike round 3, confirmed on SaveVersion 52).
+-- station.mode (truck stations), platform.smoothed_rate and the drone_route trip columns are new.
 
 CREATE TABLE IF NOT EXISTS meta (
   key TEXT PRIMARY KEY NOT NULL,
@@ -150,17 +153,17 @@ CREATE TABLE IF NOT EXISTS resource_node (
   PRIMARY KEY (snapshot_id, key)
 );
 
--- @provisional finalize after spike round 2
 CREATE TABLE IF NOT EXISTS station (
   snapshot_id TEXT NOT NULL,
   key TEXT NOT NULL,
   buildable_id INTEGER NOT NULL, -- buildable.id
   type TEXT NOT NULL CHECK (type IN ('train', 'truck', 'drone')),
   name TEXT NOT NULL,
+  -- Truck stations only (`mIsInLoadMode`, absent = load). NULL for train stations and drone ports.
+  mode TEXT CHECK (mode IN ('load', 'unload')),
   PRIMARY KEY (snapshot_id, key)
 );
 
--- @provisional finalize after spike round 2
 CREATE TABLE IF NOT EXISTS platform (
   snapshot_id TEXT NOT NULL,
   key TEXT NOT NULL,
@@ -168,10 +171,12 @@ CREATE TABLE IF NOT EXISTS platform (
   "index" INTEGER NOT NULL,
   medium TEXT NOT NULL CHECK (medium IN ('solid', 'fluid')),
   mode TEXT NOT NULL CHECK (mode IN ('load', 'unload', 'unknown')),
+  -- The game's mSmoothedLoadRate / mSmoothedUnloadRate for its mode, as saved (unit unconfirmed,
+  -- likely items per second). NULL when the save has none.
+  smoothed_rate REAL,
   PRIMARY KEY (snapshot_id, key)
 );
 
--- @provisional finalize after spike round 2
 CREATE TABLE IF NOT EXISTS vehicle (
   snapshot_id TEXT NOT NULL,
   key TEXT NOT NULL,
@@ -180,7 +185,6 @@ CREATE TABLE IF NOT EXISTS vehicle (
   PRIMARY KEY (snapshot_id, key)
 );
 
--- @provisional finalize after spike round 2
 CREATE TABLE IF NOT EXISTS timetable_stop (
   snapshot_id TEXT NOT NULL,
   vehicle_key TEXT NOT NULL,
@@ -190,15 +194,17 @@ CREATE TABLE IF NOT EXISTS timetable_stop (
   PRIMARY KEY (snapshot_id, vehicle_key, seq)
 );
 
--- @provisional finalize after spike round 2
 CREATE TABLE IF NOT EXISTS drone_route (
   snapshot_id TEXT NOT NULL,
   port_key TEXT NOT NULL,
   destination_port_key TEXT NOT NULL,
+  -- Averages over the home port's mLatestDroneTrips; NULL when it has no trips.
+  trip_seconds REAL,
+  items_in_per_trip REAL,  -- destination → home
+  items_out_per_trip REAL, -- home → destination
   PRIMARY KEY (snapshot_id, port_key)
 );
 
--- @provisional finalize after spike round 2
 CREATE TABLE IF NOT EXISTS vehicle_route_station (
   snapshot_id TEXT NOT NULL,
   vehicle_key TEXT NOT NULL,
@@ -208,7 +214,6 @@ CREATE TABLE IF NOT EXISTS vehicle_route_station (
   PRIMARY KEY (snapshot_id, vehicle_key, seq)
 );
 
--- @provisional finalize after spike round 2
 CREATE TABLE IF NOT EXISTS map_marker (
   snapshot_id TEXT NOT NULL,
   id TEXT NOT NULL,

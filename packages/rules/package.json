@@ -11,7 +11,9 @@
     "check": "tsc --noEmit",
     "report": "tsx scripts/report.ts",
     "report:diff": "tsx scripts/reportDiff.ts",
-    "plan:report": "tsx scripts/planReport.ts"
+    "plan:report": "tsx scripts/planReport.ts",
+    "spike:transport": "tsx scripts/spikeTransport.ts",
+    "spike:import": "tsx scripts/spikeImport.ts"
   },
   "dependencies": {
     "@satisfactories/model": "workspace:*",

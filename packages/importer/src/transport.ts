@@ -1,7 +1,8 @@
 /**
- * PROVISIONAL transport tables (handoff §2, schema-design-step3 §1.3). Paths were confirmed on
- * SaveVersion 52 by the spike and on 265.sav (SV46) here; 1.2's vehicle rework may move them.
- * Anything not found is left empty and listed in `missingPaths`. Nothing here throws.
+ * Transport tables (schema-design-step3 §1.3, snapshot schema v4). Paths were confirmed on
+ * SaveVersion 52 by spike round 3 (CeedaPak: trains, trucks, drones) and on 265.sav (SV46);
+ * 1.2's vehicle rework may move them. Anything not found is left empty and listed in
+ * `missingPaths`. Nothing here throws.
  */
 import type {
   DroneRouteRow,
@@ -11,7 +12,7 @@ import type {
   VehicleRouteStationRow,
   VehicleRow,
 } from '@satisfactories/model';
-import { arrayValues, bool, ref, shortClass, text } from './props';
+import { arrayValues, bool, num, prop, ref, shortClass, text } from './props';
 import type { SaveObjectLike } from './saveLike';
 
 export type TransportTables = {
@@ -32,6 +33,12 @@ export type TransportInput = {
 };
 
 const TRAIN_STATION = 'Build_TrainStation_C';
+const TRUCK_STATION = 'Build_TruckStation_C';
+
+/** `mIsInLoadMode`: the game omits it at its default, which is load (spike round 3). */
+function loadMode(o: SaveObjectLike | undefined): 'load' | 'unload' {
+  return o && bool(o, 'mIsInLoadMode') === false ? 'unload' : 'load';
+}
 const DOCK_SOLID = /^Build_TrainDockingStation_C$/;
 const DOCK_FLUID = /^Build_TrainDockingStationLiquid_C$/;
 const PLATFORM_ANY = /^Build_Train(DockingStation|DockingStationLiquid|PlatformEmpty|PlatformEmpty_02)?_C$|^Build_TrainPlatform/;
@@ -74,6 +81,7 @@ export function mapTransport({ snapshotId, objects, byName, buildableIds }: Tran
   const drones: SaveObjectLike[] = [];
   const savedPaths: SaveObjectLike[] = [];
   const trainStations: SaveObjectLike[] = [];
+  const truckStations: SaveObjectLike[] = [];
   for (const o of objects) {
     switch (shortClass(o.typePath)) {
       case 'FGTrainStationIdentifier': trainIds.push(o); break;
@@ -85,6 +93,7 @@ export function mapTransport({ snapshotId, objects, byName, buildableIds }: Tran
       case 'BP_DroneTransport_C': drones.push(o); break;
       case 'FGSavedWheeledVehiclePath': savedPaths.push(o); break;
       case TRAIN_STATION: trainStations.push(o); break;
+      case TRUCK_STATION: truckStations.push(o); break;
     }
   }
 
@@ -98,7 +107,7 @@ export function mapTransport({ snapshotId, objects, byName, buildableIds }: Tran
     const id = buildableIds.get(key);
     if (id === undefined || seenStations.has(key)) return;
     seenStations.add(key);
-    t.station.push({ snapshot_id: snapshotId, key, buildable_id: id, type, name: name ?? '' });
+    t.station.push({ snapshot_id: snapshotId, key, buildable_id: id, type, name: name ?? '', mode: type === 'truck' ? loadMode(byName.get(key)) : null });
   };
   for (const i of trainIds) addStation(i, 'train', text(i, 'mStationName'), 'FGTrainStationIdentifier.properties.mStation');
   for (const i of droneInfos) addStation(i, 'drone', text(i, 'mBuildingTag'), 'FGDroneStationInfo.properties.mStation');
@@ -133,15 +142,15 @@ export function mapTransport({ snapshotId, objects, byName, buildableIds }: Tran
           if (!medium) continue; // empty platforms count towards the index but get no row
           const held = platformByKey.get(platformKey);
           if (held && held.index <= index) continue;
-          const load = bool(p, 'mIsInLoadMode');
+          const mode = loadMode(p);
           platformByKey.set(platformKey, {
             snapshot_id: snapshotId,
             key: platformKey,
             station_key: st.instanceName,
             index,
             medium,
-            // The game omits the property at its default; we don't know that default for sure.
-            mode: load === true ? 'load' : load === false ? 'unload' : 'unknown',
+            mode,
+            smoothed_rate: num(p, mode === 'load' ? 'mSmoothedLoadRate' : 'mSmoothedUnloadRate'),
           });
         }
       }
@@ -180,9 +189,25 @@ export function mapTransport({ snapshotId, objects, byName, buildableIds }: Tran
     const list = ref(v, 'mTargetList');
     t.vehicle.push({ snapshot_id: snapshotId, key: v.instanceName, type: 'truck', name: (list && pathNameByTargetList.get(list)) ?? '' });
   }
-  if (wheeled.length) {
-    // The save records a truck's driving path as target points, not the stations it docks at.
-    missing.add('BP_Truck_C.properties.mTargetList → truck stations (route stations not linked in the save)');
+  // Truck stations record which trucks docked there (`mDockingVehicleStatistics`), so a truck's
+  // stations come from the save. The stop order isn't recorded: rows go in station-key order and
+  // are marked inferred (seen docking, not a configured route). Stale entries name no truck.
+  const truckKeys = new Set(wheeled.map((v) => v.instanceName));
+  const stationsOfTruck = new Map<string, Set<string>>();
+  for (const st of truckStations) {
+    if (!seenStations.has(st.instanceName)) continue;
+    const stats = prop(st, 'mDockingVehicleStatistics') as { values?: unknown[] } | undefined;
+    if (!stats) { if (wheeled.length) missing.add('Build_TruckStation_C.properties.mDockingVehicleStatistics'); continue; }
+    for (const entry of Array.isArray(stats.values) ? stats.values : []) {
+      const truck = Array.isArray(entry) ? (entry[0] as { pathName?: string } | undefined)?.pathName : undefined;
+      if (!truck || !truckKeys.has(truck)) continue;
+      (stationsOfTruck.get(truck) ?? stationsOfTruck.set(truck, new Set()).get(truck)!).add(st.instanceName);
+    }
+  }
+  for (const truck of [...stationsOfTruck.keys()].sort()) {
+    [...stationsOfTruck.get(truck)!].sort().forEach((stationKey, seq) => {
+      t.vehicle_route_station.push({ snapshot_id: snapshotId, vehicle_key: truck, seq, station_key: stationKey, inferred: true });
+    });
   }
   for (const d of drones) t.vehicle.push({ snapshot_id: snapshotId, key: d.instanceName, type: 'drone', name: '' });
 
@@ -193,8 +218,21 @@ export function mapTransport({ snapshotId, objects, byName, buildableIds }: Tran
     if (!port || !pairedInfo) continue; // an unpaired port is normal
     const dest = stationKeyByInfo.get(pairedInfo);
     if (!dest) { missing.add('FGDroneStationInfo.properties.mPairedStation'); continue; }
-    t.drone_route.push({ snapshot_id: snapshotId, port_key: port, destination_port_key: dest });
+    t.drone_route.push({ snapshot_id: snapshotId, port_key: port, destination_port_key: dest, ...droneTrips(i) });
   }
 
   return { tables: t, missingPaths: [...missing].sort() };
+}
+
+/** Averages of a port's `mLatestDroneTrips` (incoming = destination → home). Nulls when it has none. */
+function droneTrips(info: SaveObjectLike): { trip_seconds: number | null; items_in_per_trip: number | null; items_out_per_trip: number | null } {
+  const trips = arrayValues(info, 'mLatestDroneTrips')
+    .map((v) => v?.properties)
+    .filter((p): p is Record<string, unknown> => !!p && typeof p === 'object');
+  const avg = (name: string): number | null => {
+    const xs = trips.map((p) => num({ properties: p } as never, name)).filter((x): x is number => x !== null);
+    return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
+  };
+  if (!trips.length) return { trip_seconds: null, items_in_per_trip: null, items_out_per_trip: null };
+  return { trip_seconds: avg('TripDuration'), items_in_per_trip: avg('IncomingItemCount'), items_out_per_trip: avg('OutgoingItemCount') };
 }

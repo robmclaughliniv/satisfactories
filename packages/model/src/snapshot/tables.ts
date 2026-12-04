@@ -218,10 +218,9 @@ export const ResourceNodeRowSchema = z.object({
 });
 export type ResourceNodeRow = z.infer<typeof ResourceNodeRowSchema>;
 
-/** @provisional finalize after spike round 2 */
+/** Transport tables: final in snapshot schema v4 (spike round 3, confirmed on SaveVersion 52). */
 export const StationTypeSnapSchema = z.enum(['train', 'truck', 'drone']);
 
-/** @provisional finalize after spike round 2 */
 export const StationRowSchema = z.object({
   snapshot_id: z.string(),
   key: z.string(),
@@ -229,14 +228,14 @@ export const StationRowSchema = z.object({
   buildable_id: RowIdSchema,
   type: StationTypeSnapSchema,
   name: z.string(),
+  /** Truck stations only (`mIsInLoadMode`, absent = load); null otherwise. */
+  mode: z.enum(['load', 'unload']).nullable(),
 });
 export type StationRow = z.infer<typeof StationRowSchema>;
 
-/** @provisional finalize after spike round 2 */
 export const PlatformMediumSchema = z.enum(['solid', 'fluid']);
 export const PlatformModeSchema = z.enum(['load', 'unload', 'unknown']);
 
-/** @provisional finalize after spike round 2 */
 export const PlatformRowSchema = z.object({
   snapshot_id: z.string(),
   key: z.string(),
@@ -244,13 +243,13 @@ export const PlatformRowSchema = z.object({
   index: z.number().int(),
   medium: PlatformMediumSchema,
   mode: PlatformModeSchema,
+  /** `mSmoothedLoadRate` / `mSmoothedUnloadRate` for its mode, as saved (unit unconfirmed). */
+  smoothed_rate: z.number().nullable(),
 });
 export type PlatformRow = z.infer<typeof PlatformRowSchema>;
 
-/** @provisional finalize after spike round 2 */
 export const VehicleTypeSnapSchema = z.enum(['train', 'truck', 'fluid_truck', 'drone']);
 
-/** @provisional finalize after spike round 2 */
 export const VehicleRowSchema = z.object({
   snapshot_id: z.string(),
   key: z.string(),
@@ -259,7 +258,6 @@ export const VehicleRowSchema = z.object({
 });
 export type VehicleRow = z.infer<typeof VehicleRowSchema>;
 
-/** @provisional finalize after spike round 2 */
 export const TimetableStopRowSchema = z.object({
   snapshot_id: z.string(),
   vehicle_key: z.string(),
@@ -269,15 +267,19 @@ export const TimetableStopRowSchema = z.object({
 });
 export type TimetableStopRow = z.infer<typeof TimetableStopRowSchema>;
 
-/** @provisional finalize after spike round 2 */
 export const DroneRouteRowSchema = z.object({
   snapshot_id: z.string(),
   port_key: z.string(),
   destination_port_key: z.string(),
+  /** Averages over the home port's `mLatestDroneTrips`; null when it has none. */
+  trip_seconds: z.number().nullable(),
+  /** Items per trip from the destination to this (home) port. */
+  items_in_per_trip: z.number().nullable(),
+  /** Items per trip from this (home) port to the destination. */
+  items_out_per_trip: z.number().nullable(),
 });
 export type DroneRouteRow = z.infer<typeof DroneRouteRowSchema>;
 
-/** @provisional finalize after spike round 2 */
 export const VehicleRouteStationRowSchema = z.object({
   snapshot_id: z.string(),
   vehicle_key: z.string(),
@@ -287,7 +289,6 @@ export const VehicleRouteStationRowSchema = z.object({
 });
 export type VehicleRouteStationRow = z.infer<typeof VehicleRouteStationRowSchema>;
 
-/** @provisional finalize after spike round 2 */
 export const MapMarkerRowSchema = z.object({
   snapshot_id: z.string(),
   id: z.string(),
