@@ -61,6 +61,15 @@ export function isTextEditingTarget(target: EventTarget | null): boolean {
   return false;
 }
 
+/**
+ * True when a dialog is on screen. Covers dialogs that aren't in the store's modal fields (the
+ * confirm-line dialog, the import dialog, the audit overview), so a shortcut never undoes the
+ * world behind one.
+ */
+export function isDialogOpen(root: Pick<ParentNode, 'querySelector'> | null = typeof document === 'undefined' ? null : document): boolean {
+  return !!root?.querySelector('[role="dialog"], [aria-modal="true"]');
+}
+
 export type UndoShortcut = 'undo' | 'redo' | null;
 
 /** Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z and Ctrl+Y redo. */

@@ -1,6 +1,6 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { useStore } from '../state/store';
-import { isTextEditingTarget, undoShortcut, useUndoMessage, useUndoState } from '../decisions/undo';
+import { isDialogOpen, isTextEditingTarget, undoShortcut, useUndoMessage, useUndoState } from '../decisions/undo';
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 const UNDO_KEYS = IS_MAC ? '⌘Z' : 'Ctrl+Z';
@@ -57,7 +57,7 @@ export function UndoControls() {
       const which = undoShortcut(e);
       if (!which || e.defaultPrevented || e.repeat) return;
       if (isTextEditingTarget(e.target)) return;
-      if (live.current.blocked) return;
+      if (live.current.blocked || isDialogOpen()) return;
       e.preventDefault();
       void (which === 'undo' ? live.current.undo() : live.current.redo());
     };

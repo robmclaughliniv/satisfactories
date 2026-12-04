@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isTextEditingTarget, undoShortcut } from './undo';
+import { isDialogOpen, isTextEditingTarget, undoShortcut } from './undo';
 
 const key = (k: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean }> = {}) => ({
   key: k,
@@ -45,5 +45,16 @@ describe('isTextEditingTarget', () => {
     expect(isTextEditingTarget(el('DIV'))).toBe(false);
     expect(isTextEditingTarget(null)).toBe(false);
     expect(isTextEditingTarget({} as EventTarget)).toBe(false);
+  });
+});
+
+describe('isDialogOpen', () => {
+  it('sees any dialog on the page, not only the store-tracked modals', () => {
+    const seen: string[] = [];
+    const root = (found: boolean) => ({ querySelector: (sel: string) => (seen.push(sel), found ? ({} as Element) : null) });
+    expect(isDialogOpen(root(true))).toBe(true);
+    expect(isDialogOpen(root(false))).toBe(false);
+    expect(seen[0]).toContain('[role="dialog"]');
+    expect(isDialogOpen(null)).toBe(false);
   });
 });
