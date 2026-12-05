@@ -1,6 +1,9 @@
 import { ProductionLineConnections } from '../ProductionLineConnections';
 import { FactoryFromSave, FactorySaveLines, useFactoryFromSave, type FactorySaveData } from '../../fromSave/FactoryFromSave';
 import { SaveFactoryBalance } from '../../fromSave/SaveFactoryBalance';
+import { SaveResourceModal } from '../../fromSave/SaveResourceModal';
+import { useSaveFactoryItems, type SaveFactoryInfo } from '../../fromSave/useSaveFactoryItems';
+import { SaveFavoriteCard } from '../../fromSave/SaveFavoriteCard';
 import type { SaveBalance } from '@satisfactories/snapshot-store';
 import { ResourceBalanceModal, efficiencyLabel } from '../modals/ResourceBalanceModal';
 import { LineEditor } from '../LineEditor';
@@ -25,6 +28,10 @@ export function FactoryScreen() {
   const world = useWorld();
   const f = factory(st.selFactory);
   const saveData = useFactoryFromSave(world?.id, f?.id);
+  // Rob, Dec 5: per-item balance, imports and exports of an imported factory, shared by the three
+  // panels and the resource detail panel.
+  const saveInfo = useSaveFactoryItems(world.id, f?.id ?? '', saveData, world.factories);
+  const [saveDetail, setSaveDetail] = useState<string | null>(null);
   if (!f) return null;
 
   const agg = aggregate(f);
@@ -34,19 +41,23 @@ export function FactoryScreen() {
   const save: FactorySave | null = saveData.linked
     ? { group: saveData.balance?.factories[f.id] ?? null, names: saveData.balance?.names ?? {} }
     : null;
+  const detail = saveDetail && saveInfo ? saveInfo.byCls[saveDetail] : undefined;
   return (
-    <SplitLayout
-      id="factory"
-      screen
-      stackOnMobile
-      left={{ defaultWidth: 280, minWidth: 200, maxWidth: 420 }}
-      right={{ defaultWidth: 262, minWidth: 200, maxWidth: 420 }}
-      panes={{
-        left: <IdentityPanel f={f} agg={agg} openFactory={openFactory} world={world} save={save} saveData={saveData} />,
-        main: <ProductionPanel f={f} agg={agg} effAgg={effAgg} saveData={saveData} />,
-        right: <RightPanel f={f} effAgg={effAgg} save={save} />,
-      }}
-    />
+    <>
+      {detail && <SaveResourceModal key={detail.cls} balance={detail} onClose={() => setSaveDetail(null)} onOpenFactory={(id) => { setSaveDetail(null); openFactory(id); }} />}
+      <SplitLayout
+        id="factory"
+        screen
+        stackOnMobile
+        left={{ defaultWidth: 280, minWidth: 200, maxWidth: 420 }}
+        right={{ defaultWidth: 262, minWidth: 200, maxWidth: 420 }}
+        panes={{
+          left: <IdentityPanel f={f} agg={agg} openFactory={openFactory} world={world} save={save} saveData={saveData} saveInfo={saveInfo} />,
+          main: <ProductionPanel f={f} agg={agg} effAgg={effAgg} saveData={saveData} saveInfo={saveInfo} onOpenSaveItem={setSaveDetail} />,
+          right: <RightPanel f={f} effAgg={effAgg} save={save} saveInfo={saveInfo} onOpenSaveItem={setSaveDetail} />,
+        }}
+      />
+    </>
   );
 }
 
@@ -62,6 +73,7 @@ function IdentityPanel({
   world,
   save,
   saveData,
+  saveInfo,
 }: {
   f: Factory;
   agg: ReturnType<typeof aggregate>;
@@ -69,6 +81,7 @@ function IdentityPanel({
   world: World;
   save: FactorySave | null;
   saveData: FactorySaveData;
+  saveInfo: SaveFactoryInfo | null;
 }) {
   const built = !!save?.group && save.group.machines > 0;
   // A factory with built machines in the save isn't "Planned", whatever the stored status says
@@ -93,6 +106,18 @@ function IdentityPanel({
       linked.push({name:other.name,color:other.color,dir:outbound ? '→ out' : '← in',item:item.item,id:other.id});
     }
   }));
+  // Rob, Dec 5: an imported factory's links to other factories from the save (trains, trucks,
+  // drones, belts and pipes), confirmed or suggested.
+  for (const t of saveInfo ? [...saveInfo.imports, ...saveInfo.exports] : []) {
+    const other = t.partnerFactoryId ? world.factories.find((x) => x.id === t.partnerFactoryId) : undefined;
+    if (!other) continue;
+    const item = saveInfo!.byCls[t.item_short]?.item ?? t.item_short;
+    const outbound = t.dir === 'export';
+    const key = `${other.id}:${outbound}:${item}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    linked.push({ name: other.name, color: other.color, dir: (outbound ? '→ out' : '← in') + (t.status === 'suggested' ? ' ?' : ''), item, id: other.id });
+  }
   const coverStyle: CSSProperties = {
     position: 'relative',
     height: 118,
@@ -201,11 +226,15 @@ function ProductionPanel({
   agg,
   effAgg,
   saveData,
+  saveInfo,
+  onOpenSaveItem,
 }: {
   f: Factory;
   agg: ReturnType<typeof aggregate>;
   effAgg: ReturnType<typeof aggregateEffective>;
   saveData: FactorySaveData;
+  saveInfo: SaveFactoryInfo | null;
+  onOpenSaveItem: (cls: string) => void;
 }) {
   const { st, up } = useStore();
   const world = useWorld();
@@ -246,7 +275,9 @@ function ProductionPanel({
     .map((item) => balanceForItem(item))
     .sort((a, b) => a.net - b.net);
 
-  const favorites = (f.favoriteItems ?? []).filter((item) => !!resKeys[item]).map((item) => balanceForItem(item));
+  // An imported factory's favorites come from the save (Rob, Dec 5); planned items keep their card.
+  const saveFavorites = saveInfo ? (f.favoriteItems ?? []).flatMap((item) => (saveInfo.clsByName[item] ? [saveInfo.byCls[saveInfo.clsByName[item]]] : [])) : [];
+  const favorites = (f.favoriteItems ?? []).filter((item) => !!resKeys[item] && !saveInfo?.clsByName[item]).map((item) => balanceForItem(item));
 
   const startSectionEdit = (secId: string, name: string) => {
     setEditingSectionId(secId);
@@ -425,14 +456,17 @@ function ProductionPanel({
 
       <AccordionSection
         title="Favorites"
-        count={favorites.length}
+        count={favorites.length + saveFavorites.length}
         icon={<span style={{ color: '#F5A95B', fontSize: 12 }}>★</span>}
         expanded={acc.favorites}
         onToggle={() => setAcc((s) => ({ ...s, favorites: !s.favorites }))}
       >
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(200px,1fr))', gap: 10 }}>
+          {saveFavorites.map((e) => (
+            <SaveFavoriteCard key={e.cls} e={e} onOpen={() => onOpenSaveItem(e.cls)} onUnstar={() => toggleFactoryItemFavorite(f.id, e.item)} />
+          ))}
           {favorites.map((rb) => renderBalanceCard(rb, true))}
-          {favorites.length === 0 && (
+          {favorites.length + saveFavorites.length === 0 && (
             <div style={{ gridColumn: '1/-1', border: '1px dashed #2A2F39', borderRadius: 10, padding: 18, textAlign: 'center', fontSize: 12, color: '#6B7280' }}>
               ★ Star items in Resource balance or Factory balance to pin them here.
             </div>
@@ -747,7 +781,19 @@ function ProductionPanel({
 
 // ===================== right panel: picker or balance =====================
 
-function RightPanel({ f, effAgg, save }: { f: Factory; effAgg: ReturnType<typeof aggregateEffective>; save: FactorySave | null }) {
+function RightPanel({
+  f,
+  effAgg,
+  save,
+  saveInfo,
+  onOpenSaveItem,
+}: {
+  f: Factory;
+  effAgg: ReturnType<typeof aggregateEffective>;
+  save: FactorySave | null;
+  saveInfo: SaveFactoryInfo | null;
+  onOpenSaveItem: (cls: string) => void;
+}) {
   const { st, up, openFactory } = useStore();
   const world = useWorld();
   const {
@@ -908,45 +954,8 @@ function RightPanel({ f, effAgg, save }: { f: Factory; effAgg: ReturnType<typeof
     const deleteExportLeg = (leg: { localInputId?: string; routeId?: string }) => {
       if (leg.routeId) removeRoute(leg.routeId);
     };
-    content = (
+    const plannedRoutes = (
       <>
-        <div style={{ fontFamily: SG, fontWeight: 600, fontSize: 14, marginBottom: 14 }}>Factory balance</div>
-
-        {save ? (
-          save.group ? (
-            <SaveFactoryBalance
-              group={save.group}
-              names={save.names}
-              favorites={f.favoriteItems ?? []}
-              onToggleFav={(item) => toggleFactoryItemFavorite(f.id, item)}
-            />
-          ) : (
-            <div style={{ fontSize: 11, color: '#5E646E', fontStyle: 'italic', marginBottom: 18 }}>Reading the save…</div>
-          )
-        ) : (
-        <>
-        <SectionLabel color="#5BCB86" mb={8}>
-          Produced here <span style={{ color: '#5E646E' }}>{produced.length}</span>
-        </SectionLabel>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginBottom: 18 }}>
-          {produced.map((x) => (
-            <ProducedRow
-              key={x.item}
-              name={x.item}
-              rate={'+' + fmt(x.out) + '/m'}
-              favorited={(f.favoriteItems ?? []).includes(x.item)}
-              onToggleFav={() => toggleFactoryItemFavorite(f.id, x.item)}
-            />
-          ))}
-          {produced.length === 0 && <div style={{ fontSize: 11, color: '#5E646E', fontStyle: 'italic' }}>Nothing produced yet — add a recipe.</div>}
-        </div>
-        </>
-        )}
-        {save && (
-          <div style={{ fontSize: 10, letterSpacing: '.06em', textTransform: 'uppercase', color: '#5E646E', margin: '4px 0 12px', borderTop: '1px solid #1C2027', paddingTop: 12 }}>
-            Planned routes
-          </div>
-        )}
 
         <SectionLabel color="#F5A95B" mb={8}>
           Imports <span style={{ color: '#5E646E' }}>{imports.length}</span>
@@ -1084,6 +1093,56 @@ function RightPanel({ f, effAgg, save }: { f: Factory; effAgg: ReturnType<typeof
             <span style={{ color: '#5BCB86', fontWeight: 600 }}>＋</span> Add Resource
           </button>
         </div>
+      </>
+    );
+    content = (
+      <>
+        <div style={{ fontFamily: SG, fontWeight: 600, fontSize: 14, marginBottom: 14 }}>Factory balance</div>
+
+        {save ? (
+          save.group ? (
+            <SaveFactoryBalance
+              group={save.group}
+              info={saveInfo}
+              favorites={f.favoriteItems ?? []}
+              onToggleFav={(item) => toggleFactoryItemFavorite(f.id, item)}
+              onOpenItem={onOpenSaveItem}
+              onOpenFactory={openFactory}
+            />
+          ) : (
+            <div style={{ fontSize: 11, color: '#5E646E', fontStyle: 'italic', marginBottom: 18 }}>Reading the save…</div>
+          )
+        ) : (
+        <>
+        <SectionLabel color="#5BCB86" mb={8}>
+          Produced here <span style={{ color: '#5E646E' }}>{produced.length}</span>
+        </SectionLabel>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginBottom: 18 }}>
+          {produced.map((x) => (
+            <ProducedRow
+              key={x.item}
+              name={x.item}
+              rate={'+' + fmt(x.out) + '/m'}
+              favorited={(f.favoriteItems ?? []).includes(x.item)}
+              onToggleFav={() => toggleFactoryItemFavorite(f.id, x.item)}
+            />
+          ))}
+          {produced.length === 0 && <div style={{ fontSize: 11, color: '#5E646E', fontStyle: 'italic' }}>Nothing produced yet — add a recipe.</div>}
+        </div>
+        </>
+        )}
+        {save ? (
+          // An imported factory's imports and exports come from the save (above); routes planned by
+          // hand stay here, folded away, until Phase 5 moves them into the plan layer.
+          <details data-testid="planned-routes" className="save-details" style={{ borderTop: '1px solid #1C2027', paddingTop: 10, marginTop: 4 }}>
+            <summary style={{ fontSize: 10, letterSpacing: '.06em', textTransform: 'uppercase', color: '#5E646E', cursor: 'pointer', marginBottom: 12 }}>
+              Planned routes <span style={{ color: '#4B515B' }}>· {imports.length + exportFlows.length}</span>
+            </summary>
+            {plannedRoutes}
+          </details>
+        ) : (
+          plannedRoutes
+        )}
       </>
     );
   }

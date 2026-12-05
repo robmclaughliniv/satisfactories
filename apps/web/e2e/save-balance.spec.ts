@@ -93,6 +93,21 @@ test('a factory drawn over the save shows its lines, balance and details from th
   const balance = page.getByTestId('factory-balance-from-save');
   await expect(balance).toBeVisible({ timeout: 30_000 });
   await expect(balance).toContainText('not measured throughput');
+  // Rob, Dec 5: each list is an accordion; an item opens its detail and can be starred into Favorites.
+  const produced = balance.getByTestId('balance-section-produced');
+  const wasOpen = (await produced.getAttribute('data-open')) === 'true';
+  if (!wasOpen) await produced.locator('button').first().click();
+  await expect(produced).toHaveAttribute('data-open', 'true');
+  const item = produced.getByTestId('balance-item').first();
+  const name = (await item.getAttribute('data-item'))!;
+  await item.getByTitle('Add to favorites').click();
+  await expect(page.getByTestId('save-favorite-card').filter({ hasText: name })).toBeVisible();
+  await item.getByRole('button', { name: `View ${name} detail` }).click();
+  await expect(page.getByTestId('save-resource-detail')).toContainText('Made by');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('save-resource-detail')).toHaveCount(0);
+  await produced.locator('button').first().click();
+  await expect(produced).toHaveAttribute('data-open', 'false');
 
   // Drawn over built machines: Operational, with a description from the save.
   await expect(page.getByText('Newly placed factory.')).toHaveCount(0);
