@@ -32,6 +32,7 @@ import {
 } from '../../map/layers/machineCategories';
 import { startMachineSource, type MachineSourceInfo } from '../../map/machineSource';
 import { MapErrorBoundary } from '../../map/MapErrorBoundary';
+import { BASEMAPS, DEFAULT_BASEMAP, getRememberedBasemap, rememberBasemap } from '../../map/tiles';
 import type { MapErrorKind } from '../../map/mapError';
 import { HEAVY_NETWORK_KINDS, NETWORK_OPTIONS, networkCounts } from '../../map/layers/networkKinds';
 import { loadHeavyNetwork, loadNetworkData, type HeavyNetwork } from '../../map/networkSource';
@@ -66,6 +67,13 @@ import type {
   WorldPointCm,
 } from '@satisfactories/snapshot-store';
 import { factoryBalance, itemFactoryNetsFromSave, UNASSIGNED_ID, worldSummary } from '../../fromSave/saveBalance';
+
+/** One line under each Base map option. */
+const BASEMAP_HINT: Record<string, string> = {
+  'game-16384': 'The in-game map art, sharp up close',
+  'terrain-16384': 'Biome colours, soft shading, no contours',
+  'relief-16384': 'Strong hill shading and outlines',
+};
 
 const linkButton: CSSProperties = {
   background: 'none',
@@ -292,6 +300,12 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
       rememberLayers(next);
       return next;
     });
+  }, []);
+  // The Base map dropdown: which hi-res art sits under everything. Remembered in this browser.
+  const [basemapId, setBasemapId] = useState(() => getRememberedBasemap().id);
+  const pickBasemap = useCallback((id: string) => {
+    rememberBasemap(id);
+    setBasemapId(id);
   }, []);
   // The Networks switches (rail, hypertubes, truck routes, drones, belts, power): all off at first, remembered
   // for the session. The data loads once per snapshot, the first time the map has a snapshot.
@@ -929,6 +943,34 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
             />
           </FilterDropdown>
         )}
+        {BASEMAPS.length > 1 && (
+          <FilterDropdown
+            id="basemap"
+            label="Base map"
+            value={BASEMAPS.find((t) => t.id === basemapId)?.label ?? DEFAULT_BASEMAP.label}
+            active={basemapId !== DEFAULT_BASEMAP.id}
+            title="Choose the map art under your factories"
+            width={250}
+          >
+            <FilterHeading>Map art</FilterHeading>
+            {BASEMAPS.map((t) => (
+              <FilterOption
+                key={t.id}
+                kind="radio"
+                testId={`basemap-option-${t.id}`}
+                title={BASEMAP_HINT[t.id] ?? t.label}
+                checked={basemapId === t.id}
+                onSelect={() => pickBasemap(t.id)}
+                label={
+                  <span style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                    <span>{t.label}</span>
+                    {BASEMAP_HINT[t.id] && <span style={{ fontSize: 10.5, color: '#6B7280' }}>{BASEMAP_HINT[t.id]}</span>}
+                  </span>
+                }
+              />
+            ))}
+          </FilterDropdown>
+        )}
         <div style={{ flex: 1 }}></div>
         <span data-m-hide="" style={{ fontSize: 11, color: '#6B7280', display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', flexShrink: 0 }}>
           <span style={{ width: 14, height: 0, borderTop: '2px dashed #F5A95B' }}></span>Hover a route to inspect its flow
@@ -1005,6 +1047,7 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
                       onMachineShiftClick={onMachineShiftClick}
                       lineLinks={lineArrows}
                       focusCenter={auditReq?.center ? { ...auditReq.center, token: auditReq.token } : null}
+                      basemap={basemapId}
                     />
                   </Suspense>
                 </MapErrorBoundary>

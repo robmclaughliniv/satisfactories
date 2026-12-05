@@ -39,12 +39,16 @@ import { fromLngLat, toLngLat } from './maplibre';
 import { lineLinksGeoJSON, type LineLinkArrow } from './lineLinks';
 import { warmMapImageCache, warmMapTileCache } from './offline';
 import {
-  BASEMAP_TILESET,
+  BASEMAPS,
+  basemapById,
   maplibreTileTemplate,
   offlineTileUrls,
   placePyramid,
   rewriteTileRequest,
+  tileRequestTilesetId,
   tileSizeForPixelRatio,
+  type PyramidPlacement,
+  type Tileset,
 } from './tiles';
 import {
   MACHINE_CIRCLE_LAYER_ID,
@@ -100,9 +104,19 @@ import { ringToWorld, shapesGeoJSON, worldToRing, type ShapeTool } from './shape
 
 const cal = MAP_CALIBRATION;
 const IMAGE_RECT = imageUnitRect(cal);
-/** Where the hi-res tile pyramid sits in MapLibre's grid; null (image only) for a non-square calibration. */
-const PYRAMID = placePyramid(IMAGE_RECT, BASEMAP_TILESET.levels);
-const MAP_TILES = 'map-tiles';
+/**
+ * Each base map's tile pyramid and where it sits in MapLibre's grid. Empty (image only) for a
+ * non-square calibration. One raster source and layer per base map; only the picked one is visible,
+ * and MapLibre loads no tiles for a hidden layer.
+ */
+const PYRAMIDS: ReadonlyMap<string, { tileset: Tileset; placement: PyramidPlacement }> = new Map(
+  BASEMAPS.flatMap((tileset) => {
+    const placement = placePyramid(IMAGE_RECT, tileset.levels);
+    return placement ? [[tileset.id, { tileset, placement }] as const] : [];
+  }),
+);
+const tilesSourceId = (tilesetId: string) => `map-tiles-${tilesetId}`;
+const isTilesSource = (sourceId: string | undefined) => !!sourceId && sourceId.startsWith('map-tiles-');
 const lngLatOfPercent = (p: PercentPoint) => percentToLngLat(cal, p, toLngLat);
 
 const EMPTY_ROUTES = { type: 'FeatureCollection' as const, features: [] };
@@ -189,6 +203,8 @@ export interface MapCanvasProps {
   resourceNodes?: { data: readonly ResourceNodePoint[] | null; filter: NodeFilter } | null;
   /** Phase 3 track 1c: center here (game cm) whenever `token` changes ("Show on map", "Draw a factory here"). */
   focusCenter?: { x: number; y: number; token: number } | null;
+  /** The Base map dropdown's pick (a `basemap-tiles.json` id); null or an unknown id is the default. */
+  basemap?: string | null;
 }
 
 function pt(e: MouseEvent | TouchEvent) {
@@ -229,7 +245,7 @@ function vignetteDataUrl(): string {
   return c.toDataURL('image/png');
 }
 
-function buildStyle(zFit: number, viewMin: number): StyleSpecification {
+function buildStyle(zFit: number, viewMin: number, basemapId: string): StyleSpecification {
   const coordinates = imageCornersMercatorUnit(cal).map(toLngLat) as [
     [number, number],
     [number, number],
@@ -245,17 +261,18 @@ function buildStyle(zFit: number, viewMin: number): StyleSpecification {
       paint: { 'raster-saturation': -0.22, 'raster-brightness-max': 0.62, 'raster-contrast': 0.04, 'raster-fade-duration': 0 },
     },
     // The hi-res tiles over the 2400 px image, same look. They fade in as they arrive; until then
-    // (or offline, or if the tileset isn't uploaded) the image underneath shows.
-    ...(PYRAMID
-      ? [
-          {
-            id: MAP_TILES,
-            type: 'raster',
-            source: MAP_TILES,
-            paint: { 'raster-saturation': -0.22, 'raster-brightness-max': 0.62, 'raster-contrast': 0.04, 'raster-fade-duration': 150 },
-          } satisfies LayerSpecification,
-        ]
-      : []),
+    // (or offline, or if the tileset isn't uploaded) the image underneath shows. One layer per base
+    // map; the Base map dropdown switches which is visible.
+    ...[...PYRAMIDS.keys()].map(
+      (id) =>
+        ({
+          id: tilesSourceId(id),
+          type: 'raster',
+          source: tilesSourceId(id),
+          layout: { visibility: id === basemapId ? 'visible' : 'none' },
+          paint: { 'raster-saturation': -0.22, 'raster-brightness-max': 0.62, 'raster-contrast': 0.04, 'raster-fade-duration': 150 },
+        }) satisfies LayerSpecification,
+    ),
     { id: 'map-vignette', type: 'raster', source: 'map-vignette', paint: { 'raster-fade-duration': 0 } },
     // Phase 2.2: factory outlines, under the machine dots (which go in before the routes).
     {
@@ -327,19 +344,20 @@ function buildStyle(zFit: number, viewMin: number): StyleSpecification {
     version: 8,
     sources: {
       'map-image': { type: 'image', url: new URL(MAP_IMAGE_URL, window.location.href).href, coordinates },
-      ...(PYRAMID
-        ? {
-            [MAP_TILES]: {
-              type: 'raster' as const,
-              tiles: [maplibreTileTemplate(window.location.origin)],
-              tileSize: tileSizeForPixelRatio(window.devicePixelRatio || 1),
-              minzoom: PYRAMID.minzoom,
-              maxzoom: PYRAMID.maxzoom,
-              // Only ask for tiles over the image: [west, south, east, north].
-              bounds: [coordinates[0][0], coordinates[2][1], coordinates[2][0], coordinates[0][1]] as [number, number, number, number],
-            },
-          }
-        : {}),
+      ...Object.fromEntries(
+        [...PYRAMIDS.values()].map(({ tileset, placement }) => [
+          tilesSourceId(tileset.id),
+          {
+            type: 'raster' as const,
+            tiles: [maplibreTileTemplate(window.location.origin, tileset)],
+            tileSize: tileSizeForPixelRatio(window.devicePixelRatio || 1, tileset),
+            minzoom: placement.minzoom,
+            maxzoom: placement.maxzoom,
+            // Only ask for tiles over the image: [west, south, east, north].
+            bounds: [coordinates[0][0], coordinates[2][1], coordinates[2][0], coordinates[0][1]] as [number, number, number, number],
+          },
+        ]),
+      ),
       'map-vignette': { type: 'image', url: vignetteDataUrl(), coordinates },
       routes: { type: 'geojson', data: EMPTY_ROUTES },
       [SHAPES_SOURCE]: { type: 'geojson', data: EMPTY_ROUTES },
@@ -568,7 +586,11 @@ export default function MapCanvas(props: MapCanvasProps) {
     networks = null,
     resourceNodes = null,
     focusCenter = null,
+    basemap = null,
   } = props;
+  // The picked base map; null (or an id that's gone) is the default.
+  const basemapTileset = basemapById(basemap);
+  const basemapPyramid = PYRAMIDS.get(basemapTileset.id) ?? null;
   const toolActive = shapeTool.kind !== 'idle';
   const toolActiveRef = useRef(toolActive);
   toolActiveRef.current = toolActive;
@@ -601,11 +623,12 @@ export default function MapCanvas(props: MapCanvasProps) {
     const z0 = fitZoom(IMAGE_RECT, w, h);
     zFitRef.current = z0;
     const saved = cameras.get(worldId) ?? defaultCamera(IMAGE_RECT);
+    container.dataset.basemap = basemapById(latest.current.basemap).id;
     relRef.current = clampRel(saved.zoom);
 
     const m = new MapLibreMap({
       container,
-      style: buildStyle(z0, Math.min(w, h)),
+      style: buildStyle(z0, Math.min(w, h), basemapById(latest.current.basemap).id),
       center: toLngLat(saved),
       zoom: relToZoom(relRef.current, z0),
       minZoom: Math.max(-2, z0),
@@ -614,8 +637,9 @@ export default function MapCanvas(props: MapCanvasProps) {
       attributionControl: false,
       // The tile source's template URL → the pyramid tile's real URL (see tiles.ts).
       transformRequest: (url, resourceType) => {
-        if (resourceType !== 'Tile' || !PYRAMID) return { url };
-        return { url: rewriteTileRequest(url, PYRAMID) ?? url };
+        if (resourceType !== 'Tile') return { url };
+        const p = PYRAMIDS.get(tileRequestTilesetId(url) ?? '');
+        return { url: (p && rewriteTileRequest(url, p.placement, p.tileset)) ?? url };
       },
       dragRotate: false,
       pitchWithRotate: false,
@@ -673,15 +697,16 @@ export default function MapCanvas(props: MapCanvasProps) {
         if (src) container.dataset.imageMs = (performance.now() - src.startedAt).toFixed(0);
       }
     });
-    if (PYRAMID) {
-      m.on('sourcedata', (e) => {
-        if (e.sourceId === MAP_TILES && e.isSourceLoaded && e.tile) container.dataset.mapTiles = 'loaded';
-      });
-    }
+    // data-map-tiles: whether the picked base map's tiles have painted (reset when the pick changes).
+    m.on('sourcedata', (e) => {
+      if (isTilesSource(e.sourceId) && e.sourceId === tilesSourceId(container.dataset.basemap ?? '') && e.isSourceLoaded && e.tile) {
+        container.dataset.mapTiles = 'loaded';
+      }
+    });
     // A missing or failed tile is not an error worth a console line per tile: the 2400 px image
     // shows through. Everything else keeps MapLibre's default (log it).
     m.on('error', (e) => {
-      if ((e as { sourceId?: string }).sourceId === MAP_TILES) {
+      if (isTilesSource((e as { sourceId?: string }).sourceId)) {
         if (container.dataset.mapTiles !== 'loaded') container.dataset.mapTiles = 'error';
         return;
       }
@@ -693,7 +718,6 @@ export default function MapCanvas(props: MapCanvasProps) {
     setViewMin(Math.min(w, h));
     setMap(m);
     warmMapImageCache(MAP_IMAGE_URL);
-    if (PYRAMID) warmMapTileCache(offlineTileUrls(window.location.origin));
 
     return () => {
       // Read the live camera so navigating away mid-gesture keeps the painted view, as before.
@@ -704,6 +728,21 @@ export default function MapCanvas(props: MapCanvasProps) {
       setStyleReady(false);
     };
   }, [cameras, worldId]);
+
+  // ---- Base map (the Base map dropdown) -----------------------------------------------------
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || !map || !styleReady) return;
+    if (container.dataset.basemap !== basemapTileset.id) {
+      container.dataset.basemap = basemapTileset.id;
+      delete container.dataset.mapTiles;
+    }
+    for (const id of PYRAMIDS.keys()) {
+      map.setLayoutProperty(tilesSourceId(id), 'visibility', id === basemapTileset.id ? 'visible' : 'none');
+    }
+    // Keep the picked base map's low levels for offline (once per base map per browser).
+    if (basemapPyramid) warmMapTileCache(offlineTileUrls(window.location.origin, basemapTileset));
+  }, [map, styleReady, basemapTileset, basemapPyramid]);
 
   // ---- Machine layer (Track 2) --------------------------------------------------------------
   const machineLayerRef = useRef<MachineLayer | null>(null);
@@ -1139,7 +1178,7 @@ export default function MapCanvas(props: MapCanvasProps) {
           />
         ))}
       <ZoomControls rel={rel} onStep={stepZoom} onReset={resetCamera} />
-      {PYRAMID && BASEMAP_TILESET.attribution && (
+      {basemapPyramid && basemapTileset.attribution && (
         <div
           data-testid="map-attribution"
           style={{
@@ -1156,7 +1195,7 @@ export default function MapCanvas(props: MapCanvasProps) {
             zIndex: 5,
           }}
         >
-          {BASEMAP_TILESET.attribution}
+          {basemapTileset.attribution}
         </div>
       )}
       <button
