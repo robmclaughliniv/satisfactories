@@ -4,6 +4,7 @@ import { MAP_CALIBRATION } from '../calibration';
 import { getRememberedNodeFilter, nodeFilterLabel, rememberNodeFilter } from '../filterBar';
 import {
   DEFAULT_NODE_FILTER,
+  INITIAL_NODE_FILTER,
   RESOURCE_KINDS,
   RESOURCE_OPTIONS,
   createExtractorNodeLookup,
@@ -120,10 +121,12 @@ describe('Nodes dropdown state', () => {
     expect(nodeFilterLabel({ ...DEFAULT_NODE_FILTER, resources: ['Desc_SAM_C', 'Desc_Coal_C'] }, n, resourceLabel)).toBe(`2 of ${n}`);
     expect(nodeFilterLabel({ ...DEFAULT_NODE_FILTER, hideOccupied: true }, n, resourceLabel)).toBe('Some');
   });
-  it('remembers the filter for the session, starting with every node on', () => {
-    expect(getRememberedNodeFilter()).toEqual(DEFAULT_NODE_FILTER);
+  it('remembers the filter for the session, starting with nodes off', () => {
+    expect(getRememberedNodeFilter()).toEqual(INITIAL_NODE_FILTER);
+    expect(getRememberedNodeFilter().resources).toEqual([]);
+    expect(nodeFilterLabel(INITIAL_NODE_FILTER, RESOURCE_KINDS.length, resourceLabel)).toBe('Off');
     rememberNodeFilter({ resources: ['Desc_Coal_C'], purities: ['pure'], hideOccupied: true });
     expect(getRememberedNodeFilter()).toEqual({ resources: ['Desc_Coal_C'], purities: ['pure'], hideOccupied: true });
-    rememberNodeFilter(DEFAULT_NODE_FILTER);
+    rememberNodeFilter(INITIAL_NODE_FILTER);
   });
 });
