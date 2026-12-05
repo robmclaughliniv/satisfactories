@@ -458,7 +458,7 @@ function ProductionPanel({
         <AccordionSection
           title="Production lines"
           count={saveMachines !== undefined ? `${saveMachines} machines · from save` : 'from save'}
-          hint="Your save's lines, grouped by category. Open a line for its inputs, outputs and links."
+          hint="Your save's lines by floor, in the order they feed each other. Click a line name to jump to it."
           expanded={acc.saveLines}
           onToggle={() => setAcc((s) => ({ ...s, saveLines: !s.saveLines }))}
         >
