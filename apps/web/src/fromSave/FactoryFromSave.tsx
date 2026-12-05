@@ -1,6 +1,6 @@
 // Phase 2.2 Track 1b: the factory screen's save data. Shown when the world has a linked save and the
 // factory a shape or overrides. Rob's Dec 1 feedback: the save's lines are the factory's production
-// lines (centre panel, `FactorySaveLines`), its balance fills the factory balance (right panel), and
+// lines (centre panel, `FactorySaveLines`, shown in the original production lines view), its balance fills the factory balance (right panel), and
 // the rest (floors, counts by building and recipe, overrides) sits in a collapsed "Save details"
 // section on the left (`FactoryFromSave`). The manual plan is untouched.
 import { Suspense, lazy, useState } from 'react';
@@ -12,6 +12,7 @@ import { useFactoryLineState } from './useLineState';
 import type { SplitDraft } from './LinesSection';
 
 const FromSavePanel = lazy(() => import('./FromSavePanel'));
+const SaveLinesTable = lazy(() => import('./SaveLinesTable').then((m) => ({ default: m.SaveLinesTable })));
 const FactoryAuditTray = lazy(() => import('../audit/AuditPanels').then((m) => ({ default: m.FactoryAuditTray })));
 
 /** Everything the factory screen reads from the save, read once and shared by its three panels. */
@@ -108,14 +109,16 @@ export function FactoryFromSave(props: PanelProps & { worldId: string }) {
   );
 }
 
-/** Centre panel: the save's confirmed and suggested lines, as the factory's production lines. */
-export function FactorySaveLines(props: PanelProps) {
-  const panel = usePanelProps(props);
-  if (!props.data.linked) return null;
+/**
+ * Centre panel: the save's lines in the production lines view a manual factory uses (Rob, Dec 5):
+ * categories, one row per line, inputs → outputs and links when a row is opened.
+ */
+export function FactorySaveLines({ data, factoryId, factoryName, accent }: { data: FactorySaveData; factoryId: string; factoryName: string; accent: string }) {
+  if (!data.linked) return null;
   return (
     <div data-testid="factory-save-lines">
       <Suspense fallback={reading}>
-        <FromSavePanel {...panel} sections="lines" />
+        <SaveLinesTable data={data} factoryId={factoryId} factoryName={factoryName} accent={accent} />
       </Suspense>
     </div>
   );
