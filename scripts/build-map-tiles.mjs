@@ -1,13 +1,18 @@
 #!/usr/bin/env node
-// pnpm map:tiles: cut a square map image (or an existing tile pyramid) into the hi-res base-map
-// tiles the app draws over assets/map.jpg, and point the app at them.
+// pnpm map:tiles: cut square map images (or existing tile pyramids) into the hi-res base-map tiles
+// the app draws over assets/map.jpg, and point the app at them.
 //
-//   pnpm map:tiles                                   build the tileset named in basemap-tiles.json
-//                                                    from its pinned source (downloads it once)
-//   pnpm map:tiles -- --source my-export.png --id ingame-16384
+// apps/web/src/map/basemap-tiles.json lists the base maps the map's "Base map" picker offers
+// (tiles.ts), each with a pinned source:
+//
+//   pnpm map:tiles                                   build every listed base map from its pinned
+//                                                    source (downloads each once)
+//   pnpm map:tiles -- --id terrain-16384             build just that one
+//   pnpm map:tiles -- --source my-export.png --id ingame-16384 --label "In-game export"
 //                                                    your own export: any square PNG/JPEG/WebP that
 //                                                    covers the in-game map frame (the same square
-//                                                    as assets/map.jpg)
+//                                                    as assets/map.jpg). Added to the list, or
+//                                                    replaces the entry with that id.
 //   pnpm map:tiles -- --source path/to/pyramid --id x --levels 7 --layout zxy
 //                                                    an existing {z}/{x}/{y} (or zyx) pyramid of
 //                                                    256 px tiles, copied (re-encoded if not WebP)
@@ -15,14 +20,14 @@
 //                                                    (needs the aws CLI signed in)
 //
 // Options: --levels N (default 6: 256 × 2^6 = 16384 px), --quality Q (WebP, default 78),
-// --out DIR (default apps/web/public/tiles, gitignored), --attribution TEXT,
+// --out DIR (default apps/web/public/tiles, gitignored), --attribution TEXT, --label TEXT,
 // --sha256 HEX (checked against a downloaded or local source), --no-config (don't rewrite
 // apps/web/src/map/basemap-tiles.json).
 //
 // Output: <out>/<id>/{z}/{y}/{x}.webp plus <out>/<id>/tileset.json. Level 0 is one tile showing
 // the whole frame; level N is 2^N × 2^N tiles. The tiles are never committed; production gets them
-// from the deploy workflow (it builds and uploads a tileset whose source is a URL when the bucket
-// doesn't have it yet) or from --upload.
+// from the deploy workflow (it builds and uploads each listed tileset whose source is a URL when the
+// bucket doesn't have it yet) or from --upload.
 //
 // Behind an HTTPS proxy, Node's fetch only honours HTTPS_PROXY with NODE_USE_ENV_PROXY=1, so the
 // script re-runs itself with it set.
@@ -62,6 +67,7 @@ const { values: opts } = parseArgs({
     quality: { type: 'string' },
     out: { type: 'string' },
     attribution: { type: 'string' },
+    label: { type: 'string' },
     sha256: { type: 'string' },
     layout: { type: 'string' },
     upload: { type: 'string' },
@@ -75,57 +81,97 @@ if (opts.help) {
   process.exit(0);
 }
 
-const current = existsSync(configPath) ? JSON.parse(await readFile(configPath, 'utf8')) : null;
-// With no --source, rebuild the configured tileset from its pinned source.
-const fromConfig = !opts.source;
-if (fromConfig && !current?.source?.url) fail(`No --source given and ${rel(configPath)} names no source URL.`);
-const source = opts.source ?? current.source.url;
-const id = opts.id ?? (fromConfig ? current.id : null);
-if (!id || !/^[a-z0-9][a-z0-9._-]*$/.test(id)) fail('--id is required: lower-case letters, digits, ".", "_" or "-" (it becomes part of the URL).');
-const levels = int(opts.levels ?? (fromConfig ? String(current.levels) : '6'), 'levels', 1, 9);
-const quality = int(opts.quality ?? '78', 'quality', 1, 100);
-const sha256 = opts.sha256 ?? (fromConfig ? current.source.sha256 : undefined);
-const attribution = opts.attribution ?? (fromConfig || current?.id === id ? current?.attribution : undefined) ?? '';
+const config = await readConfig();
 const outRoot = resolve(opts.out ?? join(root, 'apps/web/public/tiles'));
-const outDir = join(outRoot, id);
-const size = TILE * 2 ** levels;
+const quality = int(opts.quality ?? '78', 'quality', 1, 100);
 
-const started = Date.now();
-const isUrl = /^https:\/\//.test(source);
-const localSource = isUrl ? await download(source, sha256) : resolve(source);
-if (!isUrl && sha256) await checkSha(localSource, sha256);
-const info = await stat(localSource).catch(() => fail(`Source not found: ${source}`));
-
-await rm(outDir, { recursive: true, force: true });
-await mkdir(outRoot, { recursive: true });
-if (info.isDirectory()) await copyPyramid(localSource, outDir);
-else await cutImage(localSource, outDir);
-
-const tileset = {
-  id,
-  levels,
-  tileSize: TILE,
-  path: PATH_TEMPLATE,
-  attribution,
-  source: isUrl ? { url: source, ...(sha256 ? { sha256 } : {}) } : { file: basename(source) },
-};
-const { count, bytes } = await tally(outDir);
-// Written last: its presence in the bucket is how the deploy workflow knows the upload finished.
-await writeFile(join(outDir, 'tileset.json'), JSON.stringify({ ...tileset, tiles: count, bytes }, null, 2) + '\n');
-console.log(`${id}: ${count} tiles, ${(bytes / 1e6).toFixed(1)} MB, levels 0–${levels} (${size} px) in ${((Date.now() - started) / 1000).toFixed(0)} s → ${rel(outDir)}`);
-
-if (!opts['no-config']) {
-  // Keep `source.url` only for a tileset CI can rebuild; a local export has to be uploaded with --upload.
-  const config = { ...tileset, source: isUrl ? tileset.source : null };
-  await writeFile(configPath, JSON.stringify(config, null, 2) + '\n');
-  console.log(`Pointed the app at ${id} (${rel(configPath)}).`);
+if (opts.source) {
+  // A new (or replacement) base map from a file, a folder or a URL.
+  const id = checkId(opts.id);
+  const existing = config.tilesets.find((t) => t.id === id);
+  const built = await build({
+    id,
+    source: opts.source,
+    levels: int(opts.levels ?? String(existing?.levels ?? 6), 'levels', 1, 9),
+    sha256: opts.sha256,
+    attribution: opts.attribution ?? existing?.attribution ?? '',
+    label: opts.label ?? existing?.label ?? id,
+  });
+  if (!opts['no-config']) {
+    // Keep `source.url` only for a tileset CI can rebuild; a local export has to be uploaded with --upload.
+    const entry = { ...built, source: /^https:\/\//.test(opts.source) ? built.source : null };
+    const tilesets = existing ? config.tilesets.map((t) => (t.id === id ? entry : t)) : [...config.tilesets, entry];
+    await writeConfig({ ...config, tilesets });
+    console.log(`${existing ? 'Updated' : 'Added'} ${id} in ${rel(configPath)}.`);
+  }
+} else {
+  // Rebuild listed base maps from their pinned sources.
+  const wanted = opts.id ? config.tilesets.filter((t) => t.id === opts.id) : config.tilesets;
+  if (opts.id && wanted.length === 0) fail(`${opts.id} is not in ${rel(configPath)}. Give a --source to add it.`);
+  for (const t of wanted) {
+    if (!t.source?.url) {
+      console.warn(`Skipping ${t.id}: no source URL (a local export; rebuild it with --source <file> --id ${t.id}).`);
+      continue;
+    }
+    await build({ id: t.id, source: t.source.url, levels: t.levels, sha256: opts.sha256 ?? t.source.sha256, attribution: t.attribution, label: t.label });
+  }
 }
 
-if (opts.upload) upload(opts.upload, outDir, id);
+/** Build one tileset into <out>/<id>/ and upload it if asked. Returns its config entry. */
+async function build({ id, source, levels, sha256, attribution, label }) {
+  const size = TILE * 2 ** levels;
+  const outDir = join(outRoot, id);
+  const started = Date.now();
+  const isUrl = /^https:\/\//.test(source);
+  const localSource = isUrl ? await download(source, sha256) : resolve(source);
+  if (!isUrl && sha256) await checkSha(localSource, sha256);
+  const info = await stat(localSource).catch(() => fail(`Source not found: ${source}`));
+
+  await rm(outDir, { recursive: true, force: true });
+  await mkdir(outRoot, { recursive: true });
+  if (info.isDirectory()) await copyPyramid(localSource, outDir, levels);
+  else await cutImage(localSource, outDir, levels);
+
+  const tileset = {
+    id,
+    label,
+    levels,
+    tileSize: TILE,
+    path: PATH_TEMPLATE,
+    attribution,
+    source: isUrl ? { url: source, ...(sha256 ? { sha256 } : {}) } : { file: basename(source) },
+  };
+  const { count, bytes } = await tally(outDir);
+  // Written last: its presence in the bucket is how the deploy workflow knows the upload finished.
+  await writeFile(join(outDir, 'tileset.json'), JSON.stringify({ ...tileset, tiles: count, bytes }, null, 2) + '\n');
+  console.log(`${id}: ${count} tiles, ${(bytes / 1e6).toFixed(1)} MB, levels 0–${levels} (${size} px) in ${((Date.now() - started) / 1000).toFixed(0)} s → ${rel(outDir)}`);
+  if (opts.upload) upload(opts.upload, outDir, id);
+  return tileset;
+}
+
+/** The config, as a list. A single-tileset config (before the Base map picker) reads as a list of one. */
+async function readConfig() {
+  if (!existsSync(configPath)) return { default: null, tilesets: [] };
+  const raw = JSON.parse(await readFile(configPath, 'utf8'));
+  if (Array.isArray(raw.tilesets)) return raw;
+  return { default: raw.id, tilesets: [{ label: raw.id, ...raw }] };
+}
+
+async function writeConfig(c) {
+  const tilesets = c.tilesets;
+  const def = tilesets.some((t) => t.id === c.default) ? c.default : tilesets[0]?.id ?? null;
+  await writeFile(configPath, JSON.stringify({ default: def, tilesets }, null, 2) + '\n');
+}
+
+function checkId(id) {
+  if (!id || !/^[a-z0-9][a-z0-9._-]*$/.test(id)) fail('--id is required: lower-case letters, digits, ".", "_" or "-" (it becomes part of the URL).');
+  return id;
+}
 
 // ---------------------------------------------------------------------------------------------
 
-async function cutImage(file, dir) {
+async function cutImage(file, dir, levels) {
+  const size = TILE * 2 ** levels;
   const { default: sharp } = await import('sharp');
   sharp.concurrency(0);
   const img = sharp(file, { limitInputPixels: false, unlimited: true });
@@ -148,7 +194,7 @@ async function cutImage(file, dir) {
   if (deepest !== levels) fail(`Expected levels 0–${levels}, libvips wrote 0–${deepest}.`);
 }
 
-async function copyPyramid(src, dir) {
+async function copyPyramid(src, dir, levels) {
   const layout = opts.layout ?? 'zxy';
   if (layout !== 'zxy' && layout !== 'zyx') fail('--layout is zxy ({z}/{x}/{y}) or zyx ({z}/{y}/{x}).');
   const { default: sharp } = await import('sharp');

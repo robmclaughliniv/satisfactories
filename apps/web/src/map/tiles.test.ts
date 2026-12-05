@@ -1,8 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CALIBRATION } from '@satisfactories/geo';
 import { imageUnitRect } from './camera';
 import {
-  BASEMAP_TILESET,
+  BASEMAPS,
+  DEFAULT_BASEMAP,
+  basemapById,
+  getRememberedBasemap,
+  rememberBasemap,
+  tileRequestTilesetId,
   offlineTileUrls,
   placePyramid,
   rewriteTileRequest,
@@ -11,7 +16,7 @@ import {
   type Tileset,
 } from './tiles';
 
-const TS: Tileset = { id: 'test-1024', levels: 2, tileSize: 256, path: '{z}/{y}/{x}.webp', attribution: '' };
+const TS: Tileset = { id: 'test-1024', label: 'Test', levels: 2, tileSize: 256, path: '{z}/{y}/{x}.webp', attribution: '' };
 const ORIGIN = 'https://example.test';
 
 describe('placePyramid', () => {
@@ -75,9 +80,60 @@ describe('tileset', () => {
     expect(urls.at(-1)).toBe(`${ORIGIN}/tiles/test-1024/3/7/7.webp`);
   });
 
-  it('ships a tileset whose id is safe in a URL and deep enough for 1000% zoom', () => {
-    expect(BASEMAP_TILESET.id).toMatch(/^[a-z0-9][a-z0-9._-]*$/);
-    expect(BASEMAP_TILESET.levels).toBeGreaterThanOrEqual(6);
-    expect(BASEMAP_TILESET.attribution).toMatch(/Coffee Stain/);
+  it('ships base maps whose ids are safe in a URL and deep enough for 1000% zoom', () => {
+    expect(BASEMAPS.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(BASEMAPS.map((t) => t.id)).size).toBe(BASEMAPS.length);
+    for (const t of BASEMAPS) {
+      expect(t.id).toMatch(/^[a-z0-9][a-z0-9._-]*$/);
+      expect(t.label).not.toBe('');
+      expect(t.levels).toBeGreaterThanOrEqual(6);
+      expect(t.attribution).toMatch(/Coffee Stain/);
+    }
+  });
+
+  it('opens on the clean in-game map, not the relief art', () => {
+    expect(DEFAULT_BASEMAP.id).toBe('game-16384');
+    expect(BASEMAPS.map((t) => t.label)).toEqual(['Game map', 'Terrain', 'Relief']);
+  });
+});
+
+describe('base map choice', () => {
+  it('falls back to the default for an unknown id', () => {
+    expect(basemapById('relief-16384').label).toBe('Relief');
+    expect(basemapById('gone-1')).toBe(DEFAULT_BASEMAP);
+    expect(basemapById(null)).toBe(DEFAULT_BASEMAP);
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('remembers the pick across reloads', () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    });
+    expect(getRememberedBasemap()).toBe(DEFAULT_BASEMAP);
+    rememberBasemap('terrain-16384');
+    expect(localStorage.getItem('satisfactories.basemap')).toBe('terrain-16384');
+    expect(getRememberedBasemap().id).toBe('terrain-16384');
+  });
+
+  it('still remembers the pick for the session when storage is blocked', () => {
+    vi.stubGlobal('localStorage', {
+      getItem: () => {
+        throw new Error('blocked');
+      },
+      setItem: () => {
+        throw new Error('blocked');
+      },
+    });
+    rememberBasemap('relief-16384');
+    expect(getRememberedBasemap().id).toBe('relief-16384');
+  });
+
+  it('reads the tileset id from a MapLibre template URL', () => {
+    expect(tileRequestTilesetId(`${ORIGIN}/tiles/terrain-16384/_xyz/3/5/4`)).toBe('terrain-16384');
+    expect(tileRequestTilesetId(`${ORIGIN}/assets/map.jpg`)).toBeNull();
   });
 });
