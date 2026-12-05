@@ -30,6 +30,8 @@ export type SaveLineConnection = {
   rate: number | null;
   /** The line at the other end. */
   other: string;
+  /** That line's row key (`SaveLineRow.key`), to jump to it. */
+  otherKey: string;
   /**
    * suggested / confirmed / rejected: a link between two confirmed lines (`link` is set).
    * unconfirmed: the save shows the belt or pipe, but a line at one end isn't confirmed yet.
@@ -97,6 +99,12 @@ export function customLabel(label: string, recipeNames: (string | null | undefin
 
 export function buildingCategory(building: string): string {
   return BUILDING_CATEGORY[building] ?? (building || 'Other');
+}
+
+/** A building's place in production order (Smelting 0 … unknown last), for raw → finished sorts. */
+export function buildingStage(building: string): number {
+  const i = CATEGORY_ORDER.indexOf(buildingCategory(building));
+  return i < 0 ? CATEGORY_ORDER.length : i;
 }
 
 /**
@@ -206,8 +214,8 @@ export function saveLineTable(input: {
     if (!from || !to) continue;
     const rate = k.suggestion ? Math.min(k.suggestion.source_rate, k.suggestion.demand_rate) : null;
     const base = { key: k.key, item_short: k.item_short, medium: k.medium, rate, status: k.status, link: k };
-    from.feeds.push({ ...base, other: to.name });
-    to.fedBy.push({ ...base, other: from.name });
+    from.feeds.push({ ...base, other: to.name, otherKey: to.key });
+    to.fedBy.push({ ...base, other: from.name, otherKey: from.key });
     if (k.suggestion) seen.add(k.suggestion.fingerprint);
   }
   // The save's other belts and pipes between this factory's lines (one end not confirmed yet).
@@ -218,8 +226,8 @@ export function saveLineTable(input: {
     if (!from || !to || from === to) continue;
     if (from.kind === 'confirmed' && to.kind === 'confirmed') continue; // a link the line state dropped (rejected pair, mixed medium)
     const base = { key: k.fingerprint, item_short: k.item_short, medium: k.medium, rate: Math.min(k.source_rate, k.demand_rate), status: 'unconfirmed' as const, link: null };
-    from.feeds.push({ ...base, other: to.name });
-    to.fedBy.push({ ...base, other: from.name });
+    from.feeds.push({ ...base, other: to.name, otherKey: to.key });
+    to.fedBy.push({ ...base, other: from.name, otherKey: from.key });
   }
 
   // Categories: a confirmed line's own section label, else the building's group.
