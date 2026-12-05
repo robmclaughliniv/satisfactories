@@ -101,5 +101,9 @@ export function createExtractorNodeLookup(nodes: readonly ResourceNodePoint[]) {
 /** Which nodes the map draws. No resources picked = the layer is off. */
 export type NodeFilter = { resources: readonly string[]; purities: readonly NodePurity[]; hideOccupied: boolean };
 
-/** Every node shown when the map opens; occupied ones are drawn faded. */
+/** Every node shown, occupied ones drawn faded: what the dropdown's All link turns on. */
 export const DEFAULT_NODE_FILTER: NodeFilter = { resources: RESOURCE_KINDS, purities: NODE_PURITIES, hideOccupied: false };
+
+/** How the map opens: no nodes, since every node at once is distracting. Purities stay all on, so
+ *  ticking one resource shows all of its nodes. */
+export const INITIAL_NODE_FILTER: NodeFilter = { ...DEFAULT_NODE_FILTER, resources: [] };

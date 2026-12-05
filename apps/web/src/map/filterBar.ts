@@ -3,7 +3,7 @@
 // session memory can be unit tested without React or MapLibre.
 
 import type { NetworkKind } from '@satisfactories/snapshot-store';
-import { DEFAULT_NODE_FILTER, type NodeFilter } from './layers/resourceKinds';
+import { INITIAL_NODE_FILTER, type NodeFilter } from './layers/resourceKinds';
 
 /** What the map draws besides the machine dots. Both on when the map opens. */
 export interface MapLayerVisibility {
@@ -73,8 +73,9 @@ export function networkFilterLabel(on: readonly NetworkKind[], labels: Record<Ne
 
 // ---- Nodes dropdown (resource nodes) ----------------------------------------------------------
 
-/** Every node on when the map first opens; remembered for the session. */
-let rememberedNodeFilter: NodeFilter = DEFAULT_NODE_FILTER;
+/** Nodes off when the page loads; a change is remembered in memory while the page stays open
+ *  (moving between screens), never across a reload. */
+let rememberedNodeFilter: NodeFilter = INITIAL_NODE_FILTER;
 export const getRememberedNodeFilter = (): NodeFilter => rememberedNodeFilter;
 export function rememberNodeFilter(f: NodeFilter): void {
   rememberedNodeFilter = { resources: [...f.resources], purities: [...f.purities], hideOccupied: f.hideOccupied };

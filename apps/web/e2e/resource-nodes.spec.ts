@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 
 // Resource nodes on the map, from a real save through the real worker: every node gets a dot,
-// the Nodes dropdown filters them, a node click says what it holds, and an extractor's popup
+// the Nodes dropdown starts off and filters them, a node click says what it holds, and an extractor's popup
 // names its resource and purity. Another-1-2 by default (`pnpm fixtures:fetch`); set
 // RESOURCE_NODES_SAVE to try another .sav. Skipped when the file isn't there.
 
@@ -53,7 +53,12 @@ test('resource node dots, the Nodes filter, and resource and purity in extractor
   const canvas = page.getByTestId('map-canvas');
   await expect(canvas).toHaveAttribute('data-machines', 'ready', { timeout: 60_000 });
 
-  // Every node, well satellite and geyser is a dot.
+  // Nodes start off; All makes every node, well satellite and geyser a dot.
+  await expect(page.getByTestId('filter-nodes')).toContainText('Off');
+  await expect(canvas).toHaveAttribute('data-resource-nodes', '0');
+  await page.getByTestId('filter-nodes').click();
+  await page.getByTestId('nodes-all').click();
+  await page.keyboard.press('Escape');
   await expect(canvas).toHaveAttribute('data-resource-nodes', '608', { timeout: 30_000 });
   await expect(page.getByTestId('filter-nodes')).toContainText('All');
   await page.screenshot({ path: test.info().outputPath('nodes-all.png') });
