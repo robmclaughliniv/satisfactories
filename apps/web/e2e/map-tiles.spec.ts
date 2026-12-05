@@ -101,3 +101,28 @@ test('the Base map dropdown switches the art and remembers the pick', async ({ p
   await expect(page.getByTestId('map-canvas')).toHaveAttribute('data-basemap', other!.id);
   await expect(page.getByTestId('filter-basemap')).toContainText(other!.label);
 });
+
+test('the zoom cap follows the base map: 4000% on the 32k art, back to 1000% on the Game map', async ({ page }) => {
+  const sharp = config.tilesets.find((t) => t.id !== tileset.id && (t.sourcePx ?? 0) >= 32768 && built(t.id));
+  test.skip(!tilesBuilt || !sharp, 'run `pnpm map:tiles` first');
+  await page.goto('/');
+  await page.getByText('Load sample world').first().click();
+  const canvas = page.getByTestId('map-canvas');
+  await expect(canvas).toHaveAttribute('data-max-zoom', '1000');
+  await page.getByTestId('filter-basemap').click();
+  await page.getByTestId(`basemap-option-${sharp!.id}`).click();
+  await page.keyboard.press('Escape');
+  await expect(canvas).toHaveAttribute('data-max-zoom', '4000');
+  for (let i = 0; i < 12; i++) await page.getByTestId('map-zoom-in').click();
+  await expect(page.getByTestId('map-zoom-level')).toHaveText('4000%');
+  await expect(canvas).toHaveAttribute('data-map-tiles', 'loaded', { timeout: 30_000 });
+  await page.waitForLoadState('networkidle');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/zoom-4000-${sharp!.id}.png` });
+
+  // Back on the Game map the view eases out to its 1000% cap.
+  await page.getByTestId('filter-basemap').click();
+  await page.getByTestId(`basemap-option-${tileset.id}`).click();
+  await page.keyboard.press('Escape');
+  await expect(canvas).toHaveAttribute('data-max-zoom', '1000');
+  await expect(page.getByTestId('map-zoom-level')).toHaveText('1000%');
+});

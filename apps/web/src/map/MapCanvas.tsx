@@ -15,7 +15,6 @@ import { initials } from '../data/gameData';
 import type { Factory } from '../types';
 import { MONO, SG } from '../components/bits';
 import {
-  MAX_REL_ZOOM,
   clampRel,
   constrainView,
   defaultCamera,
@@ -41,6 +40,7 @@ import { warmMapImageCache, warmMapTileCache } from './offline';
 import {
   BASEMAPS,
   basemapById,
+  basemapMaxRelZoom,
   maplibreTileTemplate,
   offlineTileUrls,
   placePyramid,
@@ -115,6 +115,12 @@ const PYRAMIDS: ReadonlyMap<string, { tileset: Tileset; placement: PyramidPlacem
     return placement ? [[tileset.id, { tileset, placement }] as const] : [];
   }),
 );
+/** How far the map zooms on a base map pick: its art's detail, or 1000 % on the 2400 px image alone. */
+function maxRelFor(basemap: string | null | undefined): number {
+  const t = basemapById(basemap);
+  return basemapMaxRelZoom(PYRAMIDS.has(t.id) ? t : null);
+}
+
 const tilesSourceId = (tilesetId: string) => `map-tiles-${tilesetId}`;
 const isTilesSource = (sourceId: string | undefined) => !!sourceId && sourceId.startsWith('map-tiles-');
 const lngLatOfPercent = (p: PercentPoint) => percentToLngLat(cal, p, toLngLat);
@@ -594,6 +600,7 @@ export default function MapCanvas(props: MapCanvasProps) {
   // The picked base map; null (or an id that's gone) is the default.
   const basemapTileset = basemapById(basemap);
   const basemapPyramid = PYRAMIDS.get(basemapTileset.id) ?? null;
+  const maxRel = maxRelFor(basemap);
   const toolActive = shapeTool.kind !== 'idle';
   const toolActiveRef = useRef(toolActive);
   toolActiveRef.current = toolActive;
@@ -608,6 +615,7 @@ export default function MapCanvas(props: MapCanvasProps) {
 
   const relRef = useRef(rel);
   const zFitRef = useRef(0);
+  const maxRelRef = useRef(maxRel);
   const blockInteractionRef = useRef(false);
   const gesturingRef = useRef(false);
   const hoverRouteRef = useRef<string | null>(null);
@@ -627,7 +635,8 @@ export default function MapCanvas(props: MapCanvasProps) {
     zFitRef.current = z0;
     const saved = cameras.get(worldId) ?? defaultCamera(IMAGE_RECT);
     container.dataset.basemap = basemapById(latest.current.basemap).id;
-    relRef.current = clampRel(saved.zoom);
+    maxRelRef.current = maxRelFor(latest.current.basemap);
+    relRef.current = clampRel(saved.zoom, maxRelRef.current);
 
     const m = new MapLibreMap({
       container,
@@ -635,7 +644,7 @@ export default function MapCanvas(props: MapCanvasProps) {
       center: toLngLat(saved),
       zoom: relToZoom(relRef.current, z0),
       minZoom: Math.max(-2, z0),
-      maxZoom: relToZoom(MAX_REL_ZOOM, z0),
+      maxZoom: relToZoom(maxRelRef.current, z0),
       renderWorldCopies: false,
       attributionControl: false,
       // The tile source's template URL → the pyramid tile's real URL (see tiles.ts).
@@ -652,10 +661,11 @@ export default function MapCanvas(props: MapCanvasProps) {
       keyboard: false,
       maxPitch: 0,
       fadeDuration: 0,
-      // Today's clamp: 1–10× of fit, image edges never inside the view (centred when smaller).
+      // Today's clamp: 1× to the base map's maximum of fit, image edges never inside the view
+      // (centred when smaller).
       transformConstrain: (lngLat, zoom) => {
         const { w: vw, h: vh } = view();
-        const c = constrainView(IMAGE_RECT, vw, vh, fromLngLat(lngLat), zoom);
+        const c = constrainView(IMAGE_RECT, vw, vh, fromLngLat(lngLat), zoom, maxRelRef.current);
         const [lng, lat] = toLngLat(c);
         return { center: new LngLat(lng, lat), zoom: c.zoom };
       },
@@ -666,7 +676,7 @@ export default function MapCanvas(props: MapCanvasProps) {
     m.scrollZoom.setWheelZoomRate(1 / 372);
 
     const syncZoom = () => {
-      relRef.current = clampRel(zoomToRel(m.getZoom(), zFitRef.current));
+      relRef.current = clampRel(zoomToRel(m.getZoom(), zFitRef.current), maxRelRef.current);
       setRel(relRef.current);
       container.dataset.zoomed = relRef.current > 1.001 ? 'true' : 'false';
     };
@@ -675,7 +685,7 @@ export default function MapCanvas(props: MapCanvasProps) {
       const zf = fitZoom(IMAGE_RECT, vw, vh);
       if (Math.abs(zf - zFitRef.current) < 1e-9) return;
       const lo = Math.max(-2, zf);
-      const hi = relToZoom(MAX_REL_ZOOM, zf);
+      const hi = relToZoom(maxRelRef.current, zf);
       // Keep min ≤ max at every step.
       if (zf > zFitRef.current) m.setMaxZoom(hi).setMinZoom(lo);
       else m.setMinZoom(lo).setMaxZoom(hi);
@@ -716,6 +726,7 @@ export default function MapCanvas(props: MapCanvasProps) {
       console.error(e.error);
     });
     container.dataset.zoomed = relRef.current > 1.001 ? 'true' : 'false';
+    container.dataset.maxZoom = String(Math.round(maxRelRef.current * 100));
 
     setZFit(z0);
     setViewMin(Math.min(w, h));
@@ -746,6 +757,34 @@ export default function MapCanvas(props: MapCanvasProps) {
     // Keep the picked base map's low levels for offline (once per base map per browser).
     if (basemapPyramid) warmMapTileCache(offlineTileUrls(window.location.origin, basemapTileset));
   }, [map, styleReady, basemapTileset, basemapPyramid]);
+
+  // ---- Zoom cap (follows the base map) -------------------------------------------------------
+  // Switching to a base map with a lower cap while zoomed past it eases back to that cap first, then
+  // tightens MapLibre's limit; a higher cap just loosens it.
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || !map || maxRelRef.current === maxRel) return;
+    let done = false;
+    const apply = () => {
+      if (done) return;
+      done = true;
+      maxRelRef.current = maxRel;
+      container.dataset.maxZoom = String(Math.round(maxRel * 100));
+      // MapLibre snaps the zoom down to the new limit if a gesture cut the ease short.
+      map.setMaxZoom(relToZoom(maxRel, zFitRef.current));
+    };
+    const hi = relToZoom(maxRel, zFitRef.current);
+    if (map.getZoom() <= hi + 1e-9) {
+      apply();
+      return;
+    }
+    map.once('moveend', apply);
+    map.easeTo({ zoom: hi, duration: ZOOM_ANIM_MS, easing: easeOutCubic });
+    // A newer pick mid-ease starts over from the ref (still the old cap); unmounting needs nothing.
+    return () => {
+      map.off('moveend', apply);
+    };
+  }, [map, maxRel]);
 
   // ---- Machine layer (Track 2) --------------------------------------------------------------
   const machineLayerRef = useRef<MachineLayer | null>(null);
@@ -877,7 +916,7 @@ export default function MapCanvas(props: MapCanvasProps) {
   }, [nodeData, machineLayerKey, map]);
   useEffect(() => {
     if (!map || !focusCenter) return;
-    const rel = clampRel(Math.max(relRef.current, 4));
+    const rel = clampRel(Math.max(relRef.current, 4), maxRelRef.current);
     map.easeTo({ center: toLngLat(worldToMercatorUnit(cal, focusCenter)), zoom: relToZoom(rel, zFitRef.current), duration: ZOOM_ANIM_MS, easing: easeOutCubic });
     if (containerRef.current) containerRef.current.dataset.focusToken = String(focusCenter.token);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1143,7 +1182,7 @@ export default function MapCanvas(props: MapCanvasProps) {
   const stepZoom = useCallback(
     (dir: 1 | -1) => {
       if (!map) return;
-      const target = stepRel(relRef.current, dir);
+      const target = stepRel(relRef.current, dir, maxRelRef.current);
       map.easeTo({ zoom: relToZoom(target, zFitRef.current), duration: ZOOM_ANIM_MS, easing: easeOutCubic });
     },
     [map],

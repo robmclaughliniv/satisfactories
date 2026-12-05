@@ -8,34 +8,43 @@
       "tileSize": 256,
       "path": "{z}/{y}/{x}.webp",
       "attribution": "Map art © Coffee Stain Studios (Satisfactory 1.2) · in-game map via SatisfactoryMapRenderer",
+      "sourcePx": 8192,
       "source": {
         "url": "https://raw.githubusercontent.com/Tunefish92/SatisfactoryMapRenderer/51bc5e3ddb7605f4ca7fbb228965e1bbb17e5df0/gamedata/map.jpg",
         "sha256": "27e07cee10dd1914a5f1fe94f916e0424a57f7371d94715d47b083f1f5653b07"
       }
     },
     {
-      "id": "terrain-16384",
+      "id": "terrain-32768",
       "label": "Terrain",
-      "levels": 6,
+      "levels": 7,
       "tileSize": 256,
       "path": "{z}/{y}/{x}.webp",
       "attribution": "Map art © Coffee Stain Studios (Satisfactory 1.2) · terrain tiles via SatisfactoryMapRenderer",
+      "sourcePx": 32768,
       "source": {
         "url": "https://raw.githubusercontent.com/Tunefish92/SatisfactoryMapRenderer/51bc5e3ddb7605f4ca7fbb228965e1bbb17e5df0/gamedata/ground-map.jpg",
         "sha256": "31e5db2ed7101cff65208f3c99d98bf6f8ee0f3b3db432ffee920730e775866c"
-      }
+      },
+      "replaces": [
+        "terrain-16384"
+      ]
     },
     {
-      "id": "relief-16384",
+      "id": "relief-32768",
       "label": "Relief",
-      "levels": 6,
+      "levels": 7,
       "tileSize": 256,
       "path": "{z}/{y}/{x}.webp",
       "attribution": "Map art © Coffee Stain Studios (Satisfactory 1.2) · relief tiles via SatisfactoryMapRenderer",
+      "sourcePx": 32768,
       "source": {
         "url": "https://raw.githubusercontent.com/Tunefish92/SatisfactoryMapRenderer/51bc5e3ddb7605f4ca7fbb228965e1bbb17e5df0/gamedata/relief.jpg",
         "sha256": "aecf3c09fb48a0daf642c2aa59eba0a43ac6d47541dceb21a1d624b3b2833d05"
-      }
+      },
+      "replaces": [
+        "relief-16384"
+      ]
     }
   ]
 }

@@ -68,6 +68,21 @@ describe('relative zoom', () => {
     expect(stepRel(2, -1)).toBeCloseTo(2 / ZOOM_STEP_FACTOR, 12);
     expect(stepRel(1.2, -1)).toBe(1);
   });
+
+  it('takes a higher cap for sharper base maps: fit to 4000% in eleven presses', () => {
+    expect(clampRel(30, 40)).toBe(30);
+    expect(clampRel(55, 40)).toBe(40);
+    expect(clampRel(30)).toBe(MAX_REL_ZOOM);
+    let rel = 1;
+    let presses = 0;
+    while (rel < 40) {
+      rel = stepRel(rel, 1, 40);
+      presses++;
+    }
+    expect(presses).toBe(11);
+    expect(rel).toBe(40);
+    expect(stepRel(38, 1, 40)).toBe(40);
+  });
 });
 
 describe('constrainView', () => {
@@ -81,6 +96,11 @@ describe('constrainView', () => {
     expect(constrainView(rect, w, h, centre, zFit + 5).zoom).toBeCloseTo(zFit + Math.log2(10), 12);
     expect(constrainView(rect, w, h, centre, zFit + 3).zoom).toBeCloseTo(zFit + 3, 12);
     expect(constrainView(rect, w, h, centre, zFit + 1).zoom).toBeCloseTo(zFit + 1, 12);
+  });
+
+  it('lets a base map with a higher cap zoom to 40× fit', () => {
+    expect(constrainView(rect, w, h, centre, zFit + 5, 40).zoom).toBeCloseTo(zFit + 5, 12);
+    expect(constrainView(rect, w, h, centre, zFit + 7, 40).zoom).toBeCloseTo(zFit + Math.log2(40), 12);
   });
 
   it('centres the image at fit, wherever the camera was', () => {

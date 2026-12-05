@@ -74,9 +74,9 @@ import { factoryBalance, itemFactoryNetsFromSave, UNASSIGNED_ID, worldSummary } 
 
 /** One line under each Base map option. */
 const BASEMAP_HINT: Record<string, string> = {
-  'game-16384': 'The in-game map art, sharp up close',
-  'terrain-16384': 'Biome colours, soft shading, no contours',
-  'relief-16384': 'Strong hill shading and outlines',
+  'game-16384': 'The in-game map art, zooms to 1000%',
+  'terrain-32768': 'Biome colours, no contours, zooms to 4000%',
+  'relief-32768': 'Strong hill shading and outlines, zooms to 4000%',
 };
 
 const linkButton: CSSProperties = {
