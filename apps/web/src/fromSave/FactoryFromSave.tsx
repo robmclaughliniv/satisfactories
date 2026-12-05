@@ -3,12 +3,13 @@
 // lines (centre panel, `FactorySaveLines`, shown in the original production lines view), its balance fills the factory balance (right panel), and
 // the rest (floors, counts by building and recipe, overrides) sits in a collapsed "Save details"
 // section on the left (`FactoryFromSave`). The manual plan is untouched.
-import { Suspense, lazy, useState } from 'react';
+import { Suspense, lazy, useMemo, useState } from 'react';
 import { useFactoryShapes } from '../decisions/useFactoryShapes';
 import { useSaveLinks } from '../saveImport/useSaveLinks';
 import { useActions } from '../state/store';
 import { useFactoryLines, useFactorySave, useSaveSnapshot, useWorldBalance } from './useMembership';
 import { useFactoryLineState } from './useLineState';
+import { assignFloors } from './floors';
 import type { SplitDraft } from './LinesSection';
 
 const FromSavePanel = lazy(() => import('./FromSavePanel'));
@@ -28,6 +29,8 @@ export function useFactoryFromSave(worldId: string | null | undefined, factoryId
   const lineState = useFactoryLineState(worldId ?? '', factoryId ?? '', view, lines);
   const balance = useWorldBalance(snapshot, shapes, relevant);
   const [split, setSplit] = useState<SplitDraft | null>(null);
+  // Every member's floor, shared by the production lines and the Floor viewer (see floors.ts).
+  const floors = useMemo(() => (view ? assignFloors(view.floors, view.membership.machines, view.membership.members) : null), [view]);
   return {
     save,
     /** The world has a save and this factory a shape or overrides: the save's data applies. */
@@ -40,6 +43,8 @@ export function useFactoryFromSave(worldId: string | null | undefined, factoryId
     lines,
     linesError,
     lineState,
+    /** Each member's floor (the factory's floors, or the machines' heights when none fit). */
+    floors,
     balance,
     split,
     setSplit,
