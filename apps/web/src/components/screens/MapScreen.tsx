@@ -54,6 +54,8 @@ import {
 import { useSaveLinks } from '../../saveImport/useSaveLinks';
 import { useFactoryShapes, type WorldShapes } from '../../decisions/useFactoryShapes';
 import { useFactoryLines, useFactorySave, useLivePreview, useResolved, useUnassigned, useWorldBalance, type FactorySaveView } from '../../fromSave/useMembership';
+import { assignFloors, type FloorAssignment } from '../../fromSave/floors';
+import type { SnapshotHandle } from '../../map/machineSource';
 import { ShapeToolbar, type ShapeIntent } from '../../fromSave/ShapeToolbar';
 import { shapeProblem, type ShapeTool } from '../../map/shapes';
 import type { MachineEmphasis, PopupExtras } from '../../map/layers/machines';
@@ -143,6 +145,8 @@ function useDebouncedMapFocus() {
 const MapCanvas = lazy(() => import('../../map/MapCanvas'));
 // Phase 2.2: the factory's "From save" section (pulls the reference data for display names).
 const FromSavePanel = lazy(() => import('../../fromSave/FromSavePanel'));
+// The factory screen's Floor viewer, in the factory panel too (Rob, Dec 5).
+const FloorViewer = lazy(() => import('../../fromSave/FloorViewer'));
 const FactoryAuditTray = lazy(() => import('../../audit/AuditPanels').then((m) => ({ default: m.FactoryAuditTray })));
 /** The audit draw request a map screen already started drawing for (survives a remount). */
 let drawnForToken = 0;
@@ -433,6 +437,11 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
   const { view: lockedView, error: lockedError } = useFactorySave(snapshot, lockedFactory ? lockedFactory.id : null, shapes);
   const [floorFilter, setFloorFilter] = useState<number | null>(null);
   useEffect(() => setFloorFilter(null), [lockedPinId]);
+  // Every member's floor for the Floor viewer, as the factory screen works it out.
+  const lockedFloors = useMemo(
+    () => (lockedView ? assignFloors(lockedView.floors, lockedView.membership.machines, lockedView.membership.members) : null),
+    [lockedView],
+  );
   // Track 1c: suggested lines for the selected factory's members; clicking one highlights it.
   const lockedMemberKeys = lockedView ? lockedView.membership.members : null;
   const { lines: lockedLines, error: linesError } = useFactoryLines(snapshot, lockedMemberKeys);
@@ -1120,6 +1129,8 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
                 lockedFactory && snapshot && (lockedShape?.polygon || lockedShape?.include.length || lockedShape?.exclude.length)
                   ? {
                       factoryId: lockedFactory.id,
+                      snapshot,
+                      floors: lockedFloors,
                       view: lockedView,
                       error: lockedError,
                       shapes,
@@ -1239,6 +1250,9 @@ function NetItemRow({
 
 type SidebarFromSave = {
   factoryId: string;
+  snapshot: SnapshotHandle;
+  /** Each member's floor, for the Floor viewer. */
+  floors: FloorAssignment | null;
   view: FactorySaveView | null;
   error: string | null;
   shapes: WorldShapes;
@@ -1343,6 +1357,21 @@ function MapSidebar({
               suggestions={fromSave && fromSave.factoryId === f.id ? fromSave.lines?.lines ?? null : null}
             />
           </Suspense>
+          {fromSave && fromSave.factoryId === f.id && (
+            <Suspense fallback={null}>
+              <FloorViewer
+                handle={fromSave.snapshot}
+                worldId={world.id}
+                factoryId={f.id}
+                factoryName={f.name}
+                view={fromSave.view}
+                floors={fromSave.floors}
+                floor={fromSave.floorFilter}
+                onFloor={fromSave.onFloorFilter}
+                previewHeight={240}
+              />
+            </Suspense>
+          )}
           {fromSave && fromSave.factoryId === f.id && (
             <div style={{ border: '1px solid #1C2130', background: '#0D0F14', borderRadius: 9, padding: '10px 11px', marginBottom: 16 }}>
               <SectionLabel color="#F5D25B" mb={8}>
