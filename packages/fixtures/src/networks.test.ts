@@ -22,7 +22,7 @@ describe.skipIf(!existsSync(file))('networks on Release-032', () => {
     const of = (k: string) => paths.filter((p) => p.kind === k);
     const km = (k: string) => of(k).reduce((s, p) => s + p.length_m, 0) / 1000;
 
-    expect(skipped).toEqual({ rail: 0, hypertube: 0, truck: 0, belt: 0, power: 0 });
+    expect(skipped).toEqual({ rail: 0, hypertube: 0, truck: 0, belt: 0, pipe: 0, power: 0 });
     expect(of('belt')).toHaveLength(195);
     expect(of('power')).toHaveLength(190);
     expect(new Set(of('belt').map((p) => p.name))).toEqual(new Set(['Mk1', 'Mk2', 'Mk4', 'Mk5', 'Mk6']));

@@ -5,7 +5,8 @@ import type { HeavyNetworkKind, NetworkData, NetworkPathPoint, NetworkStop } fro
 import type { SnapshotHandle } from './machineSource';
 
 let cache: { snapshotId: string; data: Promise<NetworkData> } | null = null;
-/** One heavy network: its lines, and for power the poles drawn as dots (belts have none). */
+/** One heavy network: its lines, and the dots that go with them: power poles, or pipeline pumps and
+ *  valves (belts have none). */
 export type HeavyNetwork = { paths: NetworkPathPoint[]; poles: NetworkStop[] };
 
 let heavyCache: { snapshotId: string; byKind: Partial<Record<HeavyNetworkKind, Promise<HeavyNetwork>>> } | null = null;
@@ -16,10 +17,10 @@ export function clearNetworkCache(): void {
   heavyCache = null;
 }
 
-export const EMPTY_NETWORKS: NetworkData = { paths: [], stops: [], drones: [], heavyCounts: { belt: 0, power: 0 } };
+export const EMPTY_NETWORKS: NetworkData = { paths: [], stops: [], drones: [], heavyCounts: { belt: 0, pipe: 0, power: 0 } };
 
 /**
- * Every belt, or every power line with its poles, in the snapshot. Loaded the first time that switch turns on (a big
+ * Every belt, every pipe with its pumps and valves, or every power line with its poles, in the snapshot. Loaded the first time that switch turns on (a big
  * save has tens of thousands of belts), then kept for the session. Only one snapshot is kept.
  */
 export function loadHeavyNetwork(handle: SnapshotHandle | null, kind: HeavyNetworkKind): Promise<HeavyNetwork> {
@@ -28,7 +29,11 @@ export function loadHeavyNetwork(handle: SnapshotHandle | null, kind: HeavyNetwo
   const { store, snapshotId } = handle;
   return (heavyCache.byKind[kind] ??= Promise.all([
     store.networkPaths(snapshotId, kind).catch(() => []),
-    kind === 'power' ? store.powerPoles(snapshotId).catch(() => []) : Promise.resolve([]),
+    kind === 'power'
+      ? store.powerPoles(snapshotId).catch(() => [])
+      : kind === 'pipe'
+        ? store.pipeFittings(snapshotId).catch(() => [])
+        : Promise.resolve([]),
   ]).then(([paths, poles]) => ({ paths, poles })));
 }
 

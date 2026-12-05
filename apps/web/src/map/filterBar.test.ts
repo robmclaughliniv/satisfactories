@@ -5,7 +5,10 @@ import {
   factoryFilterActive,
   factoryFilterLabel,
   getRememberedLayers,
+  getRememberedLineLinks,
   getRememberedNetworks,
+  LINE_LINK_OPTIONS,
+  rememberLineLinks,
   networkFilterLabel,
   rememberNetworks,
   rememberLayers,
@@ -42,7 +45,7 @@ describe('layer visibility', () => {
 });
 
 describe('Networks dropdown', () => {
-  const labels = { rail: 'Rail', hypertube: 'Hypertubes', truck: 'Truck routes', drone: 'Drones', belt: 'Belts', power: 'Power' } as const;
+  const labels = { rail: 'Rail', hypertube: 'Hypertubes', truck: 'Truck routes', drone: 'Drones', belt: 'Belts', pipe: 'Pipes', power: 'Power' } as const;
   it('starts with every network off and remembers the switches for the session', () => {
     expect(getRememberedNetworks()).toEqual([]);
     rememberNetworks(['rail', 'drone']);
@@ -53,5 +56,15 @@ describe('Networks dropdown', () => {
     expect(networkFilterLabel([], labels)).toBe('Off');
     expect(networkFilterLabel(['hypertube'], labels)).toBe('Hypertubes');
     expect(networkFilterLabel(['rail', 'truck'], labels)).toBe('2 on');
+  });
+});
+
+describe('line-link switches', () => {
+  it('offers belt links and pipe links, both on at first, and remembers them for the session', () => {
+    expect(LINE_LINK_OPTIONS.map((o) => o.medium)).toEqual(['belt', 'pipe']);
+    expect(getRememberedLineLinks()).toEqual(['belt', 'pipe']);
+    rememberLineLinks(['pipe']);
+    expect(getRememberedLineLinks()).toEqual(['pipe']);
+    rememberLineLinks(['belt', 'pipe']);
   });
 });

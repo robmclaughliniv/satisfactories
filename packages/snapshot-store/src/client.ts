@@ -76,6 +76,7 @@ const ENGINE_METHODS = [
   'networkData',
   'networkPaths',
   'powerPoles',
+  'pipeFittings',
   'buildablesByKeys',
   'resourceNodePoints',
   'edgesTouching',

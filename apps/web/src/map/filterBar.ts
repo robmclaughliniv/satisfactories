@@ -51,6 +51,19 @@ export function rememberNetworks(on: readonly NetworkKind[]): void {
   rememberedNetworks = [...on];
 }
 
+/** The line-link arrows inside a selected factory (Phase 3): belt links and pipe links. */
+export type LineLinkMedium = 'belt' | 'pipe';
+export const LINE_LINK_OPTIONS: readonly { medium: LineLinkMedium; label: string; color: string }[] = [
+  { medium: 'belt', label: 'Belt links', color: '#5BCB86' },
+  { medium: 'pipe', label: 'Pipe links', color: '#5BA8F5' },
+];
+/** Which line-link arrows are shown. Both on when the map first opens; remembered for the session. */
+let rememberedLineLinks: readonly LineLinkMedium[] = ['belt', 'pipe'];
+export const getRememberedLineLinks = (): readonly LineLinkMedium[] => rememberedLineLinks;
+export function rememberLineLinks(on: readonly LineLinkMedium[]): void {
+  rememberedLineLinks = [...on];
+}
+
 /** The Networks dropdown's button text: "Off", the one network that is on, or how many are. */
 export function networkFilterLabel(on: readonly NetworkKind[], labels: Record<NetworkKind, string>): string {
   if (on.length === 0) return 'Off';

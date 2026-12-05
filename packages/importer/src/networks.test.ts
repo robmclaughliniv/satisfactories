@@ -18,6 +18,10 @@ const SAVED_PATH = '/Script/FactoryGame.FGSavedWheeledVehiclePath';
 const BELT5 = '/Game/FactoryGame/Buildable/Factory/ConveyorBeltMk5/Build_ConveyorBeltMk5.Build_ConveyorBeltMk5_C';
 const LIFT5 = '/Game/FactoryGame/Buildable/Factory/ConveyorLiftMk5/Build_ConveyorLiftMk5.Build_ConveyorLiftMk5_C';
 const POWER_LINE = '/Game/FactoryGame/Buildable/Factory/PowerLine/Build_PowerLine.Build_PowerLine_C';
+const PIPE2 = '/Game/FactoryGame/Buildable/Factory/PipelineMk2/Build_PipelineMK2.Build_PipelineMK2_C';
+const PIPE1_BARE = '/Game/FactoryGame/Buildable/Factory/Pipeline/Build_Pipeline_NoIndicator.Build_Pipeline_NoIndicator_C';
+const PIPE_JUNCTION = '/Game/FactoryGame/Buildable/Factory/PipeJunction/Build_PipelineJunction_Cross.Build_PipelineJunction_Cross_C';
+const PIPE_NETWORK = '/Script/FactoryGame.FGPipeNetwork';
 const LIGHTS = '/Game/FactoryGame/Events/Christmas/Buildings/XmassLightsLine/Build_XmassLightsLine.Build_XmassLightsLine_C';
 
 const v = (x: number, y: number, z = 0) => ({ x, y, z });
@@ -120,7 +124,7 @@ describe('mapNetworks', () => {
       ['rail', 30],
       ['hypertube', 15],
     ]);
-    expect(skipped).toEqual({ rail: 0, hypertube: 0, truck: 0, belt: 0, power: 0 });
+    expect(skipped).toEqual({ rail: 0, hypertube: 0, truck: 0, belt: 0, pipe: 0, power: 0 });
   });
 
   it('reads belts with their tier and power lines from their two wire ends, but not lifts or light strings', () => {
@@ -140,6 +144,36 @@ describe('mapNetworks', () => {
       ['power', '', [0, 0, 3000, 4000], 50],
     ]);
     expect(skipped).toMatchObject({ belt: 0, power: 1 });
+  });
+
+  it('reads pipes (Mk1 and Mk2, with or without indicators) with the fluid their network holds', () => {
+    const network = (id: string, fluid: string | null, members: string[]) =>
+      entity(PIPE_NETWORK, id, {
+        ...(fluid ? { mFluidDescriptor: objProp('mFluidDescriptor', `/Game/FactoryGame/Resource/RawResources/${fluid}.${fluid}_C`) } : {}),
+        mFluidIntegrantScriptInterfaces: {
+          type: 'ObjectArrayProperty',
+          name: 'mFluidIntegrantScriptInterfaces',
+          values: members.map((m) => ({ levelName: 'Persistent_Level', pathName: key(m) })),
+        },
+      });
+    const objs = [
+      // the network comes first here: the fluid is filled in after every pipe is read
+      network('FGPipeNetwork_1', 'Desc_Water', ['Build_PipelineMK2_C_1', 'Build_PipelineJunction_Cross_C_1']),
+      straight(PIPE2, 'Build_PipelineMK2_C_1', 800, v(0, 2000)),
+      straight(PIPE1_BARE, 'Build_Pipeline_NoIndicator_C_1', 600, v(0, 4000)),
+      straight(PIPE2, 'Build_PipelineMK2_C_2', 400, v(0, 6000)),
+      entity(PIPE_JUNCTION, 'Build_PipelineJunction_Cross_C_1', {}, [], v(0, 2000)),
+      entity(PIPE2, 'Build_PipelineMK2_C_3'),
+      network('FGPipeNetwork_2', null, ['Build_PipelineMK2_C_2']),
+      network('FGPipeNetwork_3', 'Desc_LiquidOil', ['Build_Pipeline_NoIndicator_C_1']),
+    ];
+    const { paths, skipped } = mapNetworks(objs, byNameOf(objs));
+    expect(paths.map((p) => [p.kind, p.name, p.coords, p.length_m])).toEqual([
+      ['pipe', 'Desc_Water_C', [0, 2000, 800, 2000], 8],
+      ['pipe', '', [0, 6000, 400, 6000], 4], // its network holds no fluid yet
+      ['pipe', 'Desc_LiquidOil_C', [0, 4000, 600, 4000], 6],
+    ]);
+    expect(skipped.pipe).toBe(1);
   });
 
   it('wireEnds reads both struct-wrapped and bare locations', () => {

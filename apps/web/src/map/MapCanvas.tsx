@@ -120,6 +120,8 @@ const isTilesSource = (sourceId: string | undefined) => !!sourceId && sourceId.s
 const lngLatOfPercent = (p: PercentPoint) => percentToLngLat(cal, p, toLngLat);
 
 const EMPTY_ROUTES = { type: 'FeatureCollection' as const, features: [] };
+/** The container's `data-network-*` feature counts, for tests. */
+const HEAVY_DATASET_KEY: Record<HeavyNetworkKind, string> = { belt: 'networkBelts', pipe: 'networkPipes', power: 'networkPower' };
 const SHAPES_SOURCE = 'factory-shapes';
 const LINE_LINKS_SOURCE = 'line-links';
 const SHAPES_FILL = 'factory-shapes-fill';
@@ -365,6 +367,7 @@ function buildStyle(zFit: number, viewMin: number, basemapId: string): StyleSpec
       [NETWORK_LINES_SOURCE]: { type: 'geojson', data: EMPTY_ROUTES },
       [NETWORK_STOPS_SOURCE]: { type: 'geojson', data: EMPTY_ROUTES },
       [NETWORK_HEAVY_SOURCE.belt]: { type: 'geojson', data: EMPTY_ROUTES },
+      [NETWORK_HEAVY_SOURCE.pipe]: { type: 'geojson', data: EMPTY_ROUTES },
       [NETWORK_HEAVY_SOURCE.power]: { type: 'geojson', data: EMPTY_ROUTES },
       [RESOURCE_NODES_SOURCE]: { type: 'geojson', data: EMPTY_ROUTES },
     },
@@ -831,26 +834,32 @@ export default function MapCanvas(props: MapCanvasProps) {
       containerRef.current.dataset.networkStops = String(stops.features.length);
     }
   }, [map, styleReady, networkData, networkShown]);
-  // Belts and power lines (with the poles as dots): each built once when loaded, sent to the map when its switch turns on,
+  // Belts, pipes (with pumps and valves as dots) and power lines (with the poles as dots): each built once when loaded, sent to the map when its switch turns on,
   // and cleared when it turns off. Other switches flipping doesn't touch them.
   const heavyBelt = networks?.heavy?.belt ?? null;
+  const heavyPipe = networks?.heavy?.pipe ?? null;
   const heavyPower = networks?.heavy?.power ?? null;
   const beltLines = useMemo(() => (heavyBelt ? heavyNetworkGeoJSON(heavyBelt.paths, cal, toLngLat) : null), [heavyBelt]);
+  const pipeLines = useMemo(() => (heavyPipe ? heavyNetworkGeoJSON(heavyPipe.paths, cal, toLngLat, heavyPipe.poles) : null), [heavyPipe]);
   const powerLines = useMemo(() => (heavyPower ? heavyNetworkGeoJSON(heavyPower.paths, cal, toLngLat, heavyPower.poles) : null), [heavyPower]);
   const beltOn = networkShown.split(',').includes('belt');
+  const pipeOn = networkShown.split(',').includes('pipe');
   const powerOn = networkShown.split(',').includes('power');
   const setHeavy = useCallback(
     (kind: HeavyNetworkKind, fc: { features: unknown[] } | null) => {
       if (!map) return;
       (map.getSource(NETWORK_HEAVY_SOURCE[kind]) as GeoJSONSource | undefined)?.setData((fc ?? EMPTY_ROUTES) as never);
       // Feature counts, for tests.
-      if (containerRef.current) containerRef.current.dataset[kind === 'belt' ? 'networkBelts' : 'networkPower'] = String(fc?.features.length ?? 0);
+      if (containerRef.current) containerRef.current.dataset[HEAVY_DATASET_KEY[kind]] = String(fc?.features.length ?? 0);
     },
     [map],
   );
   useEffect(() => {
     if (styleReady) setHeavy('belt', beltOn ? beltLines : null);
   }, [styleReady, setHeavy, beltLines, beltOn]);
+  useEffect(() => {
+    if (styleReady) setHeavy('pipe', pipeOn ? pipeLines : null);
+  }, [styleReady, setHeavy, pipeLines, pipeOn]);
   useEffect(() => {
     if (styleReady) setHeavy('power', powerOn ? powerLines : null);
   }, [styleReady, setHeavy, powerLines, powerOn]);
