@@ -66,10 +66,18 @@ test('a factory drawn over the save shows its lines, balance and details from th
   await expect(page.getByTestId('map-factory-machines')).toHaveText(/^[1-9]\d*$/, { timeout: 30_000 });
   await page.getByRole('button', { name: 'Open factory →' }).click();
 
-  // The save's lines are the factory's production lines (centre panel).
+  // The save's lines are the factory's production lines (centre panel), in the same view a manual
+  // factory uses: categories with a row per line, opened for inputs → outputs (Rob, Dec 5).
   const lines = page.getByTestId('factory-save-lines');
-  await expect(lines.getByTestId('suggested-lines')).toBeVisible({ timeout: 30_000 });
-  await expect(lines.getByTestId('from-save')).toHaveAttribute('data-sections', 'lines');
+  const table = lines.getByTestId('save-lines-table');
+  await expect(table).toBeVisible({ timeout: 30_000 });
+  await expect(table.getByTestId('save-line-category').first()).toBeVisible();
+  const row = table.getByTestId('save-line-row').first();
+  await expect(row).toHaveAttribute('data-kind', 'suggested');
+  await expect(row.getByTestId('save-line-count')).toHaveText(/^[1-9]\d*$/);
+  await row.getByTestId('save-line-toggle').click();
+  await expect(row.getByTestId('save-line-detail')).toContainText('Outputs');
+  await expect(row.getByTestId('save-line-confirm')).toBeVisible();
   await expect(page.getByText('Planned lines')).toBeVisible();
 
   // Its balance comes from the save, labelled as configured rates.

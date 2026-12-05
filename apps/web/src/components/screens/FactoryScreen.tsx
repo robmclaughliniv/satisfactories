@@ -456,9 +456,9 @@ function ProductionPanel({
 
       {saveData.linked && (
         <AccordionSection
-          title="Production lines · from save"
-          count={saveMachines !== undefined ? `${saveMachines} machines` : undefined}
-          hint="Confirmed and suggested lines from your save's machines"
+          title="Production lines"
+          count={saveMachines !== undefined ? `${saveMachines} machines · from save` : 'from save'}
+          hint="Your save's lines, grouped by category. Open a line for its inputs, outputs and links."
           expanded={acc.saveLines}
           onToggle={() => setAcc((s) => ({ ...s, saveLines: !s.saveLines }))}
         >
@@ -466,7 +466,7 @@ function ProductionPanel({
             data={saveData}
             factoryId={f.id}
             factoryName={f.name}
-            factoryNames={Object.fromEntries(world.factories.map((x) => [x.id, x.name]))}
+            accent={f.color}
           />
         </AccordionSection>
       )}

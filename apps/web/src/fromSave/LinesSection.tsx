@@ -44,7 +44,7 @@ export const smallBtn: CSSProperties = {
   cursor: 'pointer',
   whiteSpace: 'nowrap',
 };
-const primaryBtn: CSSProperties = { ...smallBtn, borderColor: '#F5882E', color: '#F5A95B' };
+export const primaryBtn: CSSProperties = { ...smallBtn, borderColor: '#F5882E', color: '#F5A95B' };
 const chip = (on: boolean): CSSProperties => ({ ...smallBtn, borderColor: on ? '#F5882E' : '#2A2F39', color: on ? '#F5A95B' : '#C2C8D2', background: on ? '#1E1710' : 'transparent' });
 const textInput: CSSProperties = {
   background: '#0C0D11',
@@ -142,13 +142,8 @@ function ConfirmedLine({
   onSplit: (d: SplitDraft | null) => void;
 }) {
   const { line } = v;
-  const [mode, setMode] = useState<'idle' | 'rename' | 'merge'>('idle');
   const [open, setOpen] = useState(false);
-  const [name, setName] = useState(line.name);
-  const [mergeWith, setMergeWith] = useState<string[]>([]);
-  const candidates = mergeCandidates(state, line);
   const splitting = split?.lineId === line.id;
-  const hk = lineHighlightKey(line.id);
   // rates come from the line's own machines, so a split or merged line adds up; the suggestion's
   // figures are only a fallback for data from before machine rates were sent
   const totals = lineTotals(v.current, rates);
@@ -186,7 +181,43 @@ function ConfirmedLine({
         )}
       </button>
       {open && v.current.length > 0 && <LineDetail v={v} totals={totals} rates={rates} machines={machines} />}
+      <LineTools v={v} state={state} machines={machines} highlighted={highlighted} onHighlight={onHighlight} actions={actions} split={split} onSplit={onSplit} />
+    </div>
+  );
+}
 
+/**
+ * A confirmed line's actions: show on map, rename, split, merge, archive, with their editors.
+ * Shared by the map's line cards and the factory screen's production lines table.
+ */
+export function LineTools({
+  v,
+  state,
+  machines,
+  highlighted = false,
+  onHighlight,
+  actions,
+  split,
+  onSplit,
+}: {
+  v: LineView;
+  state: FactoryLineState;
+  machines: Record<string, MemberMachine>;
+  highlighted?: boolean;
+  onHighlight?: (key: string | null) => void;
+  actions: LineActions;
+  split: SplitDraft | null;
+  onSplit: (d: SplitDraft | null) => void;
+}) {
+  const { line } = v;
+  const [mode, setMode] = useState<'idle' | 'rename' | 'merge'>('idle');
+  const [name, setName] = useState(line.name);
+  const [mergeWith, setMergeWith] = useState<string[]>([]);
+  const candidates = mergeCandidates(state, line);
+  const splitting = split?.lineId === line.id;
+  const hk = lineHighlightKey(line.id);
+  return (
+    <>
       {mode === 'idle' && !splitting && (
         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
           {onHighlight && v.current.length > 0 && (
@@ -271,11 +302,11 @@ function ConfirmedLine({
       )}
 
       {splitting && split && <SplitEditor v={v} machines={machines} split={split} onSplit={onSplit} actions={actions} />}
-    </div>
+    </>
   );
 }
 
-function LineDetail({ v, totals, rates, machines }: { v: LineView; totals: ReturnType<typeof lineTotals>; rates: Record<string, FactoryMachineRate> | undefined; machines: Record<string, MemberMachine> }) {
+export function LineDetail({ v, totals, rates, machines }: { v: LineView; totals: ReturnType<typeof lineTotals>; rates: Record<string, FactoryMachineRate> | undefined; machines: Record<string, MemberMachine> }) {
   const rows = (label: string, xs: [string, number][], color: string) =>
     xs.length > 0 && (
       <div style={{ display: 'flex', gap: 6 }}>
@@ -422,7 +453,7 @@ function LinkRowView({ k, actions }: { k: LinkView; actions: LineActions }) {
   );
 }
 
-function StorageRows({ state, actions }: { state: FactoryLineState; actions: LineActions }) {
+export function StorageRows({ state, actions }: { state: FactoryLineState; actions: LineActions }) {
   if (state.storage.length === 0) return null;
   const names = (vs: LineView[]) => (vs.length ? vs.map((v) => v.line.name).join(', ') : null);
   return (
