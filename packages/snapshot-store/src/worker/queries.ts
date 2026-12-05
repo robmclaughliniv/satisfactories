@@ -451,7 +451,7 @@ export function networkData(db: Db, snapshotId: string): NetworkData {
 
   const paths = pathRows(db, `snapshot_id = ? AND kind NOT IN (${placeholders(HEAVY_KINDS.length)})`, [snapshotId, ...HEAVY_KINDS]);
 
-  const heavyCounts: Record<HeavyNetworkKind, number> = { belt: 0, power: 0 };
+  const heavyCounts: Record<HeavyNetworkKind, number> = { belt: 0, pipe: 0, power: 0 };
   for (const r of db.selectObjects(
     `SELECT kind, count(*) AS n FROM ${TABLE_NETWORK_PATH}
       WHERE snapshot_id = ? AND kind IN (${placeholders(HEAVY_KINDS.length)}) GROUP BY kind`,
@@ -463,7 +463,7 @@ export function networkData(db: Db, snapshotId: string): NetworkData {
   return { paths, stops, drones, heavyCounts };
 }
 
-const HEAVY_KINDS: readonly HeavyNetworkKind[] = ['belt', 'power'];
+const HEAVY_KINDS: readonly HeavyNetworkKind[] = ['belt', 'pipe', 'power'];
 
 function pathRows(db: Db, where: string, params: (string | number)[]): NetworkPathPoint[] {
   return jsonRows<[NetworkPathPoint['kind'], string, string, string, number]>(
@@ -473,7 +473,7 @@ function pathRows(db: Db, where: string, params: (string | number)[]): NetworkPa
   ).map(([kind, key, name, coords, length_m]) => ({ kind, key, name, coords: coords as unknown as number[], length_m }));
 }
 
-/** Every belt or every power line in a snapshot (the heavy Networks kinds, loaded on their own). */
+/** Every belt, pipe or power line in a snapshot (the heavy Networks kinds, loaded on their own). */
 export function networkPaths(db: Db, snapshotId: string, kind: HeavyNetworkKind): NetworkPathPoint[] {
   return pathRows(db, 'snapshot_id = ? AND kind = ?', [snapshotId, kind]);
 }
@@ -498,6 +498,27 @@ export function powerPoles(db: Db, snapshotId: string): NetworkStop[] {
         AND (class_short LIKE 'Build_PowerPole%' OR class_short LIKE 'Build_PowerTower%')`,
     [snapshotId],
   ).map(([key, cls, x, y]) => ({ kind: 'power', key, name: powerPoleName(cls), x, y }));
+}
+
+/** A pump's or valve's label from its class: "Pipeline pump Mk1", "Pipeline pump Mk2", "Valve". */
+export function pipeFittingName(classShort: string): string {
+  const m = /^Build_PipelinePump(Mk(\d+))?_C$/i.exec(classShort);
+  if (m) return `Pipeline pump Mk${m[2] ?? '1'}`;
+  return /^Build_Valve/i.test(classShort) ? 'Valve' : 'Pipeline pump';
+}
+
+/**
+ * Pipeline pumps and valves in a snapshot, drawn as dots with the Pipes switch. They are
+ * `logistics` buildables, so this reads the map's covering index only.
+ */
+export function pipeFittings(db: Db, snapshotId: string): NetworkStop[] {
+  return jsonRows<[string, string, number, number]>(
+    db,
+    `SELECT json_group_array(json_array(key, class_short, x, y)) FROM ${TABLE_BUILDABLE}
+      WHERE snapshot_id = ? AND category = 'logistics'
+        AND (class_short LIKE 'Build_PipelinePump%' OR class_short LIKE 'Build_Valve%')`,
+    [snapshotId],
+  ).map(([key, cls, x, y]) => ({ kind: 'pipe', key, name: pipeFittingName(cls), x, y }));
 }
 
 // ---- Resource nodes on the map -----------------------------------------------------------------

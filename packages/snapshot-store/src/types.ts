@@ -306,29 +306,30 @@ export type SaveBalance = WorldBalance & {
 
 // ---- Network map layers (transport-map-layers-plan.md) ---------------------------------------
 
-export type NetworkKind = 'rail' | 'hypertube' | 'truck' | 'drone' | 'belt' | 'power';
+export type NetworkKind = 'rail' | 'hypertube' | 'truck' | 'drone' | 'belt' | 'pipe' | 'power';
 
 /**
  * Networks with far more pieces than the rest (a big save has tens of thousands of belts and
- * thousands of power lines). `networkData` only counts them; `networkPaths` loads one of them,
+ * thousands of pipes and power lines). `networkData` only counts them; `networkPaths` loads one of them,
  * which the map does the first time its switch turns on.
  */
-export type HeavyNetworkKind = 'belt' | 'power';
+export type HeavyNetworkKind = 'belt' | 'pipe' | 'power';
 
 /**
- * A stretch of rail, a tube, a saved truck path, a belt or a power line: flat `[x0, y0, x1, y1, …]`
- * in world cm. `name` is the truck path's name or the belt's tier ("Mk5").
+ * A stretch of rail, a tube, a saved truck path, a belt, a pipe or a power line: flat
+ * `[x0, y0, x1, y1, …]` in world cm. `name` is the truck path's name, the belt's tier ("Mk5") or
+ * the pipe's fluid ("Desc_Water_C", empty when the save names none).
  */
 export type NetworkPathPoint = { kind: Exclude<NetworkKind, 'drone'>; key: string; name: string; coords: number[]; length_m: number };
 
-/** A train, truck or drone station, or a hypertube entrance. */
+/** A train, truck or drone station, a hypertube entrance, a power pole, or a pipeline pump or valve. */
 export type NetworkStop = { kind: NetworkKind; key: string; name: string; x: number; y: number };
 
 /** A drone port and the port it's paired with (drones fly straight). */
 export type DroneLink = { key: string; from: WorldPointCm & { name: string }; to: WorldPointCm & { name: string } };
 
 /**
- * What the Networks switches draw for one snapshot, except belts and power lines: those are only
+ * What the Networks switches draw for one snapshot, except belts, pipes and power lines: those are only
  * counted here (`heavyCounts`, for greying out an empty switch) and loaded with `networkPaths`.
  */
 export type NetworkData = {

@@ -1,12 +1,14 @@
 /**
  * Network geometry for the map's Networks layers (transport-map-layers-plan.md): where rail track,
- * hypertubes, recorded truck paths, conveyor belts and power lines run. Physical shapes only; which factory feeds which is 4.1's
+ * hypertubes, recorded truck paths, conveyor belts, pipelines and power lines run. Physical shapes only; which factory feeds which is 4.1's
  * transport links. Drones need nothing here: `drone_route` and the port buildables already place them.
  *
  * - Rail and hypertubes: each piece's `mSplineData` (points with arrive/leave tangents, in the
  *   actor's local space) is put through the actor transform and sampled as a cubic Hermite curve,
  *   the same curve the game draws.
- * - Belts: the same spline sampling. Power lines: a straight wire between two world points.
+ * - Belts and pipelines: the same spline sampling. Power lines: a straight wire between two world points.
+ * - A pipeline's fluid comes from the `FGPipeNetwork` that lists it (`mFluidIntegrantScriptInterfaces`,
+ *   `mFluidDescriptor`); empty when no network lists it or the network holds no fluid yet.
  * - Trucks: each `FGDrivingTargetList` walked from `mFirst` via `mNext`; every target point is an
  *   actor with a position. The name comes from the `FGSavedWheeledVehiclePath` sharing the list.
  *
@@ -16,13 +18,14 @@
 import { arrayValues, ref, shortClass, text } from './props';
 import type { SaveObjectLike, SaveTransform, Vec3 } from './saveLike';
 
-export type NetworkKind = 'rail' | 'hypertube' | 'truck' | 'belt' | 'power';
+export type NetworkKind = 'rail' | 'hypertube' | 'truck' | 'belt' | 'pipe' | 'power';
 
 export type NetworkPath = {
   kind: NetworkKind;
   /** The piece's or the target list's instance name. */
   key: string;
-  /** Truck path name, or the belt's tier ("Mk5"); empty for rail, tubes and power lines. */
+  /** Truck path name, the belt's tier ("Mk5") or the pipe's fluid ("Desc_Water_C"); empty for rail,
+   *  tubes, power lines and pipes with no known fluid. */
   name: string;
   /** Flat `[x0, y0, x1, y1, …]` in world cm, rounded to whole metres. At least two points. */
   coords: number[];
@@ -50,6 +53,8 @@ const BELT = /^Build_ConveyorBeltMk(\d+)_C$/;
 /** Power lines. Each holds its two end points in world space (`mWireInstances[].Locations`).
  *  Decorative light strings (`Build_XmassLightsLine_C`) are left out. */
 const POWER = /^Build_PowerLine_C$/;
+/** Pipeline pieces, Mk1 and Mk2, with or without flow indicators. Pipe lifts run straight up. */
+const PIPE = /^Build_Pipeline(MK2)?(_NoIndicator)?_C$/;
 
 /** One sample per this many cm along a curve's chord, at least one segment per spline section. */
 const SAMPLE_STEP_CM = 1000;
@@ -180,8 +185,11 @@ export function pathRow(kind: NetworkKind, key: string, name: string, raw: numbe
 
 export function mapNetworks(objects: Iterable<SaveObjectLike>, byName: Map<string, SaveObjectLike>): NetworksResult {
   const paths: NetworkPath[] = [];
-  const skipped: Record<NetworkKind, number> = { rail: 0, hypertube: 0, truck: 0, belt: 0, power: 0 };
+  const skipped: Record<NetworkKind, number> = { rail: 0, hypertube: 0, truck: 0, belt: 0, pipe: 0, power: 0 };
   const lists: SaveObjectLike[] = [];
+  const pipes: NetworkPath[] = [];
+  /** Pipe piece instance name → the short class of the fluid its network holds. */
+  const fluidByPipe = new Map<string, string>();
   const pathNameByList = new Map<string, string>();
 
   for (const o of objects) {
@@ -200,6 +208,24 @@ export function mapNetworks(objects: Iterable<SaveObjectLike>, byName: Map<strin
       const row = raw && pathRow('belt', o.instanceName, `Mk${belt[1]}`, raw);
       if (row) paths.push(row);
       else skipped.belt++;
+      continue;
+    }
+    if (PIPE.test(cls)) {
+      const raw = sampleSpline(o);
+      const row = raw && pathRow('pipe', o.instanceName, '', raw);
+      if (row) pipes.push(row);
+      else skipped.pipe++;
+      continue;
+    }
+    if (cls === 'FGPipeNetwork') {
+      const fluid = ref(o, 'mFluidDescriptor');
+      if (fluid) {
+        const fluidShort = shortClass(fluid);
+        for (const m of arrayValues(o, 'mFluidIntegrantScriptInterfaces')) {
+          const name = (m as { pathName?: unknown })?.pathName;
+          if (typeof name === 'string' && name) fluidByPipe.set(name, fluidShort);
+        }
+      }
       continue;
     }
     if (POWER.test(cls)) {
@@ -237,8 +263,14 @@ export function mapNetworks(objects: Iterable<SaveObjectLike>, byName: Map<strin
     else skipped.truck++;
   }
 
+  // Networks can come before or after the pipes they list, so the fluid is filled in once both are read.
+  for (const p of pipes) {
+    p.name = fluidByPipe.get(p.key) ?? '';
+    paths.push(p);
+  }
+
   // Stable order: by kind, then key, so re-imports of the same save give the same rows.
-  const order: Record<NetworkKind, number> = { rail: 0, hypertube: 1, truck: 2, belt: 3, power: 4 };
+  const order: Record<NetworkKind, number> = { rail: 0, hypertube: 1, truck: 2, belt: 3, pipe: 4, power: 5 };
   paths.sort((a, b) => order[a.kind] - order[b.kind] || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   return { paths, skipped };
 }

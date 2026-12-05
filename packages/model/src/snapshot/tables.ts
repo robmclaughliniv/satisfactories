@@ -303,14 +303,15 @@ export const MapMarkerRowSchema = z.object({
 export type MapMarkerRow = z.infer<typeof MapMarkerRowSchema>;
 
 /** Map Networks layers (v5): where a rail piece, hypertube or saved truck path runs. */
-export const NetworkPathKindSchema = z.enum(['rail', 'hypertube', 'truck', 'belt', 'power']);
+export const NetworkPathKindSchema = z.enum(['rail', 'hypertube', 'truck', 'belt', 'pipe', 'power']);
 
 export const NetworkPathRowSchema = z.object({
   snapshot_id: z.string(),
   kind: NetworkPathKindSchema,
   /** The piece's instance name, or the truck path's target list. */
   key: z.string(),
-  /** Truck path name, or a belt's tier ("Mk5"); empty for rail, tubes and power lines. */
+  /** Truck path name, a belt's tier ("Mk5") or a pipe's fluid ("Desc_Water_C"); empty for rail,
+   *  tubes, power lines and pipes with no known fluid. */
   name: z.string(),
   /** JSON `[x0, y0, x1, y1, …]` in world cm, rounded to whole metres; at least two points. */
   coords: z.string(),
