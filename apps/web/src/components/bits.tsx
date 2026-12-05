@@ -165,7 +165,9 @@ export function AccordionSection({
   onToggle,
   children,
   mb = 20,
+  testId,
 }: {
+  testId?: string;
   title: string;
   count?: ReactNode;
   hint?: string;
@@ -176,9 +178,19 @@ export function AccordionSection({
   mb?: number;
 }) {
   return (
-    <div style={{ marginBottom: mb }}>
+    <div data-testid={testId} data-open={expanded ? 'true' : 'false'} style={{ marginBottom: mb }}>
       <div
+        role="button"
+        tabIndex={0}
+        aria-expanded={expanded}
+        data-testid={testId && `${testId}-toggle`}
         onClick={onToggle}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onToggle();
+          }
+        }}
         style={{
           display: 'flex',
           alignItems: 'center',

@@ -66,19 +66,36 @@ test('a factory drawn over the save shows its lines, balance and details from th
   await expect(page.getByTestId('map-factory-machines')).toHaveText(/^[1-9]\d*$/, { timeout: 30_000 });
   await page.getByRole('button', { name: 'Open factory →' }).click();
 
+  // Rob, Dec 5: every section starts closed on page load, Production lines included.
+  const linesSection = page.getByTestId('factory-section-save-lines');
+  await expect(linesSection).toHaveAttribute('data-open', 'false');
+  await expect(page.getByTestId('factory-section-favorites')).toHaveAttribute('data-open', 'false');
+  await expect(page.getByTestId('factory-section-lines')).toHaveAttribute('data-open', 'false');
+  await expect(page.getByTestId('factory-save-lines')).toHaveCount(0);
+  await page.getByTestId('factory-section-save-lines-toggle').click();
+
   // The save's lines are the factory's production lines (centre panel): floor accordions, each a set
   // of chains in feed order, a row per line, opened for inputs → outputs (Rob, Dec 5).
   const lines = page.getByTestId('factory-save-lines');
   const table = lines.getByTestId('save-lines-table');
   await expect(table).toBeVisible({ timeout: 30_000 });
-  await expect(table.getByTestId('save-line-floor').first()).toBeVisible();
-  await expect(table.getByTestId('save-line-floor').first()).toHaveAttribute('data-label', /^(Floor \d+|No floor)$/);
-  await expect(table.getByTestId('save-line-chain').first()).toBeVisible();
-  // Floors and chains fold away and come back.
+  const floor = table.getByTestId('save-line-floor').first();
+  await expect(floor).toBeVisible();
+  await expect(floor).toHaveAttribute('data-label', /^(Floor \d+|No floor)$/);
+  // Floors and chains start closed, open on a click and fold away again.
   const floorToggle = table.getByTestId('save-line-floor-toggle').first();
+  await expect(floorToggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(floor.getByTestId('save-line-chain')).toHaveCount(0);
+  await floorToggle.click();
+  await expect(floorToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(floor.getByTestId('save-line-chain').first()).toBeVisible();
+  const chainToggle = floor.getByTestId('save-line-chain-toggle').first();
+  await expect(chainToggle).toHaveAttribute('aria-expanded', 'false');
+  await chainToggle.click();
+  await expect(chainToggle).toHaveAttribute('aria-expanded', 'true');
   await floorToggle.click();
   await expect(floorToggle).toHaveAttribute('aria-expanded', 'false');
-  await expect(table.getByTestId('save-line-floor').first().getByTestId('save-line-chain')).toHaveCount(0);
+  await expect(floor.getByTestId('save-line-chain')).toHaveCount(0);
   await floorToggle.click();
   await expect(floorToggle).toHaveAttribute('aria-expanded', 'true');
   const row = table.getByTestId('save-line-row').first();

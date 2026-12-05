@@ -7,13 +7,13 @@ import { fmt } from '../data/gameData';
 import { ItemSquare } from '../components/bits';
 import type { ItemParty, SaveItemBalance } from './saveItemBalance';
 import { byMedium, type Transfer } from './saveTransfers';
-import { JUMP_TO_LINE_EVENT } from './SaveLinesTable';
+import { requestLineJump } from './lineJump';
 
 const KIND_LABEL: Record<ItemParty['kind'], string> = { line: 'line', extractor: 'extractors', generator: 'generators', recipe: 'machines' };
 
 /** Asks the centre panel's lines table to open, scroll to and flash a line's row (by row key). */
 export function jumpToLine(rowKey: string) {
-  window.dispatchEvent(new CustomEvent(JUMP_TO_LINE_EVENT, { detail: rowKey }));
+  requestLineJump(rowKey);
 }
 
 export function SaveResourceModal({

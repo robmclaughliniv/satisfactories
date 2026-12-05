@@ -108,6 +108,8 @@ test('migrates a v10 envelope, persists edits in Dexie, and never writes satisfa
   await page.getByRole('button', { name: 'Open production →' }).first().click();
   await expect(page.getByRole('banner').getByText(atlas.name)).toBeVisible();
   const rowsBefore = atlas.sections.reduce((n, s) => n + s.rows.length, 0);
+  // Sections start closed on page load (Rob, Dec 5): open Production lines first.
+  await page.getByTestId('factory-section-lines-toggle').click();
   await page.getByRole('button', { name: '＋ Production Line' }).first().click();
   await page.getByPlaceholder('Search recipe, output, or machine…').fill('Iron Plate');
   const picker = page.getByText('Pick a recipe to add to this section.').locator('..');
