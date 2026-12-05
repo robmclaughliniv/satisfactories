@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { dataset } from '@satisfactories/reference';
 import type { NetworkData } from '@satisfactories/snapshot-store';
 import { MAP_CALIBRATION } from '../calibration';
-import { heavyNetworkGeoJSON, isHeavyNetwork, networkCounts, networkGeoJSON, networkPopupText } from './networks';
+import { FLUID_COLOR, heavyNetworkGeoJSON, isHeavyNetwork, networkCounts, networkGeoJSON, networkPopupText } from './networks';
 
 const toLngLat = (m: { u: number; v: number }) => [m.u, m.v] as [number, number];
 
@@ -18,7 +19,7 @@ const data: NetworkData = {
     { kind: 'drone', key: 'p1', name: 'Coal port', x: 0, y: 0 },
   ],
   drones: [{ key: 'p1', from: { x: 0, y: 0, name: 'Coal port' }, to: { x: 60000, y: 80000, name: 'Base' } }],
-  heavyCounts: { belt: 3, power: 0 },
+  heavyCounts: { belt: 3, pipe: 4, power: 0 },
 };
 
 describe('networkGeoJSON', () => {
@@ -67,20 +68,21 @@ describe('heavyNetworkGeoJSON', () => {
     expect(heavyNetworkGeoJSON(null, MAP_CALIBRATION, toLngLat, poles).features).toEqual([]);
   });
 
-  it('marks belts and power as the kinds loaded on their own', () => {
-    expect(['rail', 'hypertube', 'truck', 'drone', 'belt', 'power'].filter((k) => isHeavyNetwork(k as never))).toEqual(['belt', 'power']);
+  it('marks belts, pipes and power as the kinds loaded on their own', () => {
+    expect(['rail', 'hypertube', 'truck', 'drone', 'belt', 'pipe', 'power'].filter((k) => isHeavyNetwork(k as never))).toEqual(['belt', 'pipe', 'power']);
   });
 });
 
 describe('networkCounts', () => {
   it('counts lines and stops per network, zero without data', () => {
-    expect(networkCounts(null)).toEqual({ rail: 0, hypertube: 0, truck: 0, drone: 0, belt: 0, power: 0 });
+    expect(networkCounts(null)).toEqual({ rail: 0, hypertube: 0, truck: 0, drone: 0, belt: 0, pipe: 0, power: 0 });
     expect(networkCounts({ ...data, stops: data.stops.filter((s) => s.kind !== ('train' as never)) })).toEqual({
       rail: 2,
       hypertube: 2,
       truck: 1,
       drone: 2,
-      belt: 3, // belts and power lines are counted by the store, not loaded with the rest
+      belt: 3, // belts, pipes and power lines are counted by the store, not loaded with the rest
+      pipe: 4,
       power: 0,
     });
   });
@@ -96,5 +98,17 @@ describe('networkPopupText', () => {
     expect(networkPopupText({ kind: 'belt', name: 'Mk5', length_m: 12 })).toBe('Belt Mk5 (12 m)');
     expect(networkPopupText({ kind: 'power', name: '', length_m: 30 })).toBe('Power line (30 m)');
     expect(networkPopupText({ kind: 'power', name: 'Wall outlet Mk2', pole: true })).toBe('Wall outlet Mk2');
+    expect(networkPopupText({ kind: 'pipe', name: 'Desc_Water_C', length_m: 8 })).toBe('Pipe: Water (8 m)');
+    expect(networkPopupText({ kind: 'pipe', name: 'Desc_LiquidOil_C', length_m: 8 })).toBe('Pipe: Crude Oil (8 m)');
+    expect(networkPopupText({ kind: 'pipe', name: '', length_m: 8 })).toBe('Pipe, no fluid (8 m)');
+    expect(networkPopupText({ kind: 'pipe', name: 'Valve', pole: true })).toBe('Valve');
+  });
+});
+
+describe('FLUID_COLOR', () => {
+  it('has a colour for every liquid and gas in the game data', () => {
+    const fluids = Object.values(dataset.items).filter((i) => i.form !== 'solid').map((i) => i.className);
+    expect(fluids.length).toBeGreaterThan(10);
+    expect(fluids.filter((c) => !FLUID_COLOR[c])).toEqual([]);
   });
 });

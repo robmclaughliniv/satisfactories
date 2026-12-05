@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateSyntheticSnapshot } from '../synthetic';
 import { loadedSnapshotDb } from '../test/helpers';
-import { networkData, networkPaths, powerPoleName, powerPoles } from './queries';
+import { networkData, networkPaths, pipeFittingName, pipeFittings, powerPoleName, powerPoles } from './queries';
 
 describe('networkData', () => {
   it('reads paths and places stations, tube entrances and drone pairs', async () => {
@@ -19,6 +19,7 @@ describe('networkData', () => {
       { snapshot_id: sid, kind: 'truck' as const, key: 'L1', name: 'Coal run', coords: '[0,0,1000,0]', length_m: 10, min_x: 0 as never, min_y: 0 as never, max_x: 1000 as never, max_y: 0 as never },
       { snapshot_id: sid, kind: 'belt' as const, key: 'B1', name: 'Mk5', coords: '[0,0,500,0]', length_m: 5, min_x: 0 as never, min_y: 0 as never, max_x: 500 as never, max_y: 0 as never },
       { snapshot_id: sid, kind: 'belt' as const, key: 'B2', name: 'Mk6', coords: '[0,100,500,100]', length_m: 5, min_x: 0 as never, min_y: 100 as never, max_x: 500 as never, max_y: 100 as never },
+      { snapshot_id: sid, kind: 'pipe' as const, key: 'F1', name: 'Desc_Water_C', coords: '[0,200,800,200]', length_m: 8, min_x: 0 as never, min_y: 200 as never, max_x: 800 as never, max_y: 200 as never },
       { snapshot_id: sid, kind: 'power' as const, key: 'P1', name: '', coords: '[0,0,0,3000]', length_m: 30, min_x: 0 as never, min_y: 0 as never, max_x: 0 as never, max_y: 3000 as never },
     ];
     const { db } = await loadedSnapshotDb(g.snapshot, { ...g.tables, buildable, station, drone_route, network_path });
@@ -34,16 +35,47 @@ describe('networkData', () => {
     );
     expect(got.stops).toHaveLength(4);
     expect(got.drones).toEqual([{ key: a.key, from: { x: a.x, y: a.y, name: 'Coal port' }, to: { x: b.x, y: b.y, name: 'Base port' } }]);
-    expect(got.heavyCounts).toEqual({ belt: 2, power: 1 });
+    expect(got.heavyCounts).toEqual({ belt: 2, pipe: 1, power: 1 });
     expect(networkPaths(db, sid, 'belt').map((p) => [p.key, p.name, p.coords])).toEqual(
       expect.arrayContaining([['B1', 'Mk5', [0, 0, 500, 0]], ['B2', 'Mk6', [0, 100, 500, 100]]]),
     );
     expect(networkPaths(db, sid, 'power')).toEqual([{ kind: 'power', key: 'P1', name: '', coords: [0, 0, 0, 3000], length_m: 30 }]);
+    expect(networkPaths(db, sid, 'pipe')).toEqual([{ kind: 'pipe', key: 'F1', name: 'Desc_Water_C', coords: [0, 200, 800, 200], length_m: 8 }]);
     expect(networkPaths(db, 'nope', 'belt')).toEqual([]);
+    expect(pipeFittings(db, 'nope')).toEqual([]);
     expect(powerPoles(db, 'nope')).toEqual([]);
-    expect(networkData(db, 'nope')).toEqual({ paths: [], stops: [], drones: [], heavyCounts: { belt: 0, power: 0 } });
+    expect(networkData(db, 'nope')).toEqual({ paths: [], stops: [], drones: [], heavyCounts: { belt: 0, pipe: 0, power: 0 } });
 
     db.close();
+  });
+});
+
+describe('pipeFittings', () => {
+  it('reads pipeline pumps and valves as pipe dots, not junctions or pipes', async () => {
+    const g = generateSyntheticSnapshot({ saveIdentifier: 'f', preset: 'small' });
+    const sid = g.snapshot.id;
+    const [a, b, c, d] = g.tables.buildable!.slice(0, 4);
+    const as: Record<string, string> = {
+      [a.key]: 'Build_PipelinePump_C',
+      [b.key]: 'Build_PipelinePumpMk2_C',
+      [c.key]: 'Build_Valve_C',
+      [d.key]: 'Build_PipelineJunction_Cross_C',
+    };
+    const buildable = g.tables.buildable!.map((r) => (as[r.key] ? { ...r, class_short: as[r.key], category: 'logistics' as never } : r));
+    const { db } = await loadedSnapshotDb(g.snapshot, { ...g.tables, buildable });
+    expect(pipeFittings(db, sid)).toEqual(
+      expect.arrayContaining([
+        { kind: 'pipe', key: a.key, name: 'Pipeline pump Mk1', x: a.x, y: a.y },
+        { kind: 'pipe', key: b.key, name: 'Pipeline pump Mk2', x: b.x, y: b.y },
+        { kind: 'pipe', key: c.key, name: 'Valve', x: c.x, y: c.y },
+      ]),
+    );
+    expect(pipeFittings(db, sid)).toHaveLength(3);
+    db.close();
+  });
+
+  it('names each kind of fitting', () => {
+    expect(['Build_PipelinePump_C', 'Build_PipelinePumpMk2_C', 'Build_Valve_C'].map(pipeFittingName)).toEqual(['Pipeline pump Mk1', 'Pipeline pump Mk2', 'Valve']);
   });
 });
 

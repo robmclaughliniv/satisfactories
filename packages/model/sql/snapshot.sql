@@ -1,4 +1,4 @@
--- Snapshot schema v6. Zod row schemas in src/snapshot/tables.ts must match columns (parity test).
+-- Snapshot schema v7. Zod row schemas in src/snapshot/tables.ts must match columns (parity test).
 --
 -- v2 (Step 4c): buildable and component rows carry an integer `id` (the rowid), assigned by
 -- whoever builds the snapshot, unique within one snapshot. Every column that points at a
@@ -16,6 +16,9 @@
 --
 -- v6: network_path also holds conveyor belts (kind 'belt', name = tier like 'Mk5') and power lines
 -- (kind 'power', a straight wire between two points).
+--
+-- v7: network_path also holds pipelines (kind 'pipe', name = the fluid's short class like
+-- 'Desc_Water_C', or '' when the save names none).
 
 CREATE TABLE IF NOT EXISTS meta (
   key TEXT PRIMARY KEY NOT NULL,
@@ -235,7 +238,7 @@ CREATE TABLE IF NOT EXISTS map_marker (
 -- about every 10 m). The box is for a viewport query later.
 CREATE TABLE IF NOT EXISTS network_path (
   snapshot_id TEXT NOT NULL,
-  kind TEXT NOT NULL CHECK (kind IN ('rail', 'hypertube', 'truck', 'belt', 'power')),
+  kind TEXT NOT NULL CHECK (kind IN ('rail', 'hypertube', 'truck', 'belt', 'pipe', 'power')),
   key TEXT NOT NULL,
   name TEXT NOT NULL,
   coords TEXT NOT NULL,

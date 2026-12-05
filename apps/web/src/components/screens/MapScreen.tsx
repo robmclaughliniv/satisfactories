@@ -15,6 +15,10 @@ import {
   factoryFilterLabel,
   getRememberedLayers,
   getRememberedNetworks,
+  getRememberedLineLinks,
+  LINE_LINK_OPTIONS,
+  rememberLineLinks,
+  type LineLinkMedium,
   getRememberedNodeFilter,
   networkFilterLabel,
   nodeFilterLabel,
@@ -293,13 +297,23 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
       return next;
     });
   }, []);
-  // The Networks switches (rail, hypertubes, truck routes, drones, belts, power): all off at first, remembered
+  // The Networks switches (rail, hypertubes, truck routes, drones, belts, pipes, power): all off at first, remembered
   // for the session. The data loads once per snapshot, the first time the map has a snapshot.
   const [networksOn, setNetworksOn] = useState<readonly NetworkKind[]>(getRememberedNetworks);
   const toggleNetwork = useCallback((k: NetworkKind) => {
     setNetworksOn((cur) => {
       const next = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k];
       rememberNetworks(next);
+      return next;
+    });
+  }, []);
+  // The line-link arrows inside a selected factory (belt links, pipe links): both on at first,
+  // switched from the Networks dropdown, remembered for the session.
+  const [lineLinksOn, setLineLinksOn] = useState<readonly LineLinkMedium[]>(getRememberedLineLinks);
+  const toggleLineLinks = useCallback((m: LineLinkMedium) => {
+    setLineLinksOn((cur) => {
+      const next = cur.includes(m) ? cur.filter((x) => x !== m) : [...cur, m];
+      rememberLineLinks(next);
       return next;
     });
   }, []);
@@ -330,7 +344,7 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
       alive = false;
     };
   }, [snapshot]);
-  // Belts and power lines are big on a large save, so each loads on its own, the first time its
+  // Belts, pipes and power lines are big on a large save, so each loads on its own, the first time its
   // switch is on for this snapshot (cached after that).
   const [heavy, setHeavy] = useState<Partial<Record<HeavyNetworkKind, HeavyNetwork>>>({});
   useEffect(() => setHeavy({}), [snapshot]);
@@ -469,10 +483,11 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
     const out: LineLinkArrow[] = [];
     for (const k of lockedLineState.links) {
       if (k.status === 'rejected' || !k.from.center || !k.to.center) continue;
+      if (!lineLinksOn.includes(k.medium as LineLinkMedium)) continue;
       out.push({ key: k.key, from: k.from.center, to: k.to.center, status: k.status, medium: k.medium });
     }
     return out;
-  }, [lockedLineState]);
+  }, [lockedLineState, lineLinksOn]);
   const onMachineShiftClick = useMemo(
     () => (split && splitView ? (key: string) => splitView.current.includes(key) && setSplit((d) => (d ? toggleSplitPart(d, key) : d)) : null),
     [split, splitView],
@@ -840,8 +855,8 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
             id="networks"
             label="Networks"
             value={networkFilterLabel(networksOn, NETWORK_LABELS)}
-            active={networksOn.length > 0}
-            title="Highlight the rail, hypertube, truck, drone, belt and power networks from the imported save"
+            active={networksOn.length > 0 || lineLinksOn.length < LINE_LINK_OPTIONS.length}
+            title="Highlight the rail, hypertube, truck, drone, belt, pipe and power networks from the imported save, and show or hide the line links in a selected factory"
             width={230}
           >
             <FilterHeading>From the save</FilterHeading>
@@ -857,6 +872,22 @@ export function MapScreen({ cameras }: { cameras: Map<string, MapCamera> }) {
                   checked={on}
                   disabled={none && !on}
                   onSelect={() => toggleNetwork(o.kind)}
+                  label={o.label}
+                  color={o.color}
+                />
+              );
+            })}
+            <FilterHeading>In the selected factory</FilterHeading>
+            {LINE_LINK_OPTIONS.map((o) => {
+              const on = lineLinksOn.includes(o.medium);
+              return (
+                <FilterOption
+                  key={o.medium}
+                  kind="check"
+                  testId={`line-links-chip-${o.medium}`}
+                  title={`${on ? 'Hide' : 'Show'} the ${o.label.toLowerCase()} between production lines (arrows)`}
+                  checked={on}
+                  onSelect={() => toggleLineLinks(o.medium)}
                   label={o.label}
                   color={o.color}
                 />
