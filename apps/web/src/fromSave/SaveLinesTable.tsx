@@ -14,6 +14,7 @@ import { customLabel, saveLineTable, type SaveLineNames, type SaveLineRow } from
 import type { FactorySaveData } from './FactoryFromSave';
 import { flowLayout, type FlowChain, type FlowLink, type FlowStep } from './flowLayout';
 import type { FactoryLine, FactoryMachineRate, MemberMachine } from '@satisfactories/snapshot-store';
+import { JUMP_TO_LINE_EVENT, clearLineJump, pendingLineJump } from './lineJump';
 
 const names: SaveLineNames = {
   building: machineDisplayName,
@@ -40,14 +41,13 @@ function clockLabel(row: SaveLineRow): string | null {
   return `avg ${pct(clocks.reduce((a, [clock, c]) => a + clock * c, 0) / n)}`;
 }
 
-/** A window event whose detail is a line row's key: open its floor and chain, scroll to it, flash it. */
-export const JUMP_TO_LINE_EVENT = 'satisfactories:jump-to-line';
+export { JUMP_TO_LINE_EVENT } from './lineJump';
 
 export function SaveLinesTable({ data, factoryId, factoryName, accent }: { data: FactorySaveData; factoryId: string; factoryName: string; accent: string }) {
   const actions = useActions();
   const [open, setOpen] = useState<Record<string, boolean>>({});
-  /** Floor and chain accordions that are closed (everything starts open). */
-  const [closed, setClosed] = useState<Record<string, boolean>>({});
+  /** Floor and chain accordions that are open (everything starts closed, Rob Dec 5). */
+  const [opened, setOpened] = useState<Record<string, boolean>>({});
   const [flash, setFlash] = useState<{ key: string; n: number } | null>(null);
   const [confirming, setConfirming] = useState<FactoryLine | null>(null);
   const [showArchived, setShowArchived] = useState(false);
@@ -64,18 +64,25 @@ export function SaveLinesTable({ data, factoryId, factoryName, accent }: { data:
     (key: string) => {
       const at = layout?.locate[key];
       if (!at) return;
-      setClosed((c) => ({ ...c, [at.floor]: false, [at.chain]: false }));
+      setOpened((c) => ({ ...c, [at.floor]: true, [at.chain]: true }));
       setOpen((o) => ({ ...o, [key]: true }));
       setFlash((f) => ({ key, n: (f?.n ?? 0) + 1 }));
     },
     [layout],
   );
-  // Rob, Dec 5: the resource detail panel (right sidebar) jumps here by row key.
+  // Rob, Dec 5: the resource detail panel (right sidebar) jumps here by row key. The table may
+  // mount (or finish reading the save) after the jump was asked for, so take the pending one too.
   useEffect(() => {
-    const onJump = (ev: Event) => jumpTo((ev as CustomEvent<string>).detail);
-    window.addEventListener(JUMP_TO_LINE_EVENT, onJump);
-    return () => window.removeEventListener(JUMP_TO_LINE_EVENT, onJump);
-  }, [jumpTo]);
+    const take = () => {
+      const key = pendingLineJump();
+      if (!key || !layout) return; // still reading: try again once the layout is in
+      clearLineJump(key);
+      jumpTo(key);
+    };
+    take();
+    window.addEventListener(JUMP_TO_LINE_EVENT, take);
+    return () => window.removeEventListener(JUMP_TO_LINE_EVENT, take);
+  }, [jumpTo, layout]);
   useEffect(() => {
     if (!flash) return;
     const el = document.querySelector(`[data-testid="save-line-row"][data-row-key="${CSS.escape(flash.key)}"]`);
@@ -88,9 +95,9 @@ export function SaveLinesTable({ data, factoryId, factoryName, accent }: { data:
   if (data.linesError) return <div style={{ fontSize: 11.5, color: '#E5604D' }}>Couldn't work out lines: {data.linesError}</div>;
   if (!table || !layout || !state || !machines || !data.lines) return <div data-testid="save-lines-loading" style={muted}>Reading the save…</div>;
 
-  const toggle = (k: string) => setClosed((c) => ({ ...c, [k]: !c[k] }));
+  const toggle = (k: string) => setOpened((c) => ({ ...c, [k]: !c[k] }));
   const allKeys = layout.floors.flatMap((f) => [f.key, ...f.chains.map((c) => c.key)]);
-  const anyOpen = allKeys.some((k) => !closed[k]);
+  const anyOpen = allKeys.some((k) => opened[k]);
   const multiFloor = layout.floors.length > 1;
 
   return (
@@ -124,7 +131,7 @@ export function SaveLinesTable({ data, factoryId, factoryName, accent }: { data:
             type="button"
             data-testid="save-lines-collapse-all"
             style={smallBtn}
-            onClick={() => setClosed(anyOpen ? Object.fromEntries(allKeys.map((k) => [k, true])) : {})}
+            onClick={() => setOpened(anyOpen ? {} : Object.fromEntries(allKeys.map((k) => [k, true])))}
           >
             {anyOpen ? 'Collapse all' : 'Expand all'}
           </button>
@@ -132,7 +139,7 @@ export function SaveLinesTable({ data, factoryId, factoryName, accent }: { data:
       </div>
       {layout.floors.length === 0 && <div style={muted}>No production machines with a recipe here.</div>}
       {layout.floors.map((floor) => {
-        const floorOpen = !closed[floor.key];
+        const floorOpen = !!opened[floor.key];
         return (
           <section
             key={floor.key}
@@ -157,7 +164,7 @@ export function SaveLinesTable({ data, factoryId, factoryName, accent }: { data:
                   <ChainBlock
                     key={chain.key}
                     chain={chain}
-                    open={!closed[chain.key]}
+                    open={!!opened[chain.key]}
                     onToggle={() => toggle(chain.key)}
                     accent={accent}
                     renderRow={(step) => (

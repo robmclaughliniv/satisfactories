@@ -7,7 +7,8 @@ import { SaveFavoriteCard } from '../../fromSave/SaveFavoriteCard';
 import type { SaveBalance } from '@satisfactories/snapshot-store';
 import { ResourceBalanceModal, efficiencyLabel } from '../modals/ResourceBalanceModal';
 import { LineEditor } from '../LineEditor';
-import { useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { JUMP_TO_LINE_EVENT } from '../../fromSave/lineJump';
 import { ITEMS, RECIPES, fmt, recipeById, statusMeta } from '../../data/gameData';
 import { aggregate, aggregateEffective, exportRemainder, importedByItem, itemExported, itemSupply, localInputByItem } from '../../state/derive';
 import {
@@ -245,7 +246,14 @@ function ProductionPanel({
   const production = useMemo(() => resourceProduction(f, lineFeeds), [f, lineFeeds]);
   const flows = useMemo(() => buildFlows(world, f), [world, f]);
   const [detailItem, setDetailItem] = useState<string | null>(null);
-  const [acc, setAcc] = useState({ favorites: true, balance: true, lines: true, saveLines: true });
+  // Rob, Dec 5: every section starts closed on page load. A jump to a line (resource detail)
+  // opens Production lines so the table can open the line's floor and chain.
+  const [acc, setAcc] = useState({ favorites: false, balance: false, lines: false, saveLines: false });
+  useEffect(() => {
+    const onJump = () => setAcc((s) => (s.saveLines ? s : { ...s, saveLines: true }));
+    window.addEventListener(JUMP_TO_LINE_EVENT, onJump);
+    return () => window.removeEventListener(JUMP_TO_LINE_EVENT, onJump);
+  }, []);
   const saveMachines = saveData.view?.membership.summary.total;
   const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
   const [editSectionName, setEditSectionName] = useState('');
@@ -455,6 +463,7 @@ function ProductionPanel({
 
 
       <AccordionSection
+        testId="factory-section-favorites"
         title="Favorites"
         count={favorites.length + saveFavorites.length}
         icon={<span style={{ color: '#F5A95B', fontSize: 12 }}>★</span>}
@@ -476,7 +485,8 @@ function ProductionPanel({
 
       {resBalance.length > 0 && (
         <AccordionSection
-          title="Resource balance"
+          testId="factory-section-balance"
+        title="Resource balance"
           count={resBalance.length}
           hint="Made + imported + local − required − exported"
           expanded={acc.balance}
@@ -490,7 +500,8 @@ function ProductionPanel({
 
       {saveData.linked && (
         <AccordionSection
-          title="Production lines"
+          testId="factory-section-save-lines"
+        title="Production lines"
           count={saveMachines !== undefined ? `${saveMachines} machines · from save` : 'from save'}
           hint="Your save's lines by floor, in the order they feed each other. Click a line name to jump to it."
           expanded={acc.saveLines}
@@ -507,6 +518,7 @@ function ProductionPanel({
 
       {!lineFeeds.converged && <p role="alert" style={{color:'#E98170'}}>Production has not stabilized. Review circular allocations and input supply.</p>}
       <AccordionSection
+        testId="factory-section-lines"
         title={saveData.linked ? 'Planned lines' : 'Production lines'}
         count={`${agg.machines} machines · ${f.sections.length} categories`}
         expanded={acc.lines}

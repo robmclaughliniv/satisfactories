@@ -268,7 +268,7 @@ export function RollupScreen() {
         <h2 style={{ fontFamily: SG, fontWeight: 600, fontSize: 14, margin: '0 0 6px' }}>
           Items <span style={{ marginLeft: 4, fontSize: 11, fontWeight: 400, color: '#9097A1' }}>{visibleItems.length}</span>
         </h2>
-        <details open className="resource-filters">
+        <details className="resource-filters">
           <summary>Filters and sorting</summary>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))', gap: 8, marginBottom: 12 }}>
             <label className="resource-search">Search resources<input type="search" placeholder="e.g. copper" value={search} onChange={event => setSearch(event.target.value)} /></label>
