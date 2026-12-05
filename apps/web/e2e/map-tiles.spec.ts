@@ -1,21 +1,23 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
-import tileset from '../src/map/basemap-tiles.json' with { type: 'json' };
+import config from '../src/map/basemap-tiles.json' with { type: 'json' };
 
-// The hi-res base map (src/map/tiles.ts): tiles load over the 2400 px image, only for what's on
-// screen, deeper as you zoom. Needs the tiles in public/tiles (`pnpm map:tiles`); skipped without
-// them, since CI doesn't build them.
+// The hi-res base maps (src/map/tiles.ts): tiles load over the 2400 px image, only for what's on
+// screen, deeper as you zoom; the Base map dropdown switches between them. Needs the tiles in
+// public/tiles (`pnpm map:tiles`); skipped without them, since CI doesn't build them.
 
-const tilesBuilt = existsSync(fileURLToPath(new URL(`../public/tiles/${tileset.id}/tileset.json`, import.meta.url)));
+const tileset = config.tilesets.find((t) => t.id === config.default) ?? config.tilesets[0];
+const built = (id: string) => existsSync(fileURLToPath(new URL(`../public/tiles/${id}/tileset.json`, import.meta.url)));
+const tilesBuilt = built(tileset.id);
 const SHOTS = process.env.MAP_TILES_SHOTS;
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
-function trackTiles(page: Page): { levels: () => Map<number, number>; all: string[] } {
+function trackTiles(page: Page, id = tileset.id): { levels: () => Map<number, number>; all: string[] } {
   const all: string[] = [];
   page.on('request', (r) => {
-    const m = new URL(r.url()).pathname.match(new RegExp(`^/tiles/${tileset.id}/(\\d+)/\\d+/\\d+\\.webp$`));
+    const m = new URL(r.url()).pathname.match(new RegExp(`^/tiles/${id}/(\\d+)/\\d+/\\d+\\.webp$`));
     if (m) all.push(new URL(r.url()).pathname);
   });
   return {
@@ -61,4 +63,41 @@ test('hi-res tiles paint over the image and only on-screen tiles load', async ({
   expect(deepCount).toBeLessThan(80);
   console.log(`tile requests by level: ${JSON.stringify(Object.fromEntries([...deep].sort((a, b) => a[0] - b[0])))}`);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/tiles-1000.png` });
+});
+
+test('the Base map dropdown switches the art and remembers the pick', async ({ page }) => {
+  const other = config.tilesets.find((t) => t.id !== tileset.id && built(t.id));
+  test.skip(!tilesBuilt || !other, 'run `pnpm map:tiles` first');
+  const before = trackTiles(page);
+  const after = trackTiles(page, other!.id);
+  await page.goto('/');
+  await page.getByText('Load sample world').first().click();
+  const canvas = page.getByTestId('map-canvas');
+  await expect(canvas).toHaveAttribute('data-basemap', tileset.id);
+  await expect(canvas).toHaveAttribute('data-map-tiles', 'loaded', { timeout: 30_000 });
+  await expect(page.getByTestId('filter-basemap')).toContainText(tileset.label);
+  for (let i = 0; i < 6; i++) await page.getByTestId('map-zoom-in').click();
+  await page.waitForLoadState('networkidle');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/basemap-${tileset.id}.png` });
+  const beforeCount = before.all.length;
+
+  await page.getByTestId('filter-basemap').click();
+  await page.getByTestId(`basemap-option-${other!.id}`).click();
+  await expect(canvas).toHaveAttribute('data-basemap', other!.id);
+  await expect(canvas).toHaveAttribute('data-map-tiles', 'loaded', { timeout: 30_000 });
+  await expect(page.getByTestId('filter-basemap')).toContainText(other!.label);
+  await expect(page.getByTestId('map-attribution')).toHaveText(other!.attribution);
+  await page.waitForLoadState('networkidle');
+  expect(after.all.length).toBeGreaterThan(0);
+  // The hidden base map loads nothing more.
+  expect(before.all.length).toBe(beforeCount);
+  if (SHOTS) {
+    await page.keyboard.press('Escape');
+    await page.screenshot({ path: `${SHOTS}/basemap-${other!.id}.png` });
+  }
+
+  // Remembered across a reload (the world stays loaded too).
+  await page.reload();
+  await expect(page.getByTestId('map-canvas')).toHaveAttribute('data-basemap', other!.id);
+  await expect(page.getByTestId('filter-basemap')).toContainText(other!.label);
 });

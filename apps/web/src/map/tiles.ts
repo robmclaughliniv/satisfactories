@@ -11,13 +11,22 @@ import type { UnitRect } from './camera';
  * sharper, so it sits on the image's corners and needs no calibration of its own: whatever
  * calibration places `map.jpg` places the tiles too.
  *
- * `basemap-tiles.json` is written by `pnpm map:tiles` (scripts/build-map-tiles.mjs). Swapping the
- * art is one run of that script with a new `--id`. Tiles are served from `/tiles/<id>/`, never
- * committed: the deploy workflow uploads a tileset the bucket doesn't have yet, and in dev they live
- * in `public/tiles/` (gitignored).
+ * There are several base maps of that same frame (`basemap-tiles.json`), picked with the map's
+ * "Base map" dropdown and remembered in this browser (Dec 2026 feedback: the relief art's heavy
+ * shading and outlines were hard to read zoomed in, so the clean in-game map is the default):
+ * - Game map: the in-game map at 8192 px, the same art as `map.jpg`, sharper.
+ * - Terrain: a 32k biome-coloured ground map with soft shading and no contour lines.
+ * - Relief: the in-game map upscaled with strong hill shading and outlines.
+ *
+ * `basemap-tiles.json` is written by `pnpm map:tiles` (scripts/build-map-tiles.mjs). Adding or
+ * swapping art is one run of that script with a new `--id`. Tiles are served from `/tiles/<id>/`,
+ * never committed: the deploy workflow uploads each tileset the bucket doesn't have yet, and in dev
+ * they live in `public/tiles/` (gitignored).
  */
 export interface Tileset {
   id: string;
+  /** Name in the Base map dropdown. */
+  label: string;
   /** Deepest level: level L is 2^L × 2^L tiles of `tileSize` px. */
   levels: number;
   tileSize: number;
@@ -26,7 +35,39 @@ export interface Tileset {
   attribution: string;
 }
 
-export const BASEMAP_TILESET: Tileset = config;
+/** Every base map, in the order the dropdown lists them. */
+export const BASEMAPS: readonly Tileset[] = config.tilesets;
+
+/** The base map the map opens with when this browser hasn't picked one. */
+export const DEFAULT_BASEMAP: Tileset = BASEMAPS.find((t) => t.id === config.default) ?? BASEMAPS[0];
+
+/** A base map by id; the default for an unknown id (a tileset that was removed since it was picked). */
+export function basemapById(id: string | null | undefined): Tileset {
+  return BASEMAPS.find((t) => t.id === id) ?? DEFAULT_BASEMAP;
+}
+
+const BASEMAP_KEY = 'satisfactories.basemap';
+let sessionBasemap: string | null = null;
+
+/** The base map this browser picked last (kept across reloads), or the default. */
+export function getRememberedBasemap(): Tileset {
+  let id = sessionBasemap;
+  try {
+    id = localStorage.getItem(BASEMAP_KEY) ?? id;
+  } catch {
+    // Storage blocked: the pick lasts for this session only.
+  }
+  return basemapById(id);
+}
+
+export function rememberBasemap(id: string): void {
+  sessionBasemap = id;
+  try {
+    localStorage.setItem(BASEMAP_KEY, id);
+  } catch {
+    // Storage blocked: remembered for this session only.
+  }
+}
 
 /** Where the pyramid sits in MapLibre's tile grid. */
 export interface PyramidPlacement {
@@ -88,20 +129,25 @@ export function toPyramidTile(p: PyramidPlacement, z: number, x: number, y: numb
  * `transformRequest`) turns each one into the pyramid tile's real URL. Same origin, so an
  * unrewritten request is a harmless 404.
  */
-export function maplibreTileTemplate(origin: string, tileset: Tileset = BASEMAP_TILESET): string {
+export function maplibreTileTemplate(origin: string, tileset: Tileset = DEFAULT_BASEMAP): string {
   return `${origin}/tiles/${tileset.id}/_xyz/{z}/{x}/{y}`;
 }
 
 const XYZ = /\/tiles\/([^/]+)\/_xyz\/(\d+)\/(\d+)\/(\d+)$/;
 
+/** The tileset id a MapLibre template URL is for, or null for any other URL. */
+export function tileRequestTilesetId(url: string): string | null {
+  return XYZ.exec(url)?.[1] ?? null;
+}
+
 /** Real URL of a pyramid tile. */
-export function pyramidTileUrl(origin: string, t: { level: number; x: number; y: number }, tileset: Tileset = BASEMAP_TILESET): string {
+export function pyramidTileUrl(origin: string, t: { level: number; x: number; y: number }, tileset: Tileset = DEFAULT_BASEMAP): string {
   const path = tileset.path.replace('{z}', String(t.level)).replace('{x}', String(t.x)).replace('{y}', String(t.y));
   return `${origin}/tiles/${tileset.id}/${path}`;
 }
 
 /** `transformRequest` body: a MapLibre template URL → the pyramid tile URL. Anything else: null (leave it). */
-export function rewriteTileRequest(url: string, p: PyramidPlacement, tileset: Tileset = BASEMAP_TILESET): string | null {
+export function rewriteTileRequest(url: string, p: PyramidPlacement, tileset: Tileset = DEFAULT_BASEMAP): string | null {
   const m = XYZ.exec(url);
   if (!m || m[1] !== tileset.id) return null;
   const tile = toPyramidTile(p, Number(m[2]), Number(m[3]), Number(m[4]));
@@ -115,7 +161,7 @@ export function rewriteTileRequest(url: string, p: PyramidPlacement, tileset: Ti
  * MapLibre picks tile levels by CSS pixels, so on a 2× screen a 256 px tile is drawn at half its
  * sharpness. Declaring 128 px tiles makes it fetch one level deeper there.
  */
-export function tileSizeForPixelRatio(dpr: number, tileset: Tileset = BASEMAP_TILESET): number {
+export function tileSizeForPixelRatio(dpr: number, tileset: Tileset = DEFAULT_BASEMAP): number {
   return dpr >= 1.5 ? tileset.tileSize / 2 : tileset.tileSize;
 }
 
@@ -123,7 +169,7 @@ export function tileSizeForPixelRatio(dpr: number, tileset: Tileset = BASEMAP_TI
 export const OFFLINE_LEVELS = 3;
 
 /** Every tile URL of levels 0–`OFFLINE_LEVELS`, for warming the offline cache. */
-export function offlineTileUrls(origin: string, tileset: Tileset = BASEMAP_TILESET): string[] {
+export function offlineTileUrls(origin: string, tileset: Tileset = DEFAULT_BASEMAP): string[] {
   const urls: string[] = [];
   for (let level = 0; level <= Math.min(OFFLINE_LEVELS, tileset.levels); level++) {
     const n = 2 ** level;

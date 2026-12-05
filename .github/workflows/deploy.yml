@@ -53,25 +53,29 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
           role-session-name: satisfactories-deploy
 
-      # The hi-res base-map tiles (apps/web/src/map/tiles.ts) live in the bucket under tiles/<id>/,
-      # not in the build. Upload the configured tileset once, the first deploy that names it: built
-      # from its pinned source URL (scripts/build-map-tiles.mjs, a few minutes). tileset.json is
-      # uploaded last, so its presence means the upload finished. A tileset with no source URL (a
-      # local export) has to be uploaded with `pnpm map:tiles --upload <bucket>`; until then the
-      # map shows assets/map.jpg alone.
+      # The hi-res base maps (apps/web/src/map/tiles.ts, the map's Base map dropdown) live in the
+      # bucket under tiles/<id>/, not in the build. Each listed tileset is uploaded once, the first
+      # deploy that names it: built from its pinned source URL (scripts/build-map-tiles.mjs, about a
+      # minute each). tileset.json is uploaded last, so its presence means the upload finished. A
+      # tileset with no source URL (a local export) has to be uploaded with
+      # `pnpm map:tiles --source <file> --id <id> --upload <bucket>`; until then that base map shows
+      # assets/map.jpg alone.
       - name: Upload map tiles if missing
         env:
           BUCKET: ${{ vars.S3_BUCKET }}
         run: |
-          id="$(node -p "require('./apps/web/src/map/basemap-tiles.json').id")"
-          url="$(node -p "require('./apps/web/src/map/basemap-tiles.json').source?.url ?? ''")"
-          if aws s3 ls "s3://$BUCKET/tiles/$id/tileset.json" >/dev/null 2>&1; then
-            echo "tiles/$id is already in the bucket."
-          elif [ -z "$url" ]; then
-            echo "::warning::tiles/$id is not in the bucket and has no source URL. Upload it with: pnpm map:tiles --source <file> --id $id --upload <bucket>. The map shows assets/map.jpg alone until then."
-          else
-            node scripts/build-map-tiles.mjs --out "$RUNNER_TEMP/map-tiles" --no-config --upload "$BUCKET"
-          fi
+          for row in $(node -p "require('./apps/web/src/map/basemap-tiles.json').tilesets.map((t) => t.id + '|' + (t.source?.url ? 'url' : '')).join(' ')"); do
+            id="${row%%|*}"
+            has_url="${row#*|}"
+            if aws s3 ls "s3://$BUCKET/tiles/$id/tileset.json" >/dev/null 2>&1; then
+              echo "tiles/$id is already in the bucket."
+            elif [ -z "$has_url" ]; then
+              echo "::warning::tiles/$id is not in the bucket and has no source URL. Upload it with: pnpm map:tiles --source <file> --id $id --upload <bucket>. That base map shows assets/map.jpg alone until then."
+            else
+              node scripts/build-map-tiles.mjs --id "$id" --out "$RUNNER_TEMP/map-tiles" --no-config --upload "$BUCKET"
+              rm -rf "$RUNNER_TEMP/map-tiles/$id"
+            fi
+          done
 
       # tiles/ is uploaded above, not part of the build: keep --delete away from it.
       - name: Sync to S3
