@@ -175,3 +175,32 @@ export function itemCorners(item: Pick<FloorPlanItem, 'x' | 'y' | 'yaw' | 'class
     [-w / 2, l / 2],
   ].map(([x, y]) => [item.x + x * c - y * s, item.y + x * s + y * c]);
 }
+
+/**
+ * Belts and pipes with an end at one of the lit machines (Rob, Dec 5: a line highlighted in the
+ * production lines lights up here). The save gives pieces, not what they connect, so this is the
+ * pieces that end at a lit machine's footprint, in that machine's color.
+ */
+export function pathsAtMachines(fv: FloorView, lit: Record<string, string>): Map<string, string> {
+  const at = fv.items.filter((i) => i.key in lit).map((i) => {
+    const [w, l] = footprintCm(i.class_short);
+    return { x: i.x, y: i.y, r: Math.hypot(w, l) / 2 + 150, color: lit[i.key] };
+  });
+  const out = new Map<string, string>();
+  if (at.length === 0) return out;
+  for (const p of fv.paths) {
+    const n = p.coords.length;
+    if (n < 4) continue;
+    for (const [x, y] of [
+      [p.coords[0], p.coords[1]],
+      [p.coords[n - 2], p.coords[n - 1]],
+    ]) {
+      const m = at.find((a) => Math.hypot(a.x - x, a.y - y) <= a.r);
+      if (m) {
+        out.set(p.key, m.color);
+        break;
+      }
+    }
+  }
+  return out;
+}

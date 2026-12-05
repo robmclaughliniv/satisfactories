@@ -13,6 +13,9 @@ import { ConfirmLineModal, LineDetail, LineTools, StorageRows, primaryBtn, small
 import { customLabel, saveLineTable, type SaveLineNames, type SaveLineRow } from './lineTable';
 import type { FactorySaveData } from './FactoryFromSave';
 import { flowLayout, type FlowChain, type FlowLink, type FlowStep } from './flowLayout';
+import { chainGraph, drawnKey, type ChainGraph, type GraphLane } from './flowGraph';
+import { GraphGapCell, GraphRowCell, NODE_ZONE, gutterWidth as gutterWidthOf, type Emphasis, type GraphLook } from './FlowGraphGutter';
+import { focusRows, focusedLane, highlightFor, sameFocus, type GraphFocus } from './lineHighlight';
 import type { FactoryLine, FactoryMachineRate, MemberMachine } from '@satisfactories/snapshot-store';
 import { JUMP_TO_LINE_EVENT, clearLineJump, pendingLineJump } from './lineJump';
 
@@ -58,6 +61,30 @@ export function SaveLinesTable({ data, factoryId, factoryName, accent }: { data:
     [state, machines, data.lines],
   );
   const layout = useMemo(() => (table ? flowLayout(table.categories.flatMap((c) => c.rows), data.floors, rowLabel) : null), [table, data.floors]);
+  /** Each chain's graph (lanes of what feeds what), by chain key. */
+  const graphs = useMemo(() => new Map(layout?.floors.flatMap((f) => f.chains.map((c) => [c.key, chainGraph(c)] as const)) ?? []), [layout]);
+  // Rob, Dec 5: hover a line or a lane to light it up and fade the rest; click its dot or the lane to
+  // keep it lit. The Floor viewer lights up the same machines.
+  const [pinned, setPinned] = useState<GraphFocus | null>(null);
+  const [hover, setHover] = useState<GraphFocus | null>(null);
+  const focus = hover ?? pinned;
+  const hoverTo = useCallback((f: GraphFocus | null) => setHover((p) => (f && sameFocus(p, f) ? p : f)), []);
+  const pick = useCallback((f: GraphFocus) => setPinned((p) => (sameFocus(p, f) ? null : f)), []);
+  useEffect(() => {
+    if (!pinned) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setPinned(null);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [pinned]);
+  const { setHighlight } = data;
+  useEffect(() => {
+    if (!focus || !layout) return setHighlight(null);
+    const floor = layout.floors.find((f) => f.chains.some((c) => c.key === focus.chain));
+    const chain = floor?.chains.find((c) => c.key === focus.chain);
+    const g = chain && graphs.get(chain.key);
+    setHighlight(floor && chain && g ? highlightFor(chain, g, focus, floor.index, itemName, accent) : null);
+  }, [focus, layout, graphs, setHighlight, accent]);
+  useEffect(() => () => setHighlight(null), [setHighlight]);
 
   // Jump to a line: open its floor, chain and row, scroll it into view, flash it.
   const jumpTo = useCallback(
@@ -119,6 +146,9 @@ export function SaveLinesTable({ data, factoryId, factoryName, accent }: { data:
               {table.suggested} {table.suggested === 1 ? 'line' : 'lines'} found in your save but not confirmed yet (marked suggested).
             </span>
           )}
+          {layout.floors.some((f) => f.chains.some((c) => c.linked)) && (
+            <span> Hover a line or a lane in the graph to light it up; click its dot or the lane to keep it lit.</span>
+          )}
           {table.linksToReview > 0 && (
             <span style={{ color: '#F5D25B' }}>
               {' '}
@@ -167,7 +197,11 @@ export function SaveLinesTable({ data, factoryId, factoryName, accent }: { data:
                     open={!!opened[chain.key]}
                     onToggle={() => toggle(chain.key)}
                     accent={accent}
-                    renderRow={(step) => (
+                    graph={graphs.get(chain.key)!}
+                    focus={focus}
+                    onHover={hoverTo}
+                    onPick={pick}
+                    renderRow={(step, laneColor) => (
                       <LineRow
                         key={step.row.key}
                         step={step}
@@ -176,6 +210,7 @@ export function SaveLinesTable({ data, factoryId, factoryName, accent }: { data:
                         accent={accent}
                         expanded={!!open[step.row.key]}
                         flash={flash?.key === step.row.key}
+                        laneColor={laneColor}
                         onToggle={() => setOpen((o) => ({ ...o, [step.row.key]: !o[step.row.key] }))}
                         onConfirm={setConfirming}
                         onJump={jumpTo}
@@ -299,25 +334,57 @@ const colHead: CSSProperties = {
   borderBottom: '1px solid #181B21',
 };
 
-/** One chain: lines in feed order, with a connector wherever a line feeds the one under it. */
+/** The color of the lane that draws a feed into this line, or null when the graph doesn't draw it. */
+export type LaneColorOf = (k: FlowLink) => string | null;
+
+/**
+ * One chain: lines in feed order, with the graph down the left (every feed between its lines as a
+ * resource lane) and, where a line feeds the one right under it, what it passes down and at what rate.
+ */
 function ChainBlock({
   chain,
+  graph,
+  focus,
+  onHover,
+  onPick,
   open,
   onToggle,
   accent,
   renderRow,
 }: {
   chain: FlowChain;
+  graph: ChainGraph;
+  focus: GraphFocus | null;
+  onHover: (f: GraphFocus | null) => void;
+  onPick: (f: GraphFocus) => void;
   open: boolean;
   onToggle: () => void;
   accent: string;
-  renderRow: (step: FlowStep) => ReactNode;
+  renderRow: (step: FlowStep, laneColor: LaneColorOf) => ReactNode;
 }) {
+  const drawGraph = chain.linked && graph.lanes.length > 0;
+  const mine = focus?.chain === chain.key ? focus : null;
+  const lit = useMemo(() => focusRows(chain, graph, mine), [chain, graph, mine]);
+  const lane = focusedLane(graph, mine);
+  const look: GraphLook = {
+    lane: (l: GraphLane): Emphasis => {
+      if (!mine) return 'normal';
+      if (lane) return l === lane ? 'on' : 'dim';
+      return lit.main.includes(l.from) || l.consumers.some((c) => lit.main.includes(c.row)) ? 'on' : 'dim';
+    },
+    row: (r: number): Emphasis => (!mine ? 'normal' : lit.main.includes(r) ? 'on' : lit.linked.has(r) ? 'normal' : 'dim'),
+    onLaneHover: (l) => onHover(l ? { kind: 'lane', chain: chain.key, from: l.from, item: l.item } : null),
+    onLanePick: (l) => onPick({ kind: 'lane', chain: chain.key, from: l.from, item: l.item }),
+    onNodePick: (r) => onPick({ kind: 'row', chain: chain.key, key: chain.steps[r].row.key }),
+  };
+  const laneColorFor = (step: FlowStep): LaneColorOf => (k) => (graph.drawn.has(drawnKey(k.otherKey, step.row.key, k.item_short)) ? (graph.colorOf[k.item_short] ?? null) : null);
+  const rowFade = (r: number) => (look.row(r) === 'dim' ? 0.4 : 1);
   return (
     <div
       data-testid="save-line-chain"
       data-chain={chain.key}
       data-linked={chain.linked ? 'true' : 'false'}
+      data-lanes={drawGraph ? graph.width : undefined}
       style={{ marginBottom: 10, border: '1px solid #1A1E25', borderRadius: 9, overflow: 'hidden', background: '#0D0F13' }}
     >
       <AccordionHeader
@@ -331,44 +398,82 @@ function ChainBlock({
       />
       {open && (
         <>
-          <div style={colHead}>
-            <span style={{ width: 18 }}></span>
-            <span style={{ flex: 1, minWidth: 70 }}>Production line</span>
-            <span data-m-colhide="" style={{ width: 82 }}>Building</span>
-            <span style={{ width: 58, textAlign: 'center' }}>Machines</span>
-            <span style={{ width: 86, textAlign: 'right' }}>Rate</span>
-            <span data-m-colhide="" style={{ width: 66, textAlign: 'right' }}>Power</span>
+          <div style={{ display: 'flex' }}>
+            {drawGraph && <span style={{ width: gutterWidthOf(graph), flex: '0 0 auto', borderBottom: '1px solid #181B21' }}></span>}
+            <div style={{ ...colHead, flex: 1, minWidth: 0 }}>
+              <span style={{ width: 18 }}></span>
+              <span style={{ flex: 1, minWidth: 70 }}>Production line</span>
+              <span data-m-colhide="" style={{ width: 82 }}>Building</span>
+              <span style={{ width: 58, textAlign: 'center' }}>Machines</span>
+              <span style={{ width: 86, textAlign: 'right' }}>Rate</span>
+              <span data-m-colhide="" style={{ width: 66, textAlign: 'right' }}>Power</span>
+            </div>
           </div>
-          {chain.steps.map((step, i) => {
-            const fromAbove = step.inputs.filter((k) => k.place === 'above' && k.status !== 'rejected');
-            const newRun = chain.linked && i > 0 && fromAbove.length === 0;
-            return (
-              <div key={step.row.key}>
-                {fromAbove.length > 0 && <Connector links={fromAbove} accent={accent} />}
-                {newRun && <div data-testid="save-line-run-break" style={{ height: 6, background: '#0A0B0E', borderTop: '1px solid #15181E' }}></div>}
-                {renderRow(step)}
-              </div>
-            );
-          })}
+          {mine && pinnedNote(chain, graph, mine, () => onPick(mine))}
+          <div data-testid="flow-graph" onMouseLeave={() => onHover(null)}>
+            {chain.steps.map((step, i) => {
+              const fromAbove = step.inputs.filter((k) => k.place === 'above' && k.status !== 'rejected');
+              const newRun = chain.linked && i > 0 && fromAbove.length === 0;
+              const laneColor = laneColorFor(step);
+              return (
+                <div key={step.row.key}>
+                  {fromAbove.length > 0 && (
+                    <div style={{ display: 'flex', opacity: Math.max(rowFade(i - 1), rowFade(i)), transition: 'opacity .12s' }}>
+                      {drawGraph && <GraphGapCell g={graph} r={i - 1} look={look} />}
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <Connector links={fromAbove} laneColor={laneColor} />
+                      </div>
+                    </div>
+                  )}
+                  {newRun && (
+                    <div style={{ display: 'flex' }}>
+                      {drawGraph && <GraphGapCell g={graph} r={i - 1} look={look} />}
+                      <div data-testid="save-line-run-break" style={{ flex: 1, height: 6, background: '#0A0B0E', borderTop: '1px solid #15181E' }}></div>
+                    </div>
+                  )}
+                  <div
+                    style={{ display: 'flex' }}
+                    onMouseOver={drawGraph ? () => onHover({ kind: 'row', chain: chain.key, key: step.row.key }) : undefined}
+                  >
+                    {drawGraph && <GraphRowCell g={graph} r={i} look={look} />}
+                    <div style={{ flex: 1, minWidth: 0, opacity: rowFade(i), transition: 'opacity .12s' }}>{renderRow(step, laneColor)}</div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </>
       )}
     </div>
   );
 }
 
-/** The line above feeds the line below: a short arrow with what it passes down. */
-function Connector({ links, accent }: { links: FlowLink[]; accent: string }) {
-  const firm = links.some((k) => k.status === 'confirmed');
+/** "Iron Ingot lane lit · Clear": what's kept lit in this chain, with a way to let it go. */
+function pinnedNote(chain: FlowChain, graph: ChainGraph, f: GraphFocus, onClear: () => void) {
+  const lane = focusedLane(graph, f);
+  const step = lane ? chain.steps[lane.from] : chain.steps.find((s) => s.row.key === (f as { key?: string }).key);
+  if (!step) return null;
   return (
-    <div data-testid="save-line-connector" style={{ display: 'flex', alignItems: 'stretch', gap: 10, padding: '0 14px', minHeight: 24 }}>
+    <div data-testid="flow-graph-focus" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 14px', fontSize: 10.5, color: '#8A909A', background: '#111319', borderBottom: '1px solid #181B21' }}>
+      <span style={{ width: 8, height: 8, borderRadius: 4, background: lane?.color ?? graph.nodeColor[chain.steps.indexOf(step)] ?? '#8A909A' }}></span>
+      <span style={{ color: '#C2C8D2' }}>{lane ? `${itemName(lane.item)} from ${step.row.name}` : step.row.name}</span>
+      <span>{lane ? `feeds ${lane.consumers.length} ${lane.consumers.length === 1 ? 'line' : 'lines'}` : 'and the lines it links to'}</span>
+      <button type="button" data-testid="flow-graph-clear" style={{ ...smallBtn, marginLeft: 'auto', padding: '1px 8px' }} onClick={onClear}>
+        Clear
+      </button>
+    </div>
+  );
+}
+
+/** The line above feeds the line below: what it passes down, in its lane's color. */
+function Connector({ links, laneColor }: { links: FlowLink[]; laneColor: LaneColorOf }) {
+  return (
+    <div data-testid="save-line-connector" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '0 14px', minHeight: 24 }}>
       <span style={{ width: 18 }}></span>
-      <span style={{ width: 24, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-        <span style={{ flex: 1, width: 0, borderLeft: `2px ${firm ? 'solid' : 'dashed'} ${accent}`, opacity: 0.8 }}></span>
-        <span style={{ color: accent, fontSize: 9, lineHeight: '9px', marginBottom: 1 }}>▼</span>
-      </span>
       <span style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 10.5, color: '#8A909A' }}>
         {links.map((k) => (
           <span key={k.key} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <LaneSwatch color={laneColor(k)} />
             <ItemSquare item={itemName(k.item_short)} size={14} radius={3} fontSize={6} />
             <span style={{ color: '#C2C8D2' }}>{itemName(k.item_short)}</span>
             {k.rate !== null && k.rate > 0 && <span style={{ fontFamily: MONO, color: '#9097A1' }}>{fmt(k.rate)}/m</span>}
@@ -379,6 +484,13 @@ function Connector({ links, accent }: { links: FlowLink[]; accent: string }) {
     </div>
   );
 }
+
+/** A short bar in a lane's color, so a label can be matched to its lane. */
+function LaneSwatch({ color }: { color: string | null }) {
+  if (!color) return null;
+  return <span data-testid="lane-swatch" style={{ width: 10, height: 3, borderRadius: 2, background: color, flex: '0 0 auto' }}></span>;
+}
+
 
 /** A line's name for chain titles: its main product, else its recipe. */
 function rowLabel(row: SaveLineRow): string {
@@ -392,6 +504,7 @@ function LineRow({
   accent,
   expanded,
   flash,
+  laneColor,
   onToggle,
   onConfirm,
   onJump,
@@ -404,6 +517,7 @@ function LineRow({
   accent: string;
   expanded: boolean;
   flash: boolean;
+  laneColor: LaneColorOf;
   onToggle: () => void;
   onConfirm: (s: FactoryLine) => void;
   onJump: (key: string) => void;
@@ -438,7 +552,7 @@ function LineRow({
         ...(splitting ? { boxShadow: 'inset 2px 0 0 #F5882E' } : flash ? { boxShadow: `inset 2px 0 0 ${accent}` } : {}),
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 14px', opacity: row.kind === 'confirmed' ? 1 : 0.82 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 14px', minHeight: NODE_ZONE, boxSizing: 'border-box', opacity: row.kind === 'confirmed' ? 1 : 0.82 }}>
         <span
           onClick={onToggle}
           style={{ width: 18, textAlign: 'center', cursor: 'pointer', color: '#5E646E', fontSize: 11, display: 'inline-block', transition: 'transform .12s', transform: `rotate(${expanded ? 90 : 0}deg)` }}
@@ -516,7 +630,8 @@ function LineRow({
         <div data-testid="save-line-injected" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', padding: '0 14px 8px 70px', marginTop: -3, fontSize: 10.5, color: '#6B7280' }}>
           <span>Also fed</span>
           {injected.map((k) => (
-            <LineLink key={k.key} onJump={onJump} target={k.otherKey} title={`Go to ${k.other} (${where(k)})`}>
+            <LineLink key={k.key} onJump={onJump} target={k.otherKey} title={`Go to ${k.other} (${where(k)})`} lane={laneColor(k)}>
+              <LaneSwatch color={laneColor(k)} />
               <ItemSquare item={itemName(k.item_short)} size={13} radius={3} fontSize={6} />
               {itemName(k.item_short)}
               {k.rate !== null && k.rate > 0 && <span style={{ fontFamily: MONO, color: '#9097A1' }}>{fmt(k.rate)}/m</span>}
@@ -655,7 +770,7 @@ function Connections({
 }
 
 /** A link to another line: opens its floor and chain and scrolls to it. */
-function LineLink({ target, onJump, title, plain, children }: { target: string; onJump: (key: string) => void; title: string; plain?: boolean; children: ReactNode }) {
+function LineLink({ target, onJump, title, plain, lane, children }: { target: string; onJump: (key: string) => void; title: string; plain?: boolean; lane?: string | null; children: ReactNode }) {
   return (
     <button
       type="button"
@@ -677,7 +792,7 @@ function LineLink({ target, onJump, title, plain, children }: { target: string; 
               gap: 5,
               padding: '2px 7px',
               borderRadius: 5,
-              border: '1px solid #24405E',
+              border: `1px solid ${lane ? `${lane}66` : '#24405E'}`,
               background: '#101824',
               color: '#C2C8D2',
             }

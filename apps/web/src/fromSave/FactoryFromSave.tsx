@@ -3,7 +3,7 @@
 // lines (centre panel, `FactorySaveLines`, shown in the original production lines view), its balance fills the factory balance (right panel), and
 // the rest (floors, counts by building and recipe, overrides) sits in a collapsed "Save details"
 // section on the left (`FactoryFromSave`). The manual plan is untouched.
-import { Suspense, lazy, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useFactoryShapes } from '../decisions/useFactoryShapes';
 import { useSaveLinks } from '../saveImport/useSaveLinks';
 import { useActions } from '../state/store';
@@ -11,6 +11,7 @@ import { useFactoryLines, useFactorySave, useSaveSnapshot, useWorldBalance } fro
 import { useFactoryLineState } from './useLineState';
 import { assignFloors } from './floors';
 import type { SplitDraft } from './LinesSection';
+import type { LineHighlight } from './lineHighlight';
 
 const FromSavePanel = lazy(() => import('./FromSavePanel'));
 const SaveLinesTable = lazy(() => import('./SaveLinesTable').then((m) => ({ default: m.SaveLinesTable })));
@@ -30,6 +31,9 @@ export function useFactoryFromSave(worldId: string | null | undefined, factoryId
   const lineState = useFactoryLineState(worldId ?? '', factoryId ?? '', view, lines);
   const balance = useWorldBalance(snapshot, shapes, relevant);
   const [split, setSplit] = useState<SplitDraft | null>(null);
+  // A line or lane highlighted in the production lines graph, lit up on the Floor viewer too.
+  const [highlight, setHighlight] = useState<LineHighlight | null>(null);
+  useEffect(() => setHighlight(null), [worldId, factoryId]);
   // Every member's floor, shared by the production lines and the Floor viewer (see floors.ts).
   const floors = useMemo(() => (view ? assignFloors(view.floors, view.membership.machines, view.membership.members) : null), [view]);
   return {
@@ -49,6 +53,8 @@ export function useFactoryFromSave(worldId: string | null | undefined, factoryId
     balance,
     split,
     setSplit,
+    highlight,
+    setHighlight,
   };
 }
 
@@ -104,7 +110,7 @@ export function FactoryFromSave(props: PanelProps & { worldId: string }) {
     <div data-testid="factory-from-save" style={{ marginTop: 18 }}>
       {tray}
       <Suspense fallback={null}>
-        <FloorViewer handle={data.snapshot} worldId={worldId} factoryId={factoryId} factoryName={props.factoryName} view={data.view} floors={data.floors} />
+        <FloorViewer handle={data.snapshot} worldId={worldId} factoryId={factoryId} factoryName={props.factoryName} view={data.view} floors={data.floors} highlight={data.highlight} />
       </Suspense>
       <details data-testid="save-details" className="save-details">
         <summary style={{ fontSize: 10, letterSpacing: '.06em', textTransform: 'uppercase', color: '#5E646E', cursor: 'pointer', marginBottom: 9 }}>

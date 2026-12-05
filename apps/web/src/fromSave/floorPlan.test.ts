@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FactoryFloorPlan, FloorPlanItem } from '@satisfactories/snapshot-store';
-import { floorCounts, floorForHeight, floorView, footprintCm, itemCorners } from './floorPlan';
+import { floorCounts, floorForHeight, floorView, footprintCm, itemCorners, pathsAtMachines, type FloorView } from './floorPlan';
 import type { FloorAssignment } from './floors';
 import { itemInitials } from './FloorViewer';
 
@@ -78,5 +78,28 @@ describe('floor plan', () => {
   it('labels a box by its main product', () => {
     expect(itemInitials({ recipe_short: 'Recipe_IngotCopper_C', class_short: 'Build_SmelterMk1_C' })).toBe('CI');
     expect(itemInitials({ recipe_short: null, class_short: 'Build_StorageContainerMk2_C' })).toMatch(/^[A-Z]{2}$/);
+  });
+});
+
+describe('pathsAtMachines', () => {
+  // A constructor is 8 x 10 m: its footprint reaches ~6.4 m from its centre.
+  const fv: FloorView = {
+    floor: 0,
+    items: [item('a', 0, { x: 0, y: 0 }), item('b', 0, { x: 5000, y: 0 })],
+    paths: [
+      { kind: 'belt', key: 'a-out', name: 'Mk2', coords: [500, 0, 2500, 0], z: 0 },
+      { kind: 'belt', key: 'to-b', name: 'Mk2', coords: [2500, 0, 4400, 0], z: 0 },
+      { kind: 'pipe', key: 'far', name: '', coords: [2000, 3000, 2600, 3000], z: 0 },
+    ],
+    bounds: null,
+    allBounds: null,
+    machines: 2,
+  };
+
+  it('lights the belts and pipes that end at a lit machine, in its color', () => {
+    const lit = pathsAtMachines(fv, { a: '#4FC3F7' });
+    expect([...lit]).toEqual([['a-out', '#4FC3F7']]);
+    expect(pathsAtMachines(fv, { a: '#111', b: '#222' }).get('to-b')).toBe('#222');
+    expect(pathsAtMachines(fv, {}).size).toBe(0);
   });
 });
