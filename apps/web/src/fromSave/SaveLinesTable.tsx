@@ -40,6 +40,9 @@ function clockLabel(row: SaveLineRow): string | null {
   return `avg ${pct(clocks.reduce((a, [clock, c]) => a + clock * c, 0) / n)}`;
 }
 
+/** A window event whose detail is a line row's key: open its floor and chain, scroll to it, flash it. */
+export const JUMP_TO_LINE_EVENT = 'satisfactories:jump-to-line';
+
 export function SaveLinesTable({ data, factoryId, factoryName, accent }: { data: FactorySaveData; factoryId: string; factoryName: string; accent: string }) {
   const actions = useActions();
   const [open, setOpen] = useState<Record<string, boolean>>({});
@@ -67,6 +70,12 @@ export function SaveLinesTable({ data, factoryId, factoryName, accent }: { data:
     },
     [layout],
   );
+  // Rob, Dec 5: the resource detail panel (right sidebar) jumps here by row key.
+  useEffect(() => {
+    const onJump = (ev: Event) => jumpTo((ev as CustomEvent<string>).detail);
+    window.addEventListener(JUMP_TO_LINE_EVENT, onJump);
+    return () => window.removeEventListener(JUMP_TO_LINE_EVENT, onJump);
+  }, [jumpTo]);
   useEffect(() => {
     if (!flash) return;
     const el = document.querySelector(`[data-testid="save-line-row"][data-row-key="${CSS.escape(flash.key)}"]`);

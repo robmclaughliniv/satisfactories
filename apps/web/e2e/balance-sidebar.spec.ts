@@ -81,8 +81,10 @@ test('imported factory sidebar: accordions, detail, favorites, imports and expor
   await expect(detail).toBeVisible();
   await expect(detail).toContainText('Made by');
   await shot(page, 'resource-detail');
-  await page.keyboard.press('Escape');
+  // A line in the detail jumps to its row in the centre panel.
+  await detail.locator('.save-detail-link').first().click();
   await expect(detail).toHaveCount(0);
+  await expect(page.locator('[data-testid="save-line-row"][data-flash="true"]')).toBeVisible();
   // Imports and exports: open every group's links.
   for (const t of await balance.getByTestId('transfer-legs-toggle').all()) await t.click();
   await balance.getByTestId('balance-section-imports').scrollIntoViewIfNeeded();

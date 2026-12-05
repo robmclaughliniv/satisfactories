@@ -7,16 +7,13 @@ import { fmt } from '../data/gameData';
 import { ItemSquare } from '../components/bits';
 import type { ItemParty, SaveItemBalance } from './saveItemBalance';
 import { byMedium, type Transfer } from './saveTransfers';
+import { JUMP_TO_LINE_EVENT } from './SaveLinesTable';
 
 const KIND_LABEL: Record<ItemParty['kind'], string> = { line: 'line', extractor: 'extractors', generator: 'generators', recipe: 'machines' };
 
-/** Scrolls the centre panel to a confirmed line's row and flashes it. False when it isn't on screen. */
-export function jumpToLine(lineId: string): boolean {
-  const el = document.querySelector<HTMLElement>(`[data-testid="save-line-row"][data-line-id="${CSS.escape(lineId)}"]`);
-  if (!el) return false;
-  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  el.animate?.([{ backgroundColor: '#F5882E33' }, { backgroundColor: 'transparent' }], { duration: 1600 });
-  return true;
+/** Asks the centre panel's lines table to open, scroll to and flash a line's row (by row key). */
+export function jumpToLine(rowKey: string) {
+  window.dispatchEvent(new CustomEvent(JUMP_TO_LINE_EVENT, { detail: rowKey }));
 }
 
 export function SaveResourceModal({
@@ -59,7 +56,7 @@ export function SaveResourceModal({
   const party = (p: ItemParty) => (
     <li key={p.key}>
       <div>
-        {p.kind === 'line' && !p.suggested && p.lineKey ? (
+        {p.kind === 'line' && p.lineKey ? (
           <button
             type="button"
             className="save-detail-link"
