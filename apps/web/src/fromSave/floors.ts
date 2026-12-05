@@ -6,7 +6,10 @@
 // that finds no floor (no outline, or no foundations inside it) we fall back to clustering the
 // machines' own heights, so a factory still reads as Floor 1, Floor 2… instead of one "no floor"
 // pile. Pure: no React, no worker.
-import type { FactoryFloors, MemberMachine } from '@satisfactories/snapshot-store';
+import type { FactoryFloors } from '@satisfactories/snapshot-store';
+
+/** Anything with a height in cm (a `MemberMachine` works). */
+export type HasZ = { z?: number | null };
 
 /** Machine heights this close (cm) or closer share a floor in the fallback. 4 m, one foundation. */
 export const FALLBACK_GAP_CM = 400;
@@ -34,10 +37,10 @@ export type FloorAssignment = {
 export const floorLabel = (index: number) => `Floor ${index + 1}`;
 
 /** Floors from the machines' own heights: sort, split wherever the gap is over `gapCm`. */
-export function floorsFromHeights(members: readonly string[], machines: Record<string, Pick<MemberMachine, 'z'>>, gapCm = FALLBACK_GAP_CM): FloorAssignment {
+export function floorsFromHeights(members: readonly string[], machines: Record<string, HasZ | undefined>, gapCm = FALLBACK_GAP_CM): FloorAssignment {
   const zs = members
-    .map((k) => ({ k, z: machines[k]?.z }))
-    .filter((m): m is { k: string; z: number } => typeof m.z === 'number' && Number.isFinite(m.z))
+    .map((k) => ({ k, z: Number(machines[k]?.z ?? NaN) }))
+    .filter((m) => Number.isFinite(m.z))
     .sort((a, b) => a.z - b.z);
   const floors: FloorBand[] = [];
   const floorOf: Record<string, number | null> = {};
@@ -58,7 +61,7 @@ export function floorsFromHeights(members: readonly string[], machines: Record<s
  * Every member's floor. Uses the factory's floors when any member lands on one; otherwise the
  * machines' heights. `members` defaults to the keys `factoryFloors` was asked about.
  */
-export function assignFloors(floors: FactoryFloors | null | undefined, machines: Record<string, Pick<MemberMachine, 'z'>>, members?: readonly string[]): FloorAssignment {
+export function assignFloors(floors: FactoryFloors | null | undefined, machines: Record<string, HasZ | undefined>, members?: readonly string[]): FloorAssignment {
   const keys = members ?? Object.keys(floors?.floorByKey ?? {});
   const placed = floors ? keys.some((k) => floors.floorByKey[k] !== null && floors.floorByKey[k] !== undefined) : false;
   if (!floors || floors.floors.length === 0 || !placed) return floorsFromHeights(keys, machines);
