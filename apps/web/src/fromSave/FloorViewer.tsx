@@ -1,9 +1,11 @@
 // The Floor viewer (Rob, Dec 5): a top-down plan of one floor of a factory, from the linked save.
 // Each building is a box at its spot, size and rotation; belts and pipes run where the save says.
-// It sits in an accordion in the factory screen's left sidebar, with an Expand button for a big
-// pan-and-zoom view. Floors come from the shared assignment (floors.ts), so they match the
-// production lines grouping.
+// It sits in an accordion in the factory screen's left sidebar and in the map's factory panel (Rob,
+// Dec 5: "killer"), with an Expand button for a big pan-and-zoom view. Floors come from the shared
+// assignment (floors.ts), so they match the production lines grouping. On the map its floor follows
+// the panel's floor chips and the other way round.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { FactoryFloorPlan, FloorPlanItem, FloorPlanPath } from '@satisfactories/snapshot-store';
 import { getItem, getRecipe } from '@satisfactories/reference';
 import { useFactoryShapes } from '../decisions/useFactoryShapes';
@@ -435,6 +437,15 @@ type ViewerProps = {
   factoryName: string;
   view: FactorySaveView | null;
   floors: FloorAssignment | null;
+  /**
+   * Map only: the floor the map's chips pick (null = all floors). A picked floor opens here, and a
+   * tab picked here is passed to `onFloor`. Only used when the floors come from the factory's
+   * floors (not machine heights), so the indices match the chips.
+   */
+  floor?: number | null;
+  onFloor?: (index: number) => void;
+  /** Height of the sidebar preview in px. */
+  previewHeight?: number;
 };
 
 /** The left sidebar's Floor viewer accordion. Loads the plan the first time it's opened. */
@@ -451,9 +462,18 @@ export default function FloorViewer(props: ViewerProps) {
   );
 }
 
-function FloorViewerBody({ handle, worldId, factoryId, factoryName, view, floors }: ViewerProps) {
+function FloorViewerBody({ handle, worldId, factoryId, factoryName, view, floors, floor: linkedFloor = null, onFloor, previewHeight = 260 }: ViewerProps) {
   const { plan, error } = useFloorPlan(handle, worldId, factoryId, view);
-  const [floor, setFloor] = useState(0);
+  const linked = !!floors && floors.source !== 'machines';
+  const [floor, setFloorState] = useState(linked && linkedFloor !== null ? linkedFloor : 0);
+  // A floor picked on the map's chips opens here; "All" leaves the viewer where it is.
+  useEffect(() => {
+    if (linked && linkedFloor !== null) setFloorState(linkedFloor);
+  }, [linked, linkedFloor]);
+  const setFloor = (i: number) => {
+    setFloorState(i);
+    if (linked) onFloor?.(i);
+  };
   const [layers, setLayers] = useState<LayerToggles>({ belts: true, pipes: true, labels: true });
   const [selected, setSelected] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -465,7 +485,7 @@ function FloorViewerBody({ handle, worldId, factoryId, factoryName, view, floors
     return withMachines.length > 0 || !plan ? withMachines : floors.floors;
   }, [floors, counts, plan]);
   useEffect(() => {
-    if (shown.length > 0 && !shown.some((f) => f.index === floor)) setFloor(shown[0].index);
+    if (shown.length > 0 && !shown.some((f) => f.index === floor)) setFloorState(shown[0].index);
   }, [shown, floor]);
   const fv = useMemo(() => (plan && floors ? floorView(plan, floors, floor) : null), [plan, floors, floor]);
   useEffect(() => setSelected(null), [floor]);
@@ -495,13 +515,15 @@ function FloorViewerBody({ handle, worldId, factoryId, factoryName, view, floors
         </button>
       </div>
       {frame ? (
-        <PlanSvg fv={fv} frame={frame} layers={layers} selected={selected} onSelect={setSelected} height={260} />
+        <PlanSvg fv={fv} frame={frame} layers={layers} selected={selected} onSelect={setSelected} height={previewHeight} />
       ) : (
         <div style={{ fontSize: 11.5, color: '#8A909A' }}>Nothing on this floor.</div>
       )}
       {sel && !expanded && <MachineCard item={sel} onClose={() => setSelected(null)} />}
       <Legend />
-      {expanded && frame && (
+      {expanded &&
+        frame &&
+        createPortal(
         <div
           data-testid="floor-viewer-modal"
           role="dialog"
@@ -534,8 +556,9 @@ function FloorViewerBody({ handle, worldId, factoryId, factoryName, view, floors
               <Legend />
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
     </div>
   );
 }
