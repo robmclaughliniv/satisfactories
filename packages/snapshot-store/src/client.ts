@@ -85,6 +85,7 @@ const ENGINE_METHODS = [
   'previewMembership',
   'factoryMembership',
   'factoryFloors',
+  'factoryFloorPlan',
   'unassignedMachines',
   'factoryLines',
   'worldBalance',

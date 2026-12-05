@@ -14,6 +14,7 @@ import type { SplitDraft } from './LinesSection';
 
 const FromSavePanel = lazy(() => import('./FromSavePanel'));
 const SaveLinesTable = lazy(() => import('./SaveLinesTable').then((m) => ({ default: m.SaveLinesTable })));
+const FloorViewer = lazy(() => import('./FloorViewer'));
 const FactoryAuditTray = lazy(() => import('../audit/AuditPanels').then((m) => ({ default: m.FactoryAuditTray })));
 
 /** Everything the factory screen reads from the save, read once and shared by its three panels. */
@@ -102,6 +103,9 @@ export function FactoryFromSave(props: PanelProps & { worldId: string }) {
   return (
     <div data-testid="factory-from-save" style={{ marginTop: 18 }}>
       {tray}
+      <Suspense fallback={null}>
+        <FloorViewer handle={data.snapshot} worldId={worldId} factoryId={factoryId} factoryName={props.factoryName} view={data.view} floors={data.floors} />
+      </Suspense>
       <details data-testid="save-details" className="save-details">
         <summary style={{ fontSize: 10, letterSpacing: '.06em', textTransform: 'uppercase', color: '#5E646E', cursor: 'pointer', marginBottom: 9 }}>
           Save details{total !== undefined && <span style={{ color: '#4B515B' }}> · {total} machines</span>}

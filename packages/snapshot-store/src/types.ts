@@ -184,6 +184,33 @@ export type FactoryFloors = {
   ms: number;
 };
 
+/** One building on a factory's floor plan (`factoryFloorPlan`): position in world cm, yaw in degrees. */
+export type FloorPlanItem = Pick<BuildableRow, 'key' | 'class_short' | 'category' | 'x' | 'y' | 'z' | 'recipe_short' | 'clock' | 'production_boost' | 'shards'> & {
+  /** Rotation about the vertical axis, degrees (0 = facing +x, counter-clockwise in world x/y). */
+  yaw: number;
+  /** A member of the factory (production, extractor or generator after overrides). */
+  member: boolean;
+};
+
+/** A belt or pipe piece near the factory: its top-down path and the height of the piece. */
+export type FloorPlanPath = {
+  kind: 'belt' | 'pipe';
+  key: string;
+  /** Belt tier ("Mk5") or pipe fluid ("Desc_Water_C", '' when unknown). */
+  name: string;
+  /** Flat `[x0, y0, x1, y1, …]` in world cm. */
+  coords: number[];
+  /** The piece's actor height in cm (where it starts), or null when the piece has no buildable row. */
+  z: number | null;
+};
+
+/** `factoryFloorPlan`: what the floor viewer draws, for every floor at once. */
+export type FactoryFloorPlan = {
+  items: FloorPlanItem[];
+  paths: FloorPlanPath[];
+  ms: number;
+};
+
 /** `unassignedMachines`: production, extractor and generator buildables no factory owns. */
 export type UnassignedMachines = {
   keys: string[];
