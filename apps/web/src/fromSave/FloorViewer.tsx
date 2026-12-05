@@ -15,9 +15,10 @@ import { NETWORK_COLOR } from '../map/layers/networkKinds';
 import { FLUID_COLOR, PIPE_NO_FLUID_COLOR, fluidName } from '../map/layers/networks';
 import type { SnapshotHandle } from '../map/machineSource';
 import { MONO, SG } from '../components/bits';
-import { floorCounts, floorView, footprintCm, isFitting, type FloorView, type PlanBounds } from './floorPlan';
+import { floorCounts, floorView, footprintCm, isFitting, pathsAtMachines, type FloorView, type PlanBounds } from './floorPlan';
 import { floorLabel, type FloorAssignment } from './floors';
 import type { FactorySaveView } from './useMembership';
+import type { LineHighlight } from './lineHighlight';
 
 // ---- data -------------------------------------------------------------------------------------
 
@@ -90,25 +91,49 @@ function pointsAttr(coords: number[]): string {
 }
 
 /** The plan as SVG children, in world cm (the viewBox does the framing). */
-export function PlanShapes({ fv, layers, selected, onSelect, scale }: { fv: FloorView; layers: LayerToggles; selected: string | null; onSelect: (k: string | null) => void; scale: number }) {
+export function PlanShapes({
+  fv,
+  layers,
+  selected,
+  onSelect,
+  scale,
+  lit = null,
+}: {
+  fv: FloorView;
+  layers: LayerToggles;
+  selected: string | null;
+  onSelect: (k: string | null) => void;
+  scale: number;
+  /** Machine key → color of the highlighted line's machines; everything else fades. */
+  lit?: Record<string, string> | null;
+}) {
   // Fittings are drawn under the machines; labels only where a box is big enough on screen.
   const fittings = fv.items.filter(isFitting);
   const boxes = fv.items.filter((i) => !isFitting(i));
   const labelMinPx = 16;
+  const litPaths = useMemo(() => (lit ? pathsAtMachines(fv, lit) : null), [fv, lit]);
+  const pathLook = (p: FloorPlanPath, base: number) =>
+    litPaths ? (litPaths.has(p.key) ? { stroke: litPaths.get(p.key)!, opacity: 1 } : { stroke: pathColor(p), opacity: 0.12 }) : { stroke: pathColor(p), opacity: base };
   return (
     <g>
       {layers.pipes &&
         fv.paths
           .filter((p) => p.kind === 'pipe')
-          .map((p) => (
-            <polyline key={p.key} data-kind="pipe" points={pointsAttr(p.coords)} fill="none" stroke={pathColor(p)} strokeWidth={2.2} strokeOpacity={0.85} vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
-          ))}
+          .map((p) => {
+            const look = pathLook(p, 0.85);
+            return (
+              <polyline key={p.key} data-kind="pipe" data-lit={litPaths?.has(p.key) ? 'true' : undefined} points={pointsAttr(p.coords)} fill="none" stroke={look.stroke} strokeWidth={litPaths?.has(p.key) ? 3 : 2.2} strokeOpacity={look.opacity} vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
+            );
+          })}
       {layers.belts &&
         fv.paths
           .filter((p) => p.kind === 'belt')
-          .map((p) => (
-            <polyline key={p.key} data-kind="belt" points={pointsAttr(p.coords)} fill="none" stroke={pathColor(p)} strokeWidth={1.6} strokeOpacity={0.9} vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
-          ))}
+          .map((p) => {
+            const look = pathLook(p, 0.9);
+            return (
+              <polyline key={p.key} data-kind="belt" data-lit={litPaths?.has(p.key) ? 'true' : undefined} points={pointsAttr(p.coords)} fill="none" stroke={look.stroke} strokeWidth={litPaths?.has(p.key) ? 2.6 : 1.6} strokeOpacity={look.opacity} vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
+            );
+          })}
       {fittings.map((it) => {
         const [w, l] = footprintCm(it.class_short);
         return (
@@ -122,6 +147,7 @@ export function PlanShapes({ fv, layers, selected, onSelect, scale }: { fv: Floo
             transform={`translate(${it.x} ${it.y}) rotate(${it.yaw})`}
             fill="#2A2F37"
             stroke={itemColor(it)}
+            opacity={lit ? 0.3 : 1}
             strokeWidth={1}
             vectorEffect="non-scaling-stroke"
           />
@@ -129,14 +155,18 @@ export function PlanShapes({ fv, layers, selected, onSelect, scale }: { fv: Floo
       })}
       {boxes.map((it) => {
         const [w, l] = footprintCm(it.class_short);
-        const color = itemColor(it);
+        const hl = lit ? (lit[it.key] ?? null) : null;
+        const color = hl ?? itemColor(it);
         const on = selected === it.key;
+        const faded = !!lit && !hl;
         const big = Math.min(w, l) * scale >= labelMinPx;
         return (
           <g
             key={it.key}
             data-testid="floor-machine"
             data-key={it.key}
+            data-lit={hl ? 'true' : undefined}
+            opacity={faded ? 0.25 : 1}
             transform={`translate(${it.x} ${it.y}) rotate(${it.yaw})`}
             style={{ cursor: 'pointer' }}
             onClick={(e) => {
@@ -152,9 +182,9 @@ export function PlanShapes({ fv, layers, selected, onSelect, scale }: { fv: Floo
               height={l}
               rx={Math.min(w, l) * 0.08}
               fill={color}
-              fillOpacity={on ? 0.55 : 0.22}
+              fillOpacity={on ? 0.55 : hl ? 0.45 : 0.22}
               stroke={on ? '#FFFFFF' : color}
-              strokeWidth={on ? 2 : 1}
+              strokeWidth={on || hl ? 2 : 1}
               vectorEffect="non-scaling-stroke"
             />
             {layers.labels && big && (
@@ -184,7 +214,7 @@ function viewBoxOf(b: PlanBounds): string {
 }
 
 /** A fixed frame (the sidebar preview). */
-function PlanSvg({ fv, frame, layers, selected, onSelect, height }: { fv: FloorView; frame: PlanBounds; layers: LayerToggles; selected: string | null; onSelect: (k: string | null) => void; height: number }) {
+function PlanSvg({ fv, frame, layers, selected, onSelect, height, lit }: { fv: FloorView; frame: PlanBounds; layers: LayerToggles; selected: string | null; onSelect: (k: string | null) => void; height: number; lit: Record<string, string> | null }) {
   const ref = useRef<SVGSVGElement>(null);
   const [px, setPx] = useState(320);
   useEffect(() => {
@@ -198,7 +228,7 @@ function PlanSvg({ fv, frame, layers, selected, onSelect, height }: { fv: FloorV
   return (
     <svg ref={ref} data-testid="floor-plan-svg" viewBox={viewBoxOf(frame)} preserveAspectRatio="xMidYMid meet" style={{ width: '100%', height, display: 'block', background: '#14171C', borderRadius: 8, border: '1px solid #262A31' }} onClick={() => onSelect(null)}>
       <Grid frame={frame} />
-      <PlanShapes fv={fv} layers={layers} selected={selected} onSelect={onSelect} scale={scale} />
+      <PlanShapes fv={fv} layers={layers} selected={selected} onSelect={onSelect} scale={scale} lit={lit} />
     </svg>
   );
 }
@@ -218,7 +248,7 @@ export function Grid({ frame }: { frame: PlanBounds }) {
 }
 
 /** The expanded view: wheel to zoom at the pointer, drag to pan, double-click to fit. */
-function ZoomPlanSvg({ fv, frame, layers, selected, onSelect }: { fv: FloorView; frame: PlanBounds; layers: LayerToggles; selected: string | null; onSelect: (k: string | null) => void }) {
+function ZoomPlanSvg({ fv, frame, layers, selected, onSelect, lit }: { fv: FloorView; frame: PlanBounds; layers: LayerToggles; selected: string | null; onSelect: (k: string | null) => void; lit: Record<string, string> | null }) {
   const ref = useRef<SVGSVGElement>(null);
   const [box, setBox] = useState<PlanBounds>(frame);
   const [size, setSize] = useState({ w: 900, h: 600 });
@@ -302,7 +332,7 @@ function ZoomPlanSvg({ fv, frame, layers, selected, onSelect }: { fv: FloorView;
       onClick={() => onSelect(null)}
     >
       <Grid frame={shown} />
-      <PlanShapes fv={fv} layers={layers} selected={selected} onSelect={onSelect} scale={shown.scale} />
+      <PlanShapes fv={fv} layers={layers} selected={selected} onSelect={onSelect} scale={shown.scale} lit={lit} />
     </svg>
   );
 }
@@ -446,6 +476,8 @@ type ViewerProps = {
   onFloor?: (index: number) => void;
   /** Height of the sidebar preview in px. */
   previewHeight?: number;
+  /** Factory screen: the line or lane highlighted in the production lines, lit up here too. */
+  highlight?: LineHighlight | null;
 };
 
 /** The left sidebar's Floor viewer accordion. Loads the plan the first time it's opened. */
@@ -462,7 +494,7 @@ export default function FloorViewer(props: ViewerProps) {
   );
 }
 
-function FloorViewerBody({ handle, worldId, factoryId, factoryName, view, floors, floor: linkedFloor = null, onFloor, previewHeight = 260 }: ViewerProps) {
+function FloorViewerBody({ handle, worldId, factoryId, factoryName, view, floors, floor: linkedFloor = null, onFloor, previewHeight = 260, highlight = null }: ViewerProps) {
   const { plan, error } = useFloorPlan(handle, worldId, factoryId, view);
   const linked = !!floors && floors.source !== 'machines';
   const [floor, setFloorState] = useState(linked && linkedFloor !== null ? linkedFloor : 0);
@@ -487,7 +519,13 @@ function FloorViewerBody({ handle, worldId, factoryId, factoryName, view, floors
   useEffect(() => {
     if (shown.length > 0 && !shown.some((f) => f.index === floor)) setFloorState(shown[0].index);
   }, [shown, floor]);
+  // A line highlighted in the production lines shows its floor (same floor assignment, same indices).
+  const hlFloor = highlight?.floor ?? null;
+  useEffect(() => {
+    if (hlFloor !== null) setFloorState(hlFloor);
+  }, [hlFloor]);
   const fv = useMemo(() => (plan && floors ? floorView(plan, floors, floor) : null), [plan, floors, floor]);
+  const lit = highlight && highlight.floor === floor ? highlight.machines : null;
   useEffect(() => setSelected(null), [floor]);
   if (error) return <div style={{ fontSize: 11, color: '#E5604D' }}>Couldn't read the floor plan: {error}</div>;
   if (!plan || !floors || !fv) return <div style={{ fontSize: 11, color: '#5E646E', fontStyle: 'italic' }}>Reading the save…</div>;
@@ -515,9 +553,15 @@ function FloorViewerBody({ handle, worldId, factoryId, factoryName, view, floors
         </button>
       </div>
       {frame ? (
-        <PlanSvg fv={fv} frame={frame} layers={layers} selected={selected} onSelect={setSelected} height={previewHeight} />
+        <PlanSvg fv={fv} frame={frame} layers={layers} selected={selected} onSelect={setSelected} height={previewHeight} lit={lit} />
       ) : (
         <div style={{ fontSize: 11.5, color: '#8A909A' }}>Nothing on this floor.</div>
+      )}
+      {lit && highlight && (
+        <div data-testid="floor-highlight" style={{ fontSize: 11, color: '#8A909A' }}>
+          Lit: <span style={{ color: '#C2C8D2' }}>{highlight.label}</span> · {highlight.main.length} {highlight.main.length === 1 ? 'machine' : 'machines'}
+          {Object.keys(highlight.machines).length > highlight.main.length && ` and ${Object.keys(highlight.machines).length - highlight.main.length} on linked lines`}
+        </div>
       )}
       {sel && !expanded && <MachineCard item={sel} onClose={() => setSelected(null)} />}
       <Legend />
@@ -537,7 +581,7 @@ function FloorViewerBody({ handle, worldId, factoryId, factoryName, view, floors
             style={{ flex: 1, display: 'flex', background: '#101216', border: '1px solid #262A31', borderRadius: 12, overflow: 'hidden', minWidth: 0 }}
           >
             <div style={{ flex: 1, minWidth: 0, position: 'relative' }}>
-              <ZoomPlanSvg fv={fv} frame={frame} layers={layers} selected={selected} onSelect={setSelected} />
+              <ZoomPlanSvg fv={fv} frame={frame} layers={layers} selected={selected} onSelect={setSelected} lit={lit} />
               <div style={{ position: 'absolute', left: 12, bottom: 10, fontSize: 10.5, color: '#5E646E', pointerEvents: 'none' }}>Scroll to zoom · drag to pan · double-click to fit · 8 m grid</div>
             </div>
             <div style={{ width: 300, flex: '0 0 auto', borderLeft: '1px solid #262A31', padding: 16, display: 'flex', flexDirection: 'column', gap: 10, overflowY: 'auto' }}>
