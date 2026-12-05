@@ -4,7 +4,8 @@ import { imageCornersMercatorUnit, type Calibration } from '@satisfactories/geo'
  * The map camera, kept per world in memory (not persisted), as before MapLibre.
  *
  * `zoom` is relative to the zoom at which the whole image fits the viewport, so 1 is "fit" (100 %)
- * and 10 is the 1000 % maximum. It survives a resize unchanged. `u`, `v` are the view centre in mercator
+ * and 10 is 1000 %. The maximum depends on the base map (`basemapMaxRelZoom` in tiles.ts): 10 on the
+ * in-game map, more on the sharper art. It survives a resize unchanged. `u`, `v` are the view centre in mercator
  * units (see `@satisfactories/geo`).
  */
 export interface MapCamera {
@@ -14,7 +15,10 @@ export interface MapCamera {
 }
 
 export const MIN_REL_ZOOM = 1;
-/** 1000 %: close enough to tell neighbouring machines in a production line apart. */
+/**
+ * 1000 %: close enough to tell neighbouring machines in a production line apart, and about where the
+ * 8192 px in-game map runs out of detail. The default maximum, and the least any base map allows.
+ */
 export const MAX_REL_ZOOM = 10;
 /**
  * The + and − buttons multiply or divide the relative zoom by this, so fit to 1000 % is seven
@@ -47,17 +51,18 @@ export function zoomToRel(zoom: number, zFit: number): number {
   return Math.pow(2, zoom - zFit);
 }
 
-export function clampRel(rel: number): number {
-  return Math.max(MIN_REL_ZOOM, Math.min(MAX_REL_ZOOM, rel));
+/** `rel` within 1× and `maxRel` (the base map's maximum, 10× by default). */
+export function clampRel(rel: number, maxRel: number = MAX_REL_ZOOM): number {
+  return Math.max(MIN_REL_ZOOM, Math.min(maxRel, rel));
 }
 
-/** The relative zoom after one + (`dir` 1) or − (`dir` −1) press from `rel`, within 1–10×. */
-export function stepRel(rel: number, dir: 1 | -1): number {
-  return clampRel(dir > 0 ? rel * ZOOM_STEP_FACTOR : rel / ZOOM_STEP_FACTOR);
+/** The relative zoom after one + (`dir` 1) or − (`dir` −1) press from `rel`, within 1× and `maxRel`. */
+export function stepRel(rel: number, dir: 1 | -1, maxRel: number = MAX_REL_ZOOM): number {
+  return clampRel(dir > 0 ? rel * ZOOM_STEP_FACTOR : rel / ZOOM_STEP_FACTOR, maxRel);
 }
 
 /**
- * Today's camera rules in MapLibre terms: zoom stays within 1–10× of fit, and on each axis the
+ * Today's camera rules in MapLibre terms: zoom stays within 1× and `maxRel` of fit, and on each axis the
  * image either covers the viewport (so its edges never come inside the view) or, when it is
  * smaller than the viewport on that axis, sits centred. This is what the old `clampPan` did.
  */
@@ -67,9 +72,10 @@ export function constrainView(
   viewH: number,
   center: { u: number; v: number },
   zoom: number,
+  maxRel: number = MAX_REL_ZOOM,
 ): { u: number; v: number; zoom: number } {
   const zFit = fitZoom(rect, viewW, viewH);
-  const z = Math.max(zFit, Math.min(relToZoom(MAX_REL_ZOOM, zFit), zoom));
+  const z = Math.max(zFit, Math.min(relToZoom(maxRel, zFit), zoom));
   const pxPerUnit = WORLD_TILE_PX * Math.pow(2, z);
   return {
     u: clampAxis(center.u, rect.u0, rect.u1, viewW / 2 / pxPerUnit),

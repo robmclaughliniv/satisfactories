@@ -19,7 +19,7 @@
 //   pnpm map:tiles -- --upload <bucket>              also sync the tiles to s3://<bucket>/tiles/<id>/
 //                                                    (needs the aws CLI signed in)
 //
-// Options: --levels N (default 6: 256 × 2^6 = 16384 px), --quality Q (WebP, default 78),
+// Options: --levels N (default 6: 256 × 2^6 = 16384 px; 7 keeps a 32k source's full detail), --quality Q (WebP, default 78),
 // --out DIR (default apps/web/public/tiles, gitignored), --attribution TEXT, --label TEXT,
 // --sha256 HEX (checked against a downloaded or local source), --no-config (don't rewrite
 // apps/web/src/map/basemap-tiles.json).
@@ -99,7 +99,11 @@ if (opts.source) {
   });
   if (!opts['no-config']) {
     // Keep `source.url` only for a tileset CI can rebuild; a local export has to be uploaded with --upload.
-    const entry = { ...built, source: /^https:\/\//.test(opts.source) ? built.source : null };
+    const entry = {
+      ...built,
+      source: /^https:\/\//.test(opts.source) ? built.source : null,
+      ...(existing?.replaces ? { replaces: existing.replaces } : {}),
+    };
     const tilesets = existing ? config.tilesets.map((t) => (t.id === id ? entry : t)) : [...config.tilesets, entry];
     await writeConfig({ ...config, tilesets });
     console.log(`${existing ? 'Updated' : 'Added'} ${id} in ${rel(configPath)}.`);
@@ -129,8 +133,10 @@ async function build({ id, source, levels, sha256, attribution, label }) {
 
   await rm(outDir, { recursive: true, force: true });
   await mkdir(outRoot, { recursive: true });
+  // The art's own width: the map's zoom cap goes by it when the pyramid is deeper (upscaled).
+  let sourcePx = size;
   if (info.isDirectory()) await copyPyramid(localSource, outDir, levels);
-  else await cutImage(localSource, outDir, levels);
+  else sourcePx = await cutImage(localSource, outDir, levels);
 
   const tileset = {
     id,
@@ -139,6 +145,7 @@ async function build({ id, source, levels, sha256, attribution, label }) {
     tileSize: TILE,
     path: PATH_TEMPLATE,
     attribution,
+    sourcePx,
     source: isUrl ? { url: source, ...(sha256 ? { sha256 } : {}) } : { file: basename(source) },
   };
   const { count, bytes } = await tally(outDir);
@@ -192,6 +199,7 @@ async function cutImage(file, dir, levels) {
   await rm(join(dir, 'blank.png'), { force: true });
   const deepest = (await readdir(dir)).filter((d) => /^\d+$/.test(d)).map(Number).sort((a, b) => b - a)[0];
   if (deepest !== levels) fail(`Expected levels 0–${levels}, libvips wrote 0–${deepest}.`);
+  return meta.width;
 }
 
 async function copyPyramid(src, dir, levels) {

@@ -1,5 +1,5 @@
 import config from './basemap-tiles.json';
-import type { UnitRect } from './camera';
+import { MAX_REL_ZOOM, type UnitRect } from './camera';
 
 /**
  * The hi-res base map: a tile pyramid drawn over the 2400 px `assets/map.jpg`, which stays the
@@ -16,7 +16,10 @@ import type { UnitRect } from './camera';
  * shading and outlines were hard to read zoomed in, so the clean in-game map is the default):
  * - Game map: the in-game map at 8192 px, the same art as `map.jpg`, sharper.
  * - Terrain: a 32k biome-coloured ground map with soft shading and no contour lines.
- * - Relief: the in-game map upscaled with strong hill shading and outlines.
+ * - Relief: the in-game map upscaled to 32k with strong hill shading and outlines.
+ *
+ * How far the map zooms follows the art's real detail (`basemapMaxRelZoom`): 1000 % on the Game
+ * map, 4000 % on Terrain and Relief, whose pyramids keep their full 32k.
  *
  * `basemap-tiles.json` is written by `pnpm map:tiles` (scripts/build-map-tiles.mjs). Adding or
  * swapping art is one run of that script with a new `--id`. Tiles are served from `/tiles/<id>/`,
@@ -33,6 +36,39 @@ export interface Tileset {
   /** Path of one tile under `/tiles/<id>/`, with `{z}`, `{x}`, `{y}`. */
   path: string;
   attribution: string;
+  /**
+   * Width of the source art in px. The pyramid can be deeper than the art (the 8192 px in-game map
+   * is cut at 16384, upscaled), and that adds no detail, so the zoom cap goes by the smaller of the
+   * two. Missing: the pyramid's own width.
+   */
+  sourcePx?: number;
+  /** Ids this base map took over from (a rebuild at a new size), so an old pick still finds it. */
+  replaces?: string[];
+}
+
+/** Px across a tileset's deepest level. */
+export function pyramidPx(t: Tileset): number {
+  return t.tileSize * 2 ** t.levels;
+}
+
+/**
+ * Source px across the image per 1× of relative zoom at the cap: the 8192 px in-game map tops out at
+ * 1000 % (about one source px per screen px on a laptop-sized map view), so sharper art scales from
+ * there.
+ */
+const SOURCE_PX_PER_MAX_REL = 8192 / MAX_REL_ZOOM;
+/** The deepest any base map goes: 4000 %, where a foundation is a few dozen px wide. */
+export const BASEMAP_MAX_REL_ZOOM_CEILING = 40;
+
+/**
+ * How far the map zooms on this base map, in relative zoom (10 = 1000 %): its art's real detail, so
+ * zooming further would only blur it, never less than 1000 % or more than 4000 %. Null (no pyramid
+ * placed, so the 2400 px image alone) is 1000 %, as before base maps.
+ */
+export function basemapMaxRelZoom(t: Tileset | null): number {
+  if (!t) return MAX_REL_ZOOM;
+  const px = Math.min(t.sourcePx ?? pyramidPx(t), pyramidPx(t));
+  return Math.max(MAX_REL_ZOOM, Math.min(BASEMAP_MAX_REL_ZOOM_CEILING, px / SOURCE_PX_PER_MAX_REL));
 }
 
 /** Every base map, in the order the dropdown lists them. */
@@ -41,9 +77,13 @@ export const BASEMAPS: readonly Tileset[] = config.tilesets;
 /** The base map the map opens with when this browser hasn't picked one. */
 export const DEFAULT_BASEMAP: Tileset = BASEMAPS.find((t) => t.id === config.default) ?? BASEMAPS[0];
 
-/** A base map by id; the default for an unknown id (a tileset that was removed since it was picked). */
+/**
+ * A base map by id, or by an id it replaced (picked before a rebuild); the default for an unknown id
+ * (a tileset that was removed since it was picked).
+ */
 export function basemapById(id: string | null | undefined): Tileset {
-  return BASEMAPS.find((t) => t.id === id) ?? DEFAULT_BASEMAP;
+  if (!id) return DEFAULT_BASEMAP;
+  return BASEMAPS.find((t) => t.id === id) ?? BASEMAPS.find((t) => t.replaces?.includes(id)) ?? DEFAULT_BASEMAP;
 }
 
 const BASEMAP_KEY = 'satisfactories.basemap';

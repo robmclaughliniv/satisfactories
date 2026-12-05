@@ -3,9 +3,12 @@ import { DEFAULT_CALIBRATION } from '@satisfactories/geo';
 import { imageUnitRect } from './camera';
 import {
   BASEMAPS,
+  BASEMAP_MAX_REL_ZOOM_CEILING,
   DEFAULT_BASEMAP,
   basemapById,
+  basemapMaxRelZoom,
   getRememberedBasemap,
+  pyramidPx,
   rememberBasemap,
   tileRequestTilesetId,
   offlineTileUrls,
@@ -99,9 +102,14 @@ describe('tileset', () => {
 
 describe('base map choice', () => {
   it('falls back to the default for an unknown id', () => {
-    expect(basemapById('relief-16384').label).toBe('Relief');
+    expect(basemapById('relief-32768').label).toBe('Relief');
     expect(basemapById('gone-1')).toBe(DEFAULT_BASEMAP);
     expect(basemapById(null)).toBe(DEFAULT_BASEMAP);
+  });
+
+  it('finds a base map by the id it replaced, so a pick from before the 32k rebuild still holds', () => {
+    expect(basemapById('terrain-16384').id).toBe('terrain-32768');
+    expect(basemapById('relief-16384').id).toBe('relief-32768');
   });
 
   afterEach(() => vi.unstubAllGlobals());
@@ -114,9 +122,12 @@ describe('base map choice', () => {
       removeItem: (k: string) => void store.delete(k),
     });
     expect(getRememberedBasemap()).toBe(DEFAULT_BASEMAP);
-    rememberBasemap('terrain-16384');
-    expect(localStorage.getItem('satisfactories.basemap')).toBe('terrain-16384');
-    expect(getRememberedBasemap().id).toBe('terrain-16384');
+    rememberBasemap('terrain-32768');
+    expect(localStorage.getItem('satisfactories.basemap')).toBe('terrain-32768');
+    expect(getRememberedBasemap().id).toBe('terrain-32768');
+    // Picked before the rebuild: the same art, at its new id.
+    store.set('satisfactories.basemap', 'terrain-16384');
+    expect(getRememberedBasemap().id).toBe('terrain-32768');
   });
 
   it('still remembers the pick for the session when storage is blocked', () => {
@@ -128,12 +139,38 @@ describe('base map choice', () => {
         throw new Error('blocked');
       },
     });
-    rememberBasemap('relief-16384');
-    expect(getRememberedBasemap().id).toBe('relief-16384');
+    rememberBasemap('relief-32768');
+    expect(getRememberedBasemap().id).toBe('relief-32768');
   });
 
   it('reads the tileset id from a MapLibre template URL', () => {
-    expect(tileRequestTilesetId(`${ORIGIN}/tiles/terrain-16384/_xyz/3/5/4`)).toBe('terrain-16384');
+    expect(tileRequestTilesetId(`${ORIGIN}/tiles/terrain-32768/_xyz/3/5/4`)).toBe('terrain-32768');
     expect(tileRequestTilesetId(`${ORIGIN}/assets/map.jpg`)).toBeNull();
+  });
+});
+
+describe('zoom cap per base map', () => {
+  it('follows the art: 1000% on the 8192 px in-game map, 4000% on the 32k terrain and relief', () => {
+    expect(basemapMaxRelZoom(basemapById('game-16384'))).toBe(10);
+    expect(basemapMaxRelZoom(basemapById('terrain-32768'))).toBe(40);
+    expect(basemapMaxRelZoom(basemapById('relief-32768'))).toBe(40);
+  });
+
+  it('goes by the source art when the pyramid is deeper (upscaled), and by the pyramid when it is shallower', () => {
+    const t = { ...TS, levels: 7 };
+    expect(pyramidPx(t)).toBe(32768);
+    expect(basemapMaxRelZoom({ ...t, sourcePx: 16384 })).toBe(20);
+    expect(basemapMaxRelZoom({ ...t, levels: 6, sourcePx: 32768 })).toBe(20);
+    expect(basemapMaxRelZoom(t)).toBe(40);
+  });
+
+  it('never drops below 1000% or past 4000%', () => {
+    expect(basemapMaxRelZoom(null)).toBe(10);
+    expect(basemapMaxRelZoom({ ...TS, sourcePx: 1024 })).toBe(10);
+    expect(basemapMaxRelZoom({ ...TS, levels: 9 })).toBe(BASEMAP_MAX_REL_ZOOM_CEILING);
+  });
+
+  it('keeps every shipped pyramid deep enough to show its art up to the 4000% ceiling', () => {
+    for (const t of BASEMAPS) expect(pyramidPx(t)).toBeGreaterThanOrEqual(Math.min(t.sourcePx ?? 0, 32768));
   });
 });
