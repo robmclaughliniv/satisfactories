@@ -95,8 +95,9 @@ test('a factory drawn over the save shows its lines, balance and details from th
   await expect(balance).toContainText('not measured throughput');
   // Rob, Dec 5: each list is an accordion; an item opens its detail and can be starred into Favorites.
   const produced = balance.getByTestId('balance-section-produced');
-  const wasOpen = (await produced.getAttribute('data-open')) === 'true';
-  if (!wasOpen) await produced.locator('button').first().click();
+  // Every section starts closed (Rob, Dec 5).
+  for (const id of ['produced', 'deficit', 'surplus', 'imports', 'exports']) await expect(balance.getByTestId(`balance-section-${id}`)).toHaveAttribute('data-open', 'false');
+  await produced.locator('button').first().click();
   await expect(produced).toHaveAttribute('data-open', 'true');
   const item = produced.getByTestId('balance-item').first();
   const name = (await item.getAttribute('data-item'))!;

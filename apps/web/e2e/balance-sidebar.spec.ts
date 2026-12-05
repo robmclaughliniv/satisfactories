@@ -63,11 +63,11 @@ test('imported factory sidebar: accordions, detail, favorites, imports and expor
   if (await page.getByRole('button', { name: 'Open factory →' }).isVisible().catch(() => false)) await page.getByRole('button', { name: 'Open factory →' }).click();
   const balance = page.getByTestId('factory-balance-from-save');
   await expect(balance).toBeVisible({ timeout: 60_000 });
-  await expect(balance.getByTestId('balance-section-deficit')).toBeVisible({ timeout: 60_000 });
+  await expect(balance.getByTestId('balance-section-deficit')).toHaveAttribute('data-open', 'false', { timeout: 60_000 });
   await page.waitForTimeout(3000);
   await shot(page, 'balance-default');
   // Every list collapses.
-  for (const id of ['produced', 'surplus']) await balance.getByTestId(`balance-section-${id}`).locator('button').first().click();
+  for (const id of ['produced', 'deficit', 'surplus', 'imports', 'exports']) await balance.getByTestId(`balance-section-${id}`).locator('button').first().click();
   await expect(balance.getByTestId('balance-section-produced')).toHaveAttribute('data-open', 'true');
   await shot(page, 'balance-all-open');
   // Star the first produced item: it shows in Favorites.

@@ -13,17 +13,9 @@ import { byMedium, groupTransfers, type Transfer, type TransferGroup } from './s
 import type { SaveFactoryInfo } from './useSaveFactoryItems';
 
 type SectionId = 'produced' | 'deficit' | 'surplus' | 'imports' | 'exports';
-const DEFAULT_OPEN: Record<SectionId, boolean> = { produced: false, deficit: true, surplus: false, imports: true, exports: true };
-const STORAGE_KEY = 'satisfactories.saveBalance.open';
-
-function readOpen(): Record<SectionId, boolean> {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? { ...DEFAULT_OPEN, ...(JSON.parse(raw) as Partial<Record<SectionId, boolean>>) } : DEFAULT_OPEN;
-  } catch {
-    return DEFAULT_OPEN;
-  }
-}
+// Rob, Dec 5: every section starts closed on a page load. What he opens stays open while he moves
+// between factories, until the page reloads (kept in memory, not in storage).
+const opened: Record<SectionId, boolean> = { produced: false, deficit: false, surplus: false, imports: false, exports: false };
 
 const muted = (text: string) => <div style={{ fontSize: 11, color: '#5E646E', fontStyle: 'italic' }}>{text}</div>;
 const signed = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '') + fmt(Math.abs(n));
@@ -44,16 +36,11 @@ export function SaveFactoryBalance({
   onOpenItem: (cls: string) => void;
   onOpenFactory: (id: string) => void;
 }) {
-  const [open, setOpen] = useState(readOpen);
+  const [open, setOpen] = useState(() => ({ ...opened }));
   const toggle = (id: SectionId) =>
     setOpen((s) => {
-      const next = { ...s, [id]: !s[id] };
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        /* private mode: the choice lasts for this page */
-      }
-      return next;
+      opened[id] = !s[id];
+      return { ...s, [id]: opened[id] };
     });
   const notes = balanceNotes(group);
   if (!info) return muted('Reading the save…');
