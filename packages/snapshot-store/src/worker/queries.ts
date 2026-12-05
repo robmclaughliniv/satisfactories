@@ -15,7 +15,7 @@ import {
 import { FOUNDATION_TILE_CM, fromSqlRow, quoteIdent, tableColumns } from '../columns';
 import type { Db } from '../sqlite';
 import type { MemberRow } from '../membership';
-import type { BBox, BuildableCategory, BuildablePoint, CategoryCounts, DroneLink, HeavyNetworkKind, NetworkData, NetworkPathPoint, NetworkStop, ResourceNodePoint } from '../types';
+import type { BBox, BuildableCategory, BuildablePoint, CategoryCounts, FloorPlanPath, DroneLink, HeavyNetworkKind, NetworkData, NetworkPathPoint, NetworkStop, ResourceNodePoint } from '../types';
 
 /** Keys per `IN (...)` list. Well under the bound-parameter limit, and small enough to keep plans index-driven. */
 export const KEY_CHUNK = 500;
@@ -476,6 +476,24 @@ function pathRows(db: Db, where: string, params: (string | number)[]): NetworkPa
 /** Every belt, pipe or power line in a snapshot (the heavy Networks kinds, loaded on their own). */
 export function networkPaths(db: Db, snapshotId: string, kind: HeavyNetworkKind): NetworkPathPoint[] {
   return pathRows(db, 'snapshot_id = ? AND kind = ?', [snapshotId, kind]);
+}
+
+/**
+ * Belts and pipes whose box overlaps `bbox`, each with its actor height (the buildable row's z, by
+ * key), for the factory floor viewer. A full pass over the belt and pipe rows: tens of
+ * thousands at most, and the bbox test is on columns of the same row.
+ */
+export function floorPlanPaths(db: Db, snapshotId: string, bbox: BBox): FloorPlanPath[] {
+  const b = normBox(bbox);
+  return jsonRows<['belt' | 'pipe', string, string, number[], string | null]>(
+    db,
+    `SELECT json_group_array(json_array(p.kind, p.key, p.name, json(p.coords), ${exactRealOrNull('b.z')}))
+       FROM ${TABLE_NETWORK_PATH} p
+       LEFT JOIN ${TABLE_BUILDABLE} b INDEXED BY ${KEY_INDEX} ON b.snapshot_id = p.snapshot_id AND b.key = p.key
+      WHERE p.snapshot_id = ? AND p.kind IN ('belt', 'pipe')
+        AND p.max_x >= ? AND p.min_x <= ? AND p.max_y >= ? AND p.min_y <= ?`,
+    [snapshotId, b.minX, b.maxX, b.minY, b.maxY],
+  ).map(([kind, key, name, coords, z]) => ({ kind, key, name, coords, z: z === null ? null : Number(z) }));
 }
 
 /** A pole's label from its class: "Power pole Mk2", "Double wall outlet Mk1", "Power tower". */

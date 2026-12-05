@@ -16,6 +16,7 @@ import type {
   WriteOptions,
   WriteTimings,
   FactoryFloors,
+  FactoryFloorPlan,
   FactoryLines,
   FactoryMembership,
   FactoryShapeInput,
@@ -62,6 +63,7 @@ import {
   type SnapshotView,
 } from '@satisfactories/rules';
 import type { ReferenceDataset } from '@satisfactories/reference';
+import { floorPlanItems, floorPlanPathsIn } from '../floorPlan';
 import { deriveLines, factoryLinesFrom, LINE_TABLES, type DerivedLines } from '../lines';
 
 /** Columns the rules never read, left out of the derive's read (they come back as ''). */
@@ -725,6 +727,34 @@ export function createEngine(deps: EngineDeps) {
       const tiles =
         db && floorSettings.mode === 'auto' && usablePolygon(polygon) ? q.foundationTileCounts(db, snapshotId, bboxOf(polygon)) : [];
       return { ...floorsFromRows(polygon, floorSettings, tiles, members), ms: now() - t0 };
+    },
+
+    /**
+     * The floor viewer's data for one factory: its members and the logistics and storage inside
+     * its polygon (with rotation), and the belts and pipes that cross it (with their height).
+     * `members` are `factoryMembership`'s member keys. With no polygon, the members' box is used.
+     */
+    async factoryFloorPlan(snapshotId: string, polygon: WorldPointCm[] | null, members: string[]): Promise<FactoryFloorPlan> {
+      const t0 = now();
+      const db = dbFor(snapshotId);
+      if (!db) return { items: [], paths: [], ms: now() - t0 };
+      const poly = usablePolygon(polygon) ? polygon : null;
+      const memberRows = q.buildablesByKeys(db, snapshotId, members);
+      let box: BBox | null = poly ? bboxOf(poly) : null;
+      if (!box && memberRows.length > 0) {
+        const pad = 2000;
+        box = {
+          minX: Math.min(...memberRows.map((r) => r.x)) - pad,
+          maxX: Math.max(...memberRows.map((r) => r.x)) + pad,
+          minY: Math.min(...memberRows.map((r) => r.y)) - pad,
+          maxY: Math.max(...memberRows.map((r) => r.y)) + pad,
+        };
+      }
+      if (!box) return { items: [], paths: [], ms: now() - t0 };
+      const rows = [...memberRows, ...q.buildablesInBBox(db, snapshotId, box)];
+      const items = floorPlanItems(rows, new Set(members), poly);
+      const paths = floorPlanPathsIn(q.floorPlanPaths(db, snapshotId, box), poly);
+      return { items, paths, ms: now() - t0 };
     },
 
     /** Production, extractor and generator buildables no factory in `factories` owns. */

@@ -30,3 +30,4 @@ export {
   UNASSIGNED_CATEGORIES,
   type MemberRow,
 } from './membership';
+export { floorPlanItems, floorPlanPathsIn, onFloorPlan, yawOf } from './floorPlan';
