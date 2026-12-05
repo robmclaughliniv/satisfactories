@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateSyntheticSnapshot } from '../synthetic';
 import { loadedSnapshotDb } from '../test/helpers';
-import { networkData, networkPaths, pipeFittingName, pipeFittings, powerPoleName, powerPoles } from './queries';
+import { floorPlanPaths, networkData, networkPaths, pipeFittingName, pipeFittings, powerPoleName, powerPoles } from './queries';
 
 describe('networkData', () => {
   it('reads paths and places stations, tube entrances and drone pairs', async () => {
@@ -112,5 +112,30 @@ describe('powerPoles', () => {
       'Power tower',
       'Power pole',
     ]);
+  });
+});
+
+describe('floorPlanPaths', () => {
+  it('reads belts and pipes in a box with their piece height', async () => {
+    const g = generateSyntheticSnapshot({ saveIdentifier: 'fp', preset: 'small' });
+    const sid = g.snapshot.id;
+    const a = g.tables.buildable![0];
+    const n = (o: object) => o as never;
+    const network_path = [
+      n({ snapshot_id: sid, kind: 'belt', key: a.key, name: 'Mk5', coords: '[0,0,500,0]', length_m: 5, min_x: 0, min_y: 0, max_x: 500, max_y: 0 }),
+      n({ snapshot_id: sid, kind: 'pipe', key: 'F1', name: 'Desc_Water_C', coords: '[0,200,800,200]', length_m: 8, min_x: 0, min_y: 200, max_x: 800, max_y: 200 }),
+      n({ snapshot_id: sid, kind: 'belt', key: 'FAR', name: 'Mk5', coords: '[90000,0,90500,0]', length_m: 5, min_x: 90000, min_y: 0, max_x: 90500, max_y: 0 }),
+      n({ snapshot_id: sid, kind: 'power', key: 'P1', name: '', coords: '[0,0,0,300]', length_m: 3, min_x: 0, min_y: 0, max_x: 0, max_y: 300 }),
+    ];
+    const { db } = await loadedSnapshotDb(g.snapshot, { ...g.tables, network_path });
+    const got = floorPlanPaths(db, sid, { minX: -100, minY: -100, maxX: 1000, maxY: 1000 });
+    expect(got).toEqual(
+      expect.arrayContaining([
+        { kind: 'belt', key: a.key, name: 'Mk5', coords: [0, 0, 500, 0], z: a.z },
+        { kind: 'pipe', key: 'F1', name: 'Desc_Water_C', coords: [0, 200, 800, 200], z: null },
+      ]),
+    );
+    expect(got).toHaveLength(2);
+    db.close();
   });
 });
